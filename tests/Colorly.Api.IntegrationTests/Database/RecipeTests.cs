@@ -48,7 +48,11 @@ public class RecipeTests(DatabaseFixture database) : DatabaseTest(database)
     private int Delete(int recipeId, string userId) =>
         (int)Query("sp_DeleteRecipe", new { RecipeId = recipeId, UserId = userId }).Single().AffectedRows;
 
-    private List<dynamic> List(string userId) => Query("sp_ListUserRecipes", new { UserId = userId });
+    private (List<dynamic> Page, int Total) List(string userId)
+    {
+        using var results = QueryMultiple("sp_ListUserRecipes", new { UserId = userId });
+        return (results.Read().ToList(), results.ReadSingle<int>());
+    }
 
     [Fact]
     public void Create_saves_the_recipe_with_ordered_ingredients()
@@ -57,7 +61,9 @@ public class RecipeTests(DatabaseFixture database) : DatabaseTest(database)
 
         Assert.Equal("Purple", (string)recipe.Recipe.Single().Name);
         Assert.Equal([_blue, _red], recipe.Ingredients.Select(i => (int)i.PaintId));
-        Assert.Equal(1, (int)List(Owner).Single().Total);
+        var list = List(Owner);
+        Assert.Equal(1, list.Total);
+        Assert.Equal((2, "#141EC8,#C81414"), ((int)list.Page.Single().IngredientCount, (string)list.Page.Single().HexCodes));
     }
 
     [Fact]
@@ -74,7 +80,7 @@ public class RecipeTests(DatabaseFixture database) : DatabaseTest(database)
 
         Assert.Empty(Get(id, Stranger).Recipe);
         Assert.Empty(Get(id, Stranger).Ingredients);
-        Assert.Empty(List(Stranger));
+        Assert.Equal((0, 0), (List(Stranger).Page.Count, List(Stranger).Total));
         Assert.Single(Get(id, Stranger, isAdmin: true).Recipe);
     }
 
@@ -159,7 +165,7 @@ public class RecipeTests(DatabaseFixture database) : DatabaseTest(database)
         Assert.Equal(0, Delete(id, Stranger));
         Assert.Equal(1, Delete(id, Owner));
         Assert.Equal(0, Delete(id, Owner));
-        Assert.Empty(List(Owner));
+        Assert.Equal((0, 0), (List(Owner).Page.Count, List(Owner).Total));
         Assert.Equal(1, Count("PaintRecipes WHERE IsDeleted = 1"));
     }
 }

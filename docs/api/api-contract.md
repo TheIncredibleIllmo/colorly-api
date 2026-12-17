@@ -260,6 +260,8 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
           application/json:
             schema:
               $ref: '#/components/schemas/RecipeDto'
+      400:
+        description: Validation failed — ratios must add up to 1.0 (at most two decimals each), 1 to 20 ingredients with distinct order, name up to 128 characters, description up to 1,024, every paint must exist
   get:
     summary: List the caller's own recipes, newest first, paginated
     description: Recipes are private (pendings #49) — this endpoint only ever returns the caller's own recipes, read from SQL Server via sp_ListUserRecipes (no search index). There is no endpoint that lists other users' recipes. See docs/database/schema.md ("Recipe visibility").
@@ -329,6 +331,8 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
           application/json:
             schema:
               $ref: '#/components/schemas/RecipeDto'
+      400:
+        description: Validation failed — same rules as create
       404:
         description: Recipe doesn't exist or belongs to someone else
   delete:
@@ -920,7 +924,7 @@ components:
 
     RecipeSummaryDto:
       type: object
-      description: A row in the caller's own recipe list — no ingredients (fetch GET /api/v1/recipes/{id} for those)
+      description: A row in the caller's own recipe list — a card's worth of the ingredients (fetch GET /api/v1/recipes/{id} for the paints themselves)
       properties:
         id:
           type: integer
@@ -928,9 +932,21 @@ components:
           type: string
         description:
           type: string
+          nullable: true
         createdAt:
           type: string
           format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        ingredientCount:
+          type: integer
+        swatches:
+          type: array
+          description: The ingredients' hex codes in recipe order
+          items:
+            type: string
 
     PaginatedRecipeResponse:
       type: object
