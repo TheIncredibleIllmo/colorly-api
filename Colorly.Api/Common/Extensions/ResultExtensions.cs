@@ -1,0 +1,23 @@
+using Colorly.Api.Common.Results;
+
+namespace Colorly.Api.Common.Extensions;
+
+public static class ResultExtensions
+{
+    public static IResult ToHttpResult<T>(this Result<T> result)
+    {
+        if (result.IsSuccess)
+            return TypedResults.Ok(result.Value);
+
+        var error = result.Error!.Value;
+        return error.Type switch
+        {
+            ErrorType.Validation => TypedResults.ValidationProblem(
+                new Dictionary<string, string[]> { [error.Code] = [error.Message] }),
+            ErrorType.NotFound => TypedResults.Problem(error.Message, statusCode: StatusCodes.Status404NotFound),
+            ErrorType.Conflict => TypedResults.Problem(error.Message, statusCode: StatusCodes.Status409Conflict),
+            ErrorType.Unauthorized => TypedResults.Problem(error.Message, statusCode: StatusCodes.Status403Forbidden),
+            _ => TypedResults.Problem("An unexpected error occurred.", statusCode: StatusCodes.Status500InternalServerError)
+        };
+    }
+}

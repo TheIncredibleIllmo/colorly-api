@@ -7,6 +7,11 @@
 
   <ItemGroup>
     <!-- API -->
+    <PackageVersion Include="Asp.Versioning.Http" Version="10.2.3" />
+    <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="10.2.1" />
+    <PackageVersion Include="WolverineFx" Version="6.48.3" />
+    <PackageVersion Include="WolverineFx.FluentValidation" Version="6.48.3" />
+    <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.48.3" />
     <PackageVersion Include="AspNetCore.HealthChecks.SqlServer" Version="9.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageVersion Include="Scalar.AspNetCore" Version="3.5.2" />
