@@ -2,7 +2,7 @@
 
 The Admin dashboard (`/[locale]/admin`) manages the paint catalog and user accounts. Only the `Admin` role sees it. Screen details: [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#8-admin-dashboard--localeadmin-admin-role-only). Importing paints from a CSV file is a [separate workflow](database-seeding.md).
 
-> **Current implementation:** adding and editing a paint are built, mapped only in Development until [sign-in](sign-in-and-account.md) exists. User management and the web screen are not built.
+> **Current implementation:** adding and editing a paint are built and need the `Admin` role ([sign-in](sign-in-and-account.md)). User management and the web screen are not built.
 
 ## Paints
 

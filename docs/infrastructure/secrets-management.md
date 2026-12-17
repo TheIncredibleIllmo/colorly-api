@@ -13,7 +13,7 @@ The API doesn't receive secrets as pipeline-injected environment variables — i
 ```csharp
 // Program.cs
 // Deployed environments set KeyVaultUri as an app setting (Terraform). On a laptop it is unset, so nothing
-// in Azure is needed to start. It is not committed in appsettings.Development.json.
+// in Azure is needed to start. It is never committed.
 var vaultUri = builder.Configuration["KeyVaultUri"];
 if (!string.IsNullOrWhiteSpace(vaultUri))
     builder.Configuration.AddAzureKeyVault(new Uri(vaultUri), new DefaultAzureCredential());
@@ -30,15 +30,16 @@ Key Vault secret names use `--` where `IConfiguration` expects `:`, since Key Va
 | `ConnectionStrings--ServiceBus` | `ConnectionStrings:ServiceBus` |
 | `Authentication--ClientSecret` | `Authentication:ClientSecret` |
 
-Plain (non-secret) configuration is different: locally it comes from `appsettings.Development.json`, not from Azure App Configuration; see "Local development" below.
+Plain (non-secret) configuration is different: locally it comes from `appsettings.json` and User Secrets, not from Azure App Configuration; see "Local development" below.
 
 ## Local development: nothing in Azure is required to start
 
-The rule on a laptop: **configuration comes from `appsettings.Development.json`, secrets come from .NET User Secrets, and the dev Key Vault is opt-in.**
+The rule on a laptop: **shared non-sensitive defaults come from `appsettings.json`, tenant settings and secrets come from .NET User Secrets, and the dev Key Vault is opt-in.** `appsettings.Development.json` is gitignored, because the repo is public.
 
 | Kind of value | Local source | Example |
 |---|---|---|
-| Non-secret configuration, including feature flags | `appsettings.Development.json` (committed) | `FeatureManagement`, Seq URL, CORS origins |
+| Shared non-sensitive defaults, including feature flags | `appsettings.json` (committed) | `FeatureManagement`, Seq URL, CORS origins |
+| Tenant and resource identifiers | .NET User Secrets | `Entra:TenantId`, `Entra:ClientId` |
 | Connection strings for local containers | Injected by the .NET Aspire AppHost | SQL Server, Redis, Service Bus emulator, Azurite |
 | Secrets, only for the Azure-backed feature you're working on | .NET User Secrets | Entra client secret, SignalR connection string |
 | Shared dev secrets, opt-in | `colorly-kv-dev`, after setting `KeyVaultUri` | The same secrets, without copying them by hand |
@@ -47,7 +48,7 @@ An integration with no configuration is switched off (no Azure Monitor exporter,
 
 ```bash
 cd Colorly.Api
-dotnet user-secrets init                                  # once per project, adds <UserSecretsId> to the .csproj
+dotnet user-secrets init                                  # once per project; Colorly.Api already has its id
 dotnet user-secrets set "Authentication:ClientSecret" "<value>"
 
 # opt in to the shared dev vault (needs `az login`)
@@ -88,9 +89,9 @@ Access is granted per person, not by sharing a secret:
 | SQL connection string | Not a secret — Managed Identity, no password (see [terraform-strategy.md](terraform-strategy.md#least-privilege-database-access-managed-identity-not-the-aad-admin)) | Aspire-injected (local container, no password) |
 | Redis connection string | Key Vault (`ConnectionStrings--Redis`) | Aspire-injected (local container) |
 | Service Bus connection string | Key Vault (`ConnectionStrings--ServiceBus`) | Aspire-injected (emulator) |
-| Entra External ID client secret | Key Vault (`Authentication--ClientSecret`) | User Secrets, or the dev vault if opted in (dev tenant only) |
+| Entra External ID client secret (web app; the API needs none to validate tokens) | Key Vault (`Authentication--ClientSecret`) | User Secrets, or the dev vault if opted in (dev tenant only) |
 | Any third-party API key | Key Vault | User Secrets, or the dev vault if opted in |
-| Azure AI Document Intelligence (Existences OCR) | Not a secret — Managed Identity (Cognitive Services User role), endpoint in app settings | Not a secret — your `az login` identity; endpoint in `appsettings.Development.json` |
-| Feature flags (not a secret) | Azure App Configuration | `appsettings.Development.json` |
+| Azure AI Document Intelligence (Existences OCR) | Not a secret — Managed Identity (Cognitive Services User role), endpoint in app settings | Not a secret — your `az login` identity; endpoint in User Secrets |
+| Feature flags (not a secret) | Azure App Configuration | `appsettings.json` |
 
 Same rule underneath both columns: no secret value is ever committed to source control.

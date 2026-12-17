@@ -10,7 +10,18 @@ Needs the .NET 10 SDK, Docker and Azure Functions Core Tools (`npm i -g azure-fu
 dotnet run --project Colorly.AppHost
 ```
 
-This starts SQL Server, the Service Bus and storage emulators, the API and the Functions app. No Azure account is needed. The emulators run under Microsoft's license terms.
+This starts SQL Server, the Service Bus and storage emulators, the API and the Functions app. No Azure account is needed to run it or to read the catalog. The emulators run under Microsoft's license terms.
+
+## Signing in
+
+Admin routes need a user of the dev Entra tenant with the `Admin` role. First put the tenant settings in user secrets; they are not committed ([the commands](docs/auth/authentication-strategy.md#the-dev-tenant-as-built)). Then open Scalar at <http://localhost:15180/scalar/>, choose **Authorize** and sign up. Then, once, someone with access to the tenant runs:
+
+```bash
+az login
+./scripts/grant-admin.sh <the email you signed up with>
+```
+
+Authorize again to get a token that carries the role. Details: [authentication-strategy.md](docs/auth/authentication-strategy.md#the-dev-tenant-as-built).
 
 ## Contributing
 

@@ -14,7 +14,7 @@ Chosen over the two alternatives considered (Keycloak self-hosted, Auth0):
 
 ## Integration
 
-- **Backend**: `Microsoft.Identity.Web` validates the JWT bearer token issued by Entra External ID on every API request. Standard `[Authorize]` on Minimal API endpoint groups; Wolverine middleware or the handler itself (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)) can additionally enforce resource-level authorization (e.g. "only the recipe's owner can edit it") inside the command handler, since that check needs the loaded entity, not just the token claims.
+- **Backend**: `Microsoft.Identity.Web` validates the JWT bearer token issued by Entra External ID on every API request. `RequireAuthorization()` on Minimal API endpoint groups (an `IAdminEndpoint` slice gets the Admin policy), and every policy also requires the `access_as_user` scope, so a service's own token is not a user; Wolverine middleware or the handler itself (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)) can additionally enforce resource-level authorization (e.g. "only the recipe's owner can edit it") inside the command handler, since that check needs the loaded entity, not just the token claims.
 - **Frontend**: standard OIDC Authorization Code + PKCE flow from Next.js, via `next-auth` configured with Entra External ID as the OIDC provider. Access token attached to API calls via the existing Axios interceptor pattern from the original doc.
 - **Social login**: phased, see "Sign-in methods by phase" below. Google and Apple are built-in identity providers for external tenants, configured on the tenant with no app code. **GitHub is dropped**: an earlier draft claimed it was supported as a tenant-level provider, but it isn't among the built-in providers (Google, Apple, Facebook) and GitHub isn't a standard OIDC provider, so adding it would need a custom OIDC federation with no clear payoff for a paint-recipe app.
 
@@ -87,11 +87,42 @@ The hosted page is a hop, not the whole login experience. Keep everything the us
 
 ## Environments
 
-Two Entra External ID tenants, one per environment ([../devops/environments.md](../devops/environments.md)): a **dev** tenant, used by laptops and the deployed dev API/web, and a **prod** tenant. They have separate app registrations, user flows, branding, Graph permissions and (Phase 2) separate Google/Apple registrations. Local development signs in against the real dev tenant (redirect URI `http://localhost:3000/...` registered on the dev app registration only, never on prod). The earlier idea of a fake JWT scheme for running the app locally is dropped: it exists only in automated tests (`WebApplicationFactory`, CI), registered by the test host, never by the application itself.
+Two Entra External ID tenants, one per environment ([../devops/environments.md](../devops/environments.md)): a **dev** tenant, used by laptops and the deployed dev API/web, and a **prod** tenant. They have separate app registrations, user flows, branding, Graph permissions and (Phase 2) separate Google/Apple registrations. Local development signs in against the real dev tenant (localhost redirect URIs are registered on the dev app registrations only, never on prod). The earlier idea of a fake JWT scheme for running the app locally is dropped: it exists only in automated tests (`WebApplicationFactory`, CI), registered by the test host, never by the application itself.
+
+### The dev tenant as built
+
+Created 2026-12-17. The repo is public, so tenant and client ids are not written in it. Find them in the Entra admin center (switch to `colorly-dev` → **App registrations**).
+
+| Item | Value |
+|---|---|
+| Tenant | `colorly-dev`, `colorlydev.onmicrosoft.com`, country Mexico |
+| Azure resource | `colorlydev.onmicrosoft.com` in resource group `colorly-identity-dev` (subscription `colorly`), billed per monthly active user |
+| Issuer | `https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0` |
+| API registration | `colorly-api-dev`, ID URI `api://colorly-api`, scope `access_as_user`, app roles `Admin` and `Painter`, `email` optional claim, v2 tokens |
+| Web registration | `colorly-web-dev`, redirect `http://localhost:3000/api/auth/callback/microsoft-entra-id`. No client secret yet |
+| API docs registration | `colorly-api-docs-dev`, public (PKCE) client, redirect `http://localhost:15180/scalar/` |
+| User flow | `colorly-signup-signin`: email and password, collects Display Name, linked to the web and API docs registrations |
+| Token lifetime | Policy `colorly-api-15-minute-access`, assigned to the API |
+
+The API reads these settings from .NET User Secrets (VS Code: right-click `Colorly.Api` → **Manage User Secrets**). Without them the API still runs and serves the catalog, but accepts no token.
+
+```bash
+cd Colorly.Api
+dotnet user-secrets set "Entra:Instance" "https://colorlydev.ciamlogin.com/"
+dotnet user-secrets set "Entra:TenantId" "<tenant id>"
+dotnet user-secrets set "Entra:ClientId" "<colorly-api-dev client id>"
+dotnet user-secrets set "Entra:Scope" "api://colorly-api/access_as_user"
+dotnet user-secrets set "Entra:DocsClientId" "<colorly-api-docs-dev client id>"
+dotnet user-secrets set "Entra:DocsRedirectUri" "http://localhost:15180/scalar/"
+```
+
+To sign in while there is no web app, run the AppHost, open Scalar and use **Authorize**. To make a signed-up user an Admin: `./scripts/grant-admin.sh <email>`.
+
+Not done yet: company branding, the Spanish language on the user flow, a Microsoft Graph registration (account deletion and role changes), and the prod tenant.
 
 ## AuthZ model
 
-- **Roles** (`Painter`, `Admin`) as Entra External ID app roles, included as a claim in the token.
+- **Roles** as Entra External ID app roles. Only `Admin` changes anything: an assigned user's token carries `roles: ["Admin"]`. Someone who signs up by themselves gets no role claim at all, and that means `Painter`. A `Painter` app role is defined too, but nothing requires it.
 - **Ownership-based checks** (view/edit/delete/convert your own recipe, manage your own favorite paints and Existences) live in command handlers and the owner-scoped stored procedures, not in the token — the token proves *who* the user is, the handler decides *what* they can do to a specific entity, using the `Users` shadow table's `Id` (Entra `oid` claim) as the FK (see [../database/schema.md](../database/schema.md)).
 - Paint browsing, paint detail and camera color-match stay unauthenticated — no token required for the read-only catalog. Everything about recipes and favorites requires a token: recipes are private to their owner (see [schema.md](../database/schema.md#recipe-visibility-owner-only)).
 
@@ -110,7 +141,7 @@ Two Entra External ID tenants, one per environment ([../devops/environments.md](
 | Assign roles / manage user accounts (suspend, restore) | – | ✅ |
 | View audit trail (`CreatedBy`/`UpdatedBy`/`IsDeleted`) on any record | – | ✅ |
 
-`Admin` has every `Painter` ability plus everything above — enforced via `[Authorize(Roles = "Admin")]` on the endpoint or Wolverine middleware (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)). There is no `Moderator` role: with comments and every other community feature removed (pendings #49) there is no user-generated content for anyone else to moderate.
+`Admin` has every `Painter` ability plus everything above — enforced by the `Admin` authorization policy, which `IAdminEndpoint` slices get automatically (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)). There is no `Moderator` role: with comments and every other community feature removed (pendings #49) there is no user-generated content for anyone else to moderate.
 
 ### What this app owns about a user vs. what Entra owns
 
@@ -142,7 +173,7 @@ First and last name remain Entra-only: nothing in the app needs them. The `Users
 
 Every table that references a user (`PaintRecipes`, `UserFavorites`, `UserPaintInventory`) has a foreign key to `Users.Id`, so the row must exist before the user's first write. The easiest reliable approach is **just-in-time provisioning in the API**, with no Entra-side extension and no separate "complete your profile" step:
 
-1. A small ASP.NET Core middleware, `UserProvisioningMiddleware` in `Common/Identity/`, runs after authentication on every request that carries a valid token.
+1. A small ASP.NET Core middleware, `UserProvisioningMiddleware` in `Common/Identity/`, runs after authentication on every request that carries a signed-in user's token.
 2. It calls `sp_UpsertUser` with `oid`, the `email` claim (or `NULL`) and the `name` claim. The procedure inserts the row if it's new and otherwise only refreshes `Email`; it never changes `Username`, `IsDeleted` or anything else the app owns. See [schema.md](../database/schema.md#first-sign-in-sp_upsertuser).
 3. The procedure returns `IsBlocked`. For a suspended or erased user the middleware answers `403` and no endpoint runs, including public ones called with that token. The result is not cached, so suspension takes effect on the user's next request.
 
@@ -154,12 +185,12 @@ So the row appears on the user's first API call, and `Email` follows Entra on th
 | A `next-auth` `signIn` callback calling a "sync me" endpoint | Depends on the web app; a failed call leaves a user with no row and every write fails on the foreign key |
 | An Entra External ID custom authentication extension calling the API during sign-up | Needs a publicly reachable endpoint, its own authentication and a timeout story; more moving parts for the same result |
 
-**Getting the `email` claim into the access token** *(verify in the setup spike)*: the API sees the **access token** issued for `api://colorly-api`, not the ID token. In the dev and prod external tenants, add `email` to that API app registration's token (Entra admin center → App registrations → the API → **Token configuration → Add optional claim → Access → email**, or the **Attributes & Claims** page described in [Add user attributes to token claims](https://learn.microsoft.com/entra/external-id/customers/how-to-add-attributes-to-token)), and make sure the user flow collects the email (it does for email + password and email one-time passcode sign-in). Also confirm `name` is present (the user flow should collect **Display Name**); if it's missing, the procedure falls back to `painter-{first 8 characters of oid}`. Keep the API app registration single-tenant: optional claims aren't emitted for multi-tenant registrations.
+**The `email` claim in the access token** (checked in the dev tenant): the API sees the **access token** issued for `api://colorly-api`, not the ID token. `email` is added as an optional claim on the API app registration, and it arrives filled from the account's `mail` attribute; an account without one gets no claim. `name` arrives from the Display Name that the user flow collects; if it is ever missing, the procedure falls back to `painter-{first 8 characters of oid}`. Keep the API app registration single-tenant: optional claims aren't emitted for multi-tenant registrations.
 
 ### Reconciling "Admin creates Users" with Entra External ID
 
 Identity is fully delegated to Entra External ID — end users self-register via the OIDC flow above, so the app never collects or stores a password. "Admin creates/manages Users" therefore means two narrower things, not raw account creation:
-1. **Role assignment** — promoting an existing (already self-registered) user to `Admin`, via `PATCH /api/admin/users/{id}/role`, which calls the Microsoft Graph API on the admin's behalf to set the Entra App Role.
+1. **Role assignment** — promoting an existing (already self-registered) user to `Admin`, via `PATCH /api/admin/users/{id}/role`, which calls the Microsoft Graph API on the admin's behalf to set the Entra App Role. That endpoint is not built; in dev, use `./scripts/grant-admin.sh`.
 2. **Inviting a staff member who has no account yet** — Entra External ID's B2B invite flow (an email invite the recipient completes via self-registration), not a form that collects a password server-side. A "create user with password" endpoint would directly contradict the zero-local-credentials decision above.
 
 ### GDPR erasure: anonymize, don't just suspend
@@ -197,7 +228,13 @@ The one user-visible value left is the **profile photo**, shown only to its owne
 
 ## Token lifetime & refresh
 
-Matches the original doc's security checklist: 15-minute access tokens, 7-day refresh tokens. What was missing until now is *how* "refresh handled silently" actually works — this section is the policy/backend-visible half; the concrete `next-auth` implementation (the `jwt` callback, the Axios retry, SignalR reconnection) lives in [../frontend/token-refresh-strategy.md](../frontend/token-refresh-strategy.md).
+| Lifetime | Value | Where it is set |
+|---|---|---|
+| Access token | 15 minutes | A token lifetime policy on the API registration (checked: `expires_in` is 899) |
+| Refresh token | Entra's default: 90 days of inactivity for the web app, 24 hours for a browser-only client such as Scalar | [Not configurable](https://learn.microsoft.com/entra/identity-platform/refresh-tokens) |
+| Web session | 7 days from sign-in | `next-auth`, in the web app |
+
+The original checklist asked for 7-day refresh tokens. Entra no longer allows setting that, so the 7-day limit belongs to the web app's session instead. How "refresh handled silently" works is below; the concrete `next-auth` implementation (the `jwt` callback, the Axios retry, SignalR reconnection) lives in [../frontend/token-refresh-strategy.md](../frontend/token-refresh-strategy.md).
 
 **The backend never participates in refreshing a token.** Refresh is entirely a conversation between `next-auth` (server-side, in the Next.js app) and Entra External ID's own token endpoint — this app's API only ever validates whatever access token it's handed on a given request via `Microsoft.Identity.Web`, and has no route, no logic, and no reason to know a refresh token exists at all. This is a direct consequence of the "identity fully delegated to Entra External ID" decision at the top of this doc — refresh-token handling would be exactly the kind of credential-adjacent logic that decision keeps out of this app's own code.
 
@@ -218,11 +255,11 @@ A 401 never reaches the `Result`/`ErrorType` pattern at all — it's rejected by
 
 ### Refresh-token rotation
 
-Entra External ID rotates the refresh token on every use — each successful refresh call returns a **new** refresh token alongside the new access token, and the previous refresh token stops working shortly after (a short grace window, not instant, specifically so a near-simultaneous double-refresh attempt doesn't hard-fail). `next-auth`'s `jwt` callback must persist the rotated refresh token, not the original — reusing a spent refresh token is exactly the failure mode that surfaces as `RefreshAccessTokenError` in [token-refresh-strategy.md](../frontend/token-refresh-strategy.md#the-refresh-itself).
+Each refresh returns a **new** refresh token alongside the new access token. Entra does **not** revoke the old one when it is used ([Microsoft docs](https://learn.microsoft.com/entra/identity-platform/refresh-tokens)), so two refreshes at the same moment do no harm. The client is still expected to discard the old token: `next-auth`'s `jwt` callback persists the new one.
 
 ### When refresh fails
 
-The refresh token itself can stop working — its own 7-day lifetime elapsed, the user changed their password in Entra, or an Admin revoked their sessions. There's no recovering from this client-side: the frontend detects the failure (a `RefreshAccessTokenError` flag on the session, see [token-refresh-strategy.md](../frontend/token-refresh-strategy.md)) and forces a full sign-out back through the OIDC flow at the top of this doc — the same redirect-to-Entra a first-time sign-in uses, not a special "session expired" page of its own.
+A refresh token stops working when it expires, the user changes or resets their password, or their sessions are revoked. The frontend detects the failure (a `RefreshAccessTokenError` flag on the session, see [token-refresh-strategy.md](../frontend/token-refresh-strategy.md)) and forces a full sign-out back through the OIDC flow at the top of this doc — the same redirect-to-Entra a first-time sign-in uses, not a special "session expired" page of its own. The 7-day session limit takes the same path.
 
 ## What changes in existing docs
 

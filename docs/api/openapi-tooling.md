@@ -28,6 +28,8 @@ if (app.Environment.IsDevelopment())
 
 **Two different "v1"s, worth not conflating**: `/openapi/v1.json`'s `v1` is `Microsoft.AspNetCore.OpenApi`'s own *document* name (the string passed to `AddOpenApi(...)`) — it existed before API versioning did, and by itself says nothing about the URLs inside the document. The API version in every route (`/api/v1/paints`, via `Asp.Versioning.Http` — see [backend-architecture.md](../architecture/backend-architecture.md#api-versioning-url-segment-via-aspversioninghttp)) is a separate concern that happens to share the same value today because there's only one of each. They stay in sync automatically once `AddApiExplorer`'s `GroupNameFormat`/`SubstituteApiVersionInUrl` (also in that section) are wired up — a future `v2` API version gets its own `AddOpenApi("v2")` document and its own `/openapi/v2.json`, rather than one document trying to describe two API versions' worth of routes at once.
 
+> **Current implementation:** both are mapped in Development only. Scalar's **Authorize** button signs in against the dev tenant through the `colorly-api-docs-dev` registration.
+
 In non-development environments, `/openapi/v1.json` is still exposed behind the same auth as the rest of the API (see [../auth/authentication-strategy.md](../auth/authentication-strategy.md)) so internal tooling and the frontend's typed-client generation step can still reach it, while `/scalar` itself is gated to internal use (dev and prod behind auth) — no need to expose an interactive "try it" console publicly in production.
 
 ## Frontend typing

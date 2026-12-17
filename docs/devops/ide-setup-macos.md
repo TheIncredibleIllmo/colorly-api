@@ -97,7 +97,7 @@ For frontend-only iteration, run `npm run dev` from `colorly-web` directly — n
 
 When you press F5 in C# Dev Kit (or run the AppHost), the API builds its configuration from three places:
 
-1. **`appsettings.Development.json`** — all non-secret configuration, including feature flags (`FeatureManagement` section). Nothing is read from Azure App Configuration locally; see [../architecture/feature-flags.md](../architecture/feature-flags.md#local-development).
+1. **`appsettings.json`** — shared non-sensitive configuration, including feature flags (`FeatureManagement` section). Nothing is read from Azure App Configuration locally; see [../architecture/feature-flags.md](../architecture/feature-flags.md#local-development).
 2. **Aspire** — connection strings for the local containers (SQL/Redis/Service Bus emulator/Azurite — see [dotnet-aspire.md](../architecture/dotnet-aspire.md)).
 3. **.NET User Secrets** — secrets, only for the Azure-backed feature you're working on. Right-click `Colorly.Api` → **Manage User Secrets** (C# Dev Kit), or `dotnet user-secrets set`.
 

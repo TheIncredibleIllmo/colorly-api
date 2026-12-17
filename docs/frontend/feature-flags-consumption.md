@@ -109,7 +109,7 @@ If `/api/feature-flags` fails or hasn't resolved yet, `useFeatureFlag()` returns
 
 ## Local development
 
-No separate mocking needed for local dev — the same `/api/feature-flags` endpoint runs against the local API, which reads flags from the `FeatureManagement` section of its `appsettings.Development.json` (no Azure App Configuration access from a laptop, see [feature-flags.md](../architecture/feature-flags.md#local-development)), so `useFeatureFlags()` behaves identically whether running locally or in a deployed environment.
+No separate mocking needed for local dev — the same `/api/feature-flags` endpoint runs against the local API, which reads flags from the `FeatureManagement` section of its `appsettings.json` (no Azure App Configuration access from a laptop, see [feature-flags.md](../architecture/feature-flags.md#local-development)), so `useFeatureFlags()` behaves identically whether running locally or in a deployed environment.
 
 ## Testing
 

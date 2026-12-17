@@ -1,9 +1,12 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Colorly.Api.IntegrationTests.Api;
 
-/// <summary>The real API, pointed at the given database and Service Bus.</summary>
+/// <summary>The real API, pointed at the given database and Service Bus, with sign-in faked by TestAuthHandler.</summary>
 internal static class ApiFactory
 {
     // Port 1 refuses connections, which stands in for a database that is down.
@@ -17,5 +20,15 @@ internal static class ApiFactory
         new WebApplicationFactory<Program>().WithWebHostBuilder(host => host
             .UseEnvironment(environment)
             .UseSetting("ConnectionStrings:ColorlyDb", connectionString)
-            .UseSetting("ConnectionStrings:servicebus", serviceBus));
+            .UseSetting("ConnectionStrings:servicebus", serviceBus)
+            // Made-up tenant settings, so tests never depend on a developer's user secrets.
+            .UseSetting("Entra:Instance", "https://test.ciamlogin.com/")
+            .UseSetting("Entra:TenantId", "00000000-0000-0000-0000-000000000001")
+            .UseSetting("Entra:ClientId", "00000000-0000-0000-0000-000000000002")
+            .UseSetting("Entra:Scope", "api://colorly-api/access_as_user")
+            .UseSetting("Entra:DocsClientId", "00000000-0000-0000-0000-000000000003")
+            .UseSetting("Entra:DocsRedirectUri", "http://localhost/scalar/")
+            .ConfigureTestServices(services => services
+                .AddAuthentication(TestAuthHandler.SchemeName)
+                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { })));
 }

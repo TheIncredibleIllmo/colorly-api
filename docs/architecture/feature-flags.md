@@ -18,7 +18,7 @@ Chosen over the two alternatives considered (GrowthBook, Unleash) for the same r
 // Program.cs
 // App Configuration is used only where an endpoint is configured: the deployed dev and prod
 // App Services (an app setting set by Terraform). A laptop has no AppConfig:Endpoint, so flags
-// come from the FeatureManagement section of appsettings.Development.json instead — see
+// come from the FeatureManagement section of appsettings.json instead — see
 // "Local development" below. Gated on the setting, not on IsDevelopment(), because the deployed
 // dev App Service also runs as Development (see ../devops/environments.md) and must use App Configuration.
 if (builder.Configuration["AppConfig:Endpoint"] is { Length: > 0 } appConfigEndpoint)
@@ -86,10 +86,10 @@ A sentinel key (`Sentinel`) is watched with a short cache expiration (30s); the 
 
 ## Local development
 
-Local development reads flags from **`appsettings.Development.json`**, not from Azure App Configuration. `Microsoft.FeatureManagement` reads the `FeatureManagement` configuration section regardless of which provider filled it, so handler code, `IFeatureManager` calls and the `/api/v1/feature-flags` endpoint are identical locally and in Azure; only the source of the values differs:
+Local development reads flags from **`appsettings.json`**, not from Azure App Configuration. `Microsoft.FeatureManagement` reads the `FeatureManagement` configuration section regardless of which provider filled it, so handler code, `IFeatureManager` calls and the `/api/v1/feature-flags` endpoint are identical locally and in Azure; only the source of the values differs:
 
 ```json
-// Colorly.Api/appsettings.Development.json (committed — flag values are not secrets)
+// Colorly.Api/appsettings.json (committed — flag values are not secrets)
 {
   "FeatureManagement": {
     "RecipeConversion.Enabled": true,
@@ -103,7 +103,7 @@ Each developer can flip a flag for themselves without affecting anyone else, eit
 
 | Where it runs | Flag source |
 |---|---|
-| Laptop (`Development`, no `AppConfig:Endpoint`) | `appsettings.Development.json` (+ optional User Secrets override) |
+| Laptop (`Development`, no `AppConfig:Endpoint`) | `appsettings.json` (+ optional User Secrets override) |
 | Deployed `dev` App Service | Azure App Configuration, dev store |
 | Deployed `prod` App Service | Azure App Configuration, prod store |
 

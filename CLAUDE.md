@@ -4,7 +4,7 @@ Backend, database and infrastructure for Colorly. Full design index: [docs/READM
 
 Baseline: .NET 10 LTS / C# 14.
 
-**Current state:** the database, the Aspire AppHost, `Colorly.Api` (health, brands; list, view with equivalents, create and edit paints; camera color match; CSV catalog import), `Colorly.Functions` (imports the queued catalog batches), `Colorly.Core` (rules both share) and integration tests exist. No authentication yet. Running the AppHost needs Azure Functions Core Tools (`func`).
+**Current state:** the database, the Aspire AppHost, `Colorly.Api` (health, brands; list, view with equivalents, create and edit paints; camera color match; CSV catalog import), `Colorly.Functions` (imports the queued catalog batches), `Colorly.Core` (rules both share) and integration tests exist. The API validates Entra External ID tokens (dev tenant) and guards Admin routes; no web sign-in yet. Running the AppHost needs Azure Functions Core Tools (`func`).
 
 ## Commands
 
@@ -31,9 +31,10 @@ dotnet run --project Colorly.AppHost    # SQL Server, Flyway, Service Bus and st
 
 ## Rules
 
+- This repo is public. Never commit `appsettings.Development.json`, secrets, or tenant and client ids. They go in .NET User Secrets; Key Vault comes later.
 - Prefix projects with `Colorly.` and repos or resources with `colorly-`.
 - Work on a feature branch and open a pull request. Never commit or push to `main`.
 - Never edit a merged versioned (`V`) migration; add a new one. Functions, views and procedures are repeatable (`R__`).
 - Package versions go only in `Directory.Packages.props`.
-- Until authentication exists, every Admin-only route implements `IAdminEndpoint`, which maps it in Development only.
+- Every Admin-only route implements `IAdminEndpoint`, which requires the Admin role. Other signed-in routes use `RequireAuthorization()`; take the user id from the token (`user.UserId()`), never from the request.
 - Flow `CancellationToken` from the endpoint; use `TimeProvider`, not `DateTime.UtcNow`.
