@@ -105,7 +105,7 @@ public class MatchColorTests
 
         // Act — handler under test calls the stored procedure via Dapper;
         // see docs/architecture/backend-architecture.md for the handler shape
-        var results = await _handler.Handle(new MatchColorQuery(255, 0, 0), CancellationToken.None);
+        var results = await _handler.Handle(new MatchColorQuery { R = 255, G = 0, B = 0 }, CancellationToken.None);
 
         // Assert
         Assert.NotEmpty(results);
@@ -113,13 +113,11 @@ public class MatchColorTests
     }
 
     [Fact]
-    public async Task Handle_WithDeltaEThreshold_ExcludesPoorMatches()
+    public async Task Handle_WhenNothingIsClose_ReturnsTheClosestMarkedPoor()
     {
-        var results = await _handler.Handle(
-            new MatchColorQuery(255, 0, 0, DeltaEThreshold: 5.0),
-            CancellationToken.None);
+        var results = await _handler.Handle(new MatchColorQuery { R = 0, G = 255, B = 0 }, CancellationToken.None);
 
-        Assert.DoesNotContain(results, r => r.PaintId == 2);
+        Assert.Equal("PoorMatch", results[0].MatchQuality);
     }
 }
 ```

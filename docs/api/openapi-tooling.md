@@ -47,9 +47,8 @@ Minimal APIs run fine without any annotation — `Results.Ok(someObject)` compil
 The cost of doing this properly is close to zero here specifically because every use case already returns a well-defined DTO from its Wolverine handler ([../architecture/backend-architecture.md](../architecture/backend-architecture.md)) — the type isn't new work, it's already sitting there:
 
 ```csharp
-app.MapPost("/paints/match-color", async (MatchColorRequest req, IMessageBus bus, CancellationToken ct) => // relative — see backend-architecture.md ("API versioning")
-        (await bus.InvokeAsync<Result<IReadOnlyList<PaintMatchDto>>>(
-            new MatchColorQuery(req.R, req.G, req.B, req.DeltaEThreshold), ct)).ToHttpResult())
+app.MapPost("/paints/match-color", async (MatchColorQuery query, IMessageBus bus, CancellationToken ct) => // relative — see backend-architecture.md ("API versioning")
+        (await bus.InvokeAsync<Result<IReadOnlyList<PaintMatchDto>>>(query, ct)).ToHttpResult())
     .WithName("MatchColor")
     .WithTags("Paints")
     .Produces<IReadOnlyList<PaintMatchDto>>(StatusCodes.Status200OK)

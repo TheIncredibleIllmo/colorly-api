@@ -2,7 +2,7 @@
 
 The public landing page (`/[locale]`): a paint grid with a brand filter, and a detail panel with the closest paints in other brands. No sign-in needed. Screen details: [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#1-home--paint-browse--locale-public).
 
-> **Current implementation:** `GET /api/v1/paints` (brand filter, `skip`/`take`), `GET /api/v1/paints/{id}` and `GET /api/v1/brands` are built and read SQL Server. Text search (`q`) is ignored until [Meilisearch](../architecture/search-strategy.md) is added. `topEquivalencies` is always empty: the endpoint still reads the unused `PaintEquivalencies` table. There is no finish filter in the API, although the screen spec shows one. The web screen is not built.
+> **Current implementation:** `GET /api/v1/paints` (brand filter, `skip`/`take`), `GET /api/v1/paints/{id}` (with its equivalents) and `GET /api/v1/brands` are built and read SQL Server. Text search (`q`) is ignored until [Meilisearch](../architecture/search-strategy.md) is added. There is no finish filter in the API, although the screen spec shows one. The web screen is not built.
 
 ```mermaid
 sequenceDiagram
@@ -28,7 +28,7 @@ sequenceDiagram
     App->>API: GET /api/v1/paints/{id}
     API->>DB: EXEC sp_GetPaintById
     alt Paint exists
-        API->>DB: Closest paints of other brands to this color (ΔE2000)
+        API->>DB: EXEC sp_FindEquivalentPaints (other brands, take 3)
         DB-->>API: Up to 3 equivalents
         API-->>App: PaintDetailDto (with topEquivalencies)
         App->>User: Detail panel
@@ -40,5 +40,5 @@ sequenceDiagram
 ## Rules
 
 - Removed paints and paints of inactive brands never appear. Discontinued paints do, with a tag.
-- "Similar in other brands" is worked out when the detail opens, like [camera match](camera-color-match.md) but starting from the paint's own color. `sp_FindEquivalentPaints` cannot leave out a brand yet. The section is hidden when nothing is close enough.
+- "Similar in other brands" is worked out when the detail opens, like [camera match](camera-color-match.md) but starting from the paint's own color, and showing the 3 closest from other brands. If the first is a `PoorMatch`, the app shows a "no close match" note. The section is hidden only when no other brand has paints.
 - Signed-in users can also [favorite a paint](favorites.md) or [add it to Existences](scan-to-existences.md#managing-the-list) from the detail panel.

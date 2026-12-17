@@ -4,7 +4,7 @@ This is how a user finds equivalent paints: take an image of a color and get the
 
 Moved from the original MVP doc; updated to route through the Wolverine pipeline ([../docs/architecture/backend-architecture.md](../architecture/backend-architecture.md)) instead of a direct service call, and to note the Playwright coverage for this exact flow ([../docs/testing/testing-strategy.md](../testing/testing-strategy.md)). Color extraction updated from the originally-named OpenCV.js to the native Canvas API — see [../docs/frontend/camera-color-extraction.md](../frontend/camera-color-extraction.md) for why.
 
-> **Current implementation:** not built. `fn_RGBtoLAB`, `fn_DeltaE2000` and `sp_FindEquivalentPaints` exist. The `match-color` endpoint, the Redis cache and the web screen do not.
+> **Current implementation:** `POST /api/v1/paints/match-color` is built and takes `{ r, g, b }`. It returns the 10 closest paints across all brands. A `calibrated` flag is ignored until telemetry exists. Caching, rate limiting and the web screen are not built.
 
 ## Mobile-only: this flow never renders on desktop
 
@@ -54,7 +54,7 @@ sequenceDiagram
         Cache-->>Pipeline: Return cached matches
     else Cache Miss
         Pipeline->>DB: EXEC sp_FindEquivalentPaints @RgbR, @RgbG, @RgbB
-        DB->>DB: Convert RGB→LAB<br/>Calculate ΔE2000 for all paints<br/>Return up to 10 matches within ΔE 5
+        DB->>DB: Convert RGB→LAB<br/>Calculate ΔE2000 for all paints<br/>Return the 10 closest paints
         DB-->>Pipeline: PaintMatchDto[]
         Pipeline->>Cache: Cache results (TTL: 1 hour)
     end
@@ -77,7 +77,7 @@ sequenceDiagram
 
 Saving a recipe needs a signed-in user (see [recipes.md](recipes.md)). Matching does not.
 
-**To settle when building:** `sp_FindEquivalentPaints` drops matches above `DeltaEThreshold` (5 by default), so it can return nothing. The screen spec expects the closest paints to be shown with a warning when none is under 5.
+**When nothing is very close**, the closest paints are still returned. If the first one is a `PoorMatch` (ΔE above 5), the app shows a "no close match" note.
 
 **Scan pot mode** skips everything above: when the user has the pot in hand, Match switches to the Existences scanner (barcode, then "Read code", then typing) and shows the identified paint's exact catalog color and its top 3 equivalents instead of measured matches — see [scan-to-existences.md](scan-to-existences.md) for that flow and [camera-color-extraction.md](../frontend/camera-color-extraction.md#improvement-1-scan-the-pot-instead-identify-dont-measure) for why.
 
