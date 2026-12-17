@@ -4,6 +4,7 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.ErrorHandling;
 using Colorly.Api.Common.Wolverine;
 using Colorly.Api.Features.System;
+using Colorly.Core;
 using Microsoft.Data.SqlClient;
 using Scalar.AspNetCore;
 using Wolverine;
@@ -17,12 +18,19 @@ builder.Services.AddHealthChecks()
             ?? throw new InvalidOperationException("Connection string 'ColorlyDb' is not configured."),
         name: "database",
         tags: ["ready"],
+        timeout: TimeSpan.FromSeconds(5))
+    .AddAzureServiceBusQueue(
+        services => services.GetRequiredService<IConfiguration>().GetConnectionString("servicebus")!,
+        _ => CatalogImportQueue.Name,
+        options => options.UsePeekMode = true, // reads the queue without needing management rights
+        name: "servicebus",
+        tags: ["ready"],
         timeout: TimeSpan.FromSeconds(5));
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IDbConnection>(services =>
     new SqlConnection(services.GetRequiredService<IConfiguration>().GetConnectionString("ColorlyDb")));
-builder.Host.UseWolverine(WolverineSetup.Configure);
+builder.Host.UseWolverine(options => WolverineSetup.Configure(options, builder.Configuration));
 
 builder.Services.AddApiVersioning(options => options.ReportApiVersions = true)
     .AddApiExplorer(options =>

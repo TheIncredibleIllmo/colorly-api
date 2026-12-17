@@ -1,0 +1,14 @@
+{
+  "UserConfig": {
+    "Namespaces": [
+      {
+        "Name": "sbemulatorns",
+        "Queues": [
+          { "Name": "catalog-import", "Properties": { "MaxDeliveryCount": 10, "LockDuration": "PT1M" } }
+        ],
+        "Topics": []
+      }
+    ],
+    "Logging": { "Type": "Console" }
+  }
+}

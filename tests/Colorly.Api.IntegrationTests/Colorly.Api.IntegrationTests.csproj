@@ -14,12 +14,14 @@
     <PackageReference Include="Microsoft.Data.SqlClient" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Testcontainers.MsSql" />
+    <PackageReference Include="Testcontainers.ServiceBus" />
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="xunit.runner.visualstudio" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../../Colorly.Api/Colorly.Api.csproj" />
+    <ProjectReference Include="../../Colorly.Functions/Colorly.Functions.csproj" />
   </ItemGroup>
 
   <ItemGroup>

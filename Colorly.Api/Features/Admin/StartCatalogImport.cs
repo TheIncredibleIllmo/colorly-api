@@ -3,6 +3,7 @@ using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
+using Colorly.Core;
 using Dapper;
 using Wolverine;
 
@@ -14,8 +15,6 @@ public sealed record CatalogImportStarted(int ImportId, int TotalRows);
 
 public static class StartCatalogImportHandler
 {
-    public const int BatchSize = 100;
-
     // Stands in for the signed-in Admin until authentication exists. The endpoint is Development only.
     public const string LocalAdminId = "local-dev-admin";
 
@@ -31,7 +30,8 @@ public static class StartCatalogImportHandler
             new { command.FileName, TotalRows = command.Rows.Count, UserId = LocalAdminId },
             commandType: CommandType.StoredProcedure, cancellationToken: ct));
 
-        foreach (var rows in command.Rows.Chunk(BatchSize))
+        // Sent before the response goes out, so an accepted import is on the queue.
+        foreach (var rows in CatalogCsv.Batches(command.Rows))
             await bus.PublishAsync(new ImportCatalogBatch(importId, rows));
 
         return Result<CatalogImportStarted>.Success(new(importId, command.Rows.Count));

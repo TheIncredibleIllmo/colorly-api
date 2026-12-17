@@ -20,7 +20,7 @@ graph LR
     API -->|GET /admin/paints/imports/id: counts and failed rows| DB
 ```
 
-> **Current implementation:** Service Bus and Azure Functions are not set up yet, so the API processes the batches (100 rows) on an in-process Wolverine queue, one at a time, with no search indexing or progress events. The queue is held in memory: if the API stops during an import, that import stays `Processing`; upload the same file again, which updates rather than duplicates. Until sign-in exists, imports are recorded under a local development user.
+> **Current implementation:** the API publishes batches of up to 100 rows (fewer if a message would be too large) to the `catalog-import` queue, and `ImportCatalogBatchFunction` in `Colorly.Functions` imports them, one message at a time; locally both Service Bus and Functions run from the AppHost. There is no search indexing or progress event yet. The local emulator keeps nothing across restarts, so an import that is unfinished when the AppHost stops stays `Processing`; upload the file again, which updates rather than duplicates. Until sign-in exists, imports are recorded under a local development user.
 
 ## CSV format
 

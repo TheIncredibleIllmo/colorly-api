@@ -1,4 +1,4 @@
-namespace Colorly.Api.Common.Contracts;
+namespace Colorly.Core;
 
 /// <summary>Retail barcodes, stored as EAN-13 or EAN-8. See docs/architecture/existences.md.</summary>
 public static class Gtin
