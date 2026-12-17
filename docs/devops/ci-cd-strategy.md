@@ -14,7 +14,7 @@ Two pipeline definitions per repo. Keeping them separate is what makes the PR ch
 
 | Pipeline (YAML) | Trigger | Does | Required for merge? |
 |---|---|---|---|
-| **`colorly-api-ci`** (`azure-pipelines/ci.yml`) | **Every PR into `main`** (and pushes to the PR branch) | Restore, **build**, format check, **unit + architecture tests**, publish test results | **Yes** |
+| **`colorly-api-ci`** (`azure-pipelines/ci.yml`) | **Every PR into `main`** (and pushes to the PR branch) | Restore, **build**, format check, **tests** (including database integration tests), publish test results | **Yes** |
 | **`colorly-api-cd`** (`azure-pipelines/cd.yml`) | Push to `main` only (i.e. after a PR merged) | Versioned build, integration tests, deploy Dev, **manual-approval** deploy Prod | n/a (post-merge) |
 | `colorly-api-infra-plan` (`azure-pipelines/infra-plan.yml`) | PRs that touch `infra/terraform/**` | `terraform plan`, posted to the PR | No (path-filtered, so it doesn't always run) |
 | **`colorly-web-ci`** (`azure-pipelines/ci.yml`) | **Every PR into `main`** | `npm ci`, **lint**, **typecheck**, **unit tests** (Vitest), **production build** | **Yes** |
@@ -24,9 +24,9 @@ Each repo's `ci` pipeline mirrors the local commands in `scripts/test.sh` and `s
 
 ### What "validate build and unit tests" means (the required PR check)
 
-- **API**: `dotnet build -c Release -warnaserror` (warnings as errors, including nullable warnings), `dotnet format --verify-no-changes`, `dotnet test` for `Colorly.Api.Tests` (unit + architecture), TRX results published to the PR.
+- **API**: `scripts/build.sh` (restore, build with warnings as errors, `dotnet format --verify-no-changes`) and `scripts/test.sh` (every test project that exists, currently `Colorly.Api.IntegrationTests`), TRX results published to the PR.
 - **Web**: `npm run lint`, `npm run typecheck`, `npm run test` (Vitest), `npm run build` (a production build catches errors lint and unit tests miss).
-- Integration tests (Testcontainers) and Playwright E2E are **not** in the PR check: they are slower and need Docker or deployed environments. Integration tests run in the CD pipeline before anything deploys; E2E runs against `dev` after the dev deploy. If they prove cheap enough, the integration tests can be added to the PR pipeline later without changing the rest.
+- The API's database integration tests **are** in the PR check: they need only Docker, which Microsoft-hosted Ubuntu agents have. Playwright E2E is not, because it needs a deployed environment; it runs against `dev` after the dev deploy.
 - The check must pass and the branch must be up to date with `main` before GitHub allows the merge ([branch-protection-and-approvals.md](branch-protection-and-approvals.md)).
 
 ## API CD stages
@@ -62,42 +62,7 @@ variables:
 
 ## Example: `colorly-api` — `azure-pipelines/ci.yml` (PR validation)
 
-```yaml
-trigger: none          # CI runs for PRs; CD handles pushes to main
-pr:
-  branches:
-    include: [main]
-  autoCancel: true     # a new push to the PR cancels the previous run
-
-pool:
-  vmImage: 'ubuntu-latest'
-
-variables:
-  - template: variables.yml
-  - name: buildCounter
-    value: $[counter(variables['versionPrefix'], 1)]
-
-name: $(versionPrefix).$(buildCounter)-pr
-
-steps:
-  - task: UseDotNet@2
-    inputs:
-      version: $(dotnetVersion)
-  - script: dotnet restore
-  - script: dotnet build --configuration Release --no-restore -warnaserror -p:Version=$(versionPrefix).$(buildCounter)
-    displayName: 'Build (warnings are errors)'
-  - script: dotnet format --verify-no-changes --no-restore
-    displayName: 'Format check'
-  - script: dotnet test --project tests/Colorly.Api.Tests --configuration Release --no-build --results-directory $(Agent.TempDirectory)/trx -- --report-xunit-trx
-    displayName: 'Unit + architecture tests'
-  - task: PublishTestResults@2
-    condition: succeededOrFailed()
-    inputs:
-      testResultsFormat: 'VSTest'
-      testResultsFiles: '$(Agent.TempDirectory)/trx/*.trx'
-```
-
-No `deployment:` jobs, no `azureSubscription`, no variable groups: nothing here can touch Azure or a secret.
+The real file is [`azure-pipelines/ci.yml`](../../azure-pipelines/ci.yml). It has no `deployment:` jobs, no `azureSubscription` and no variable groups: nothing in it can touch Azure or a secret.
 
 ## Example: `colorly-api` — `azure-pipelines/cd.yml` (merge to main)
 
