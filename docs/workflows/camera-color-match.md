@@ -1,6 +1,10 @@
 # Workflow: User Matches Paint via Camera
 
+This is how a user finds equivalent paints: take an image of a color and get the closest paints in the catalog. They are worked out at that moment, from the paints an Admin has [imported](database-seeding.md). Nothing is calculated ahead of time.
+
 Moved from the original MVP doc; updated to route through the Wolverine pipeline ([../docs/architecture/backend-architecture.md](../architecture/backend-architecture.md)) instead of a direct service call, and to note the Playwright coverage for this exact flow ([../docs/testing/testing-strategy.md](../testing/testing-strategy.md)). Color extraction updated from the originally-named OpenCV.js to the native Canvas API — see [../docs/frontend/camera-color-extraction.md](../frontend/camera-color-extraction.md) for why.
+
+> **Current implementation:** not built. `fn_RGBtoLAB`, `fn_DeltaE2000` and `sp_FindEquivalentPaints` exist. The `match-color` endpoint, the Redis cache and the web screen do not.
 
 ## Mobile-only: this flow never renders on desktop
 
@@ -50,19 +54,19 @@ sequenceDiagram
         Cache-->>Pipeline: Return cached matches
     else Cache Miss
         Pipeline->>DB: EXEC sp_FindEquivalentPaints @RgbR, @RgbG, @RgbB
-        DB->>DB: Convert RGB→LAB<br/>Calculate ΔE2000 for all paints<br/>Return top 10 matches
+        DB->>DB: Convert RGB→LAB<br/>Calculate ΔE2000 for all paints<br/>Return up to 10 matches within ΔE 5
         DB-->>Pipeline: PaintMatchDto[]
         Pipeline->>Cache: Cache results (TTL: 1 hour)
     end
 
     Pipeline-->>API: PaintMatchDto[]
-    API-->>App: [{ Brand, Name, DeltaE, Confidence }]
+    API-->>App: [{ PaintId, Brand, Name, DeltaE, Confidence, MatchQuality }]
     App->>App: Render match list with confidence %
 
     User->>App: Taps "Add to Recipe"
     App->>App: Add paint to recipe state (Zustand)
     User->>App: Saves recipe
-    App->>API: POST /api/recipes { name, ingredients[] }
+    App->>API: POST /api/v1/recipes { name, ingredients[] }
     API->>Pipeline: InvokeAsync(CreateRecipeCommand)
     Pipeline->>DB: EXEC sp_CreatePaintRecipe
     DB-->>Pipeline: RecipeId
@@ -70,6 +74,10 @@ sequenceDiagram
     API-->>App: {id, createdAt}
     App->>App: Show confirmation toast
 ```
+
+Saving a recipe needs a signed-in user (see [recipes.md](recipes.md)). Matching does not.
+
+**To settle when building:** `sp_FindEquivalentPaints` drops matches above `DeltaEThreshold` (5 by default), so it can return nothing. The screen spec expects the closest paints to be shown with a warning when none is under 5.
 
 **Scan pot mode** skips everything above: when the user has the pot in hand, Match switches to the Existences scanner (barcode, then "Read code", then typing) and shows the identified paint's exact catalog color and its top 3 equivalents instead of measured matches — see [scan-to-existences.md](scan-to-existences.md) for that flow and [camera-color-extraction.md](../frontend/camera-color-extraction.md#improvement-1-scan-the-pot-instead-identify-dont-measure) for why.
 

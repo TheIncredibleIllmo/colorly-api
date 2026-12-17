@@ -34,6 +34,24 @@ public class UserTests(DatabaseFixture database) : DatabaseTest(database)
         Assert.Equal("painter-abcdefgh", (string)User("abcdefgh-123").Username);
     }
 
+    private bool IsBlocked(string id, string? email = null) =>
+        (bool)Query("sp_UpsertUser", new { UserId = id, Email = email, DisplayName = id }).Single().IsBlocked;
+
+    [Fact]
+    public void Suspended_and_erased_users_are_reported_as_blocked()
+    {
+        Assert.False(IsBlocked("suspended"));
+        Assert.False(IsBlocked("erased"));
+        AddUser("admin");
+
+        Execute("sp_SuspendUser", new { UserId = "suspended", SuspendedBy = "admin" });
+        Execute("sp_EraseUser", new { UserId = "erased" });
+
+        Assert.True(IsBlocked("suspended"));
+        Assert.True(IsBlocked("erased", "back@test.invalid"));
+        Assert.Equal("erased-erased@deleted.local", (string)User("erased").Email);
+    }
+
     [Fact]
     public void Avatar_is_updated()
     {

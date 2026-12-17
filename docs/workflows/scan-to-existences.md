@@ -2,6 +2,8 @@
 
 The phone-camera flow for adding a paint to the user's Existences (stock). Design and decisions: [existences.md](../architecture/existences.md). Like camera color-match, the live scanner only renders on phone-class devices; desktop uses manual entry (see [camera-color-match.md](camera-color-match.md#mobile-only-this-flow-never-renders-on-desktop) for the device check).
 
+> **Current implementation:** the table, procedures and barcode normalization exist. The lookup, identify and inventory endpoints and the web screens are not built. Adding and listing need [sign-in](sign-in-and-account.md).
+
 ## Path 1: barcode (decoded on the phone)
 
 ```mermaid
@@ -30,7 +32,7 @@ sequenceDiagram
         App->>API: PUT /api/v1/users/me/inventory/{paintId}
         API->>DB: EXEC sp_AddToInventory (idempotent)
         API-->>App: 204
-        App->>User: Row appears in Existences; scanner ready for the next pot
+        App->>User: Row appears in Existences, scanner ready for the next pot
     else Unknown barcode
         API-->>App: 404 (API logs UnknownBarcodeScanned with the code only)
         App->>User: "We don't know this barcode yet — try Read code"
@@ -68,5 +70,35 @@ sequenceDiagram
 ## Path 3: manual entry
 
 Brand `Dropdown` + code field → `GET /api/v1/paints/lookup?brandId=&code=` → candidates → Add. Also reachable from the paint catalog: a paint's detail has **Add to Existences**.
+
+## Managing the list
+
+`/[locale]/existences` shows the paints the user owns, newest first.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant App as Next.js App
+    participant API as .NET Backend
+    participant DB as SQL Server
+
+    User->>App: Opens Existences
+    App->>API: GET /api/v1/users/me/inventory?skip=0&take=50
+    API->>DB: EXEC sp_ListInventory
+    API-->>App: Paints with swatch, brand code and isFavorite
+
+    User->>App: Taps remove
+    App->>App: Hides the row, shows Undo for 5 seconds
+    App->>API: DELETE /api/v1/users/me/inventory/{paintId}
+    API->>DB: EXEC sp_RemoveFromInventory
+    API-->>App: 204
+    opt Taps Undo
+        App->>API: PUT /api/v1/users/me/inventory/{paintId}
+    end
+```
+
+The heart on a row is the same [favorite](favorites.md) as everywhere else. Removing a paint from Existences leaves the favorite alone.
+
+**To settle when building:** the API contract promises `404` when adding a paint that doesn't exist. `sp_AddToInventory` silently does nothing in that case, so the handler has to check.
 
 Covered by a P1 Playwright scenario that feeds a synthetic camera stream showing a rendered EAN-13 (see [testing-strategy.md](../testing/testing-strategy.md)).

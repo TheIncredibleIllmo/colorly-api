@@ -1,0 +1,69 @@
+# Workflow: Sign-in and Account
+
+Sign-in is handled by Microsoft Entra External ID. The app stores no passwords. Design: [authentication-strategy.md](../auth/authentication-strategy.md) and [token-refresh-strategy.md](../frontend/token-refresh-strategy.md).
+
+> **Current implementation:** not built. The `Users` table and the `sp_UpsertUser`, `sp_EraseUser` and `sp_UpdateUserAvatar` procedures exist. Until sign-in exists, Admin endpoints are mapped only in Development, and catalog imports are recorded under a local development user.
+
+## Signing in
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant App as Next.js App (next-auth)
+    participant Entra as Entra External ID
+    participant API as .NET Backend
+    participant DB as SQL Server
+
+    User->>App: Taps Sign in, then Continue
+    App->>Entra: Redirect to the hosted sign-in page
+    User->>Entra: Signs in or signs up with email
+    Entra-->>App: Access and refresh tokens (role claim: Painter or Admin)
+    App->>API: First call with the access token
+    API->>DB: EXEC sp_UpsertUser (oid, email, name)
+    DB-->>API: IsBlocked
+    alt Suspended or erased
+        API-->>App: 403
+        App->>User: Signed out
+    else Valid user
+        API-->>App: Response
+    end
+```
+
+The row is created on the first API call. Later calls only refresh the stored email copy and check that the user is still valid. The check runs on every request, so a suspension applies at once.
+
+## Account settings (`/[locale]/account`)
+
+| Action | How it works |
+|---|---|
+| Change photo | `POST /api/v1/users/me/avatar`. The API makes 64 and 256 pixel WebP copies in Blob Storage, calls `sp_UpdateUserAvatar` and deletes the old copies. See [user-avatar-storage.md](../architecture/user-avatar-storage.md) |
+| Change language | Saved to `Users.PreferredLocale`. A cookie when signed out |
+| Change name, email or password | **Manage account** redirects to Entra's hosted page |
+| Replay the tour | Client side only. See [onboarding-strategy.md](../frontend/onboarding-strategy.md) |
+| Delete account | See below |
+
+## Deleting an account
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant App as Next.js App
+    participant API as .NET Backend
+    participant DB as SQL Server
+    participant Blob as Blob Storage
+    participant Graph as Microsoft Graph
+
+    User->>App: Delete my account, types DELETE
+    App->>API: DELETE /api/v1/users/me
+    API->>DB: EXEC sp_EraseUser (one transaction)
+    API->>Blob: Delete the photo copies
+    API->>Graph: Delete the Entra account
+    API-->>App: 204
+    App->>User: Signed out
+```
+
+`sp_EraseUser` replaces the email and username with placeholders, soft-deletes the user's recipes, and deletes their favorites and Existences.
+
+## To settle when building
+
+- **No way to save the language yet.** There is no procedure for it, and `PATCH /api/v1/users/me/locale` is not in the API contract.
+- **A failed cleanup needs a retry.** The photo and Entra deletions happen after the database transaction. If either fails, personal data stays behind.

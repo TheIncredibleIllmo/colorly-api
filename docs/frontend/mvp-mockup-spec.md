@@ -149,7 +149,7 @@ Paint detail Sidebar/Dialog — appended section, below the existing brand code/
 ```
 
 - **Equivalencies section components**: reuses the `PaintCard` swatch pattern (small ellipse from the equivalent paint's own `RgbR/G/B`, not the source paint's color) + name + brand + a confidence-score `Tag`, capped at exactly 3 rows — no "show more," since [schema.md](../database/schema.md#top-paint-equivalencies-a-view-capped-at-3) caps the query itself at top 3, there's no larger list behind it to expand into.
-- **Equivalencies states**: this section simply doesn't render (not an empty-state message) when `topEquivalencies` is an empty array — a paint with no computed equivalents yet (e.g. just added, before the recompute queue in [messaging.md](../architecture/messaging.md) has run) isn't a broken/error state, it's a normal transient one, so no explanatory copy is needed for it.
+- **Equivalencies states**: this section simply doesn't render (not an empty-state message) when `topEquivalencies` is an empty array. That means no paint of another brand is close enough, which is not an error.
 - **Add to Existences**: the paint detail also has a secondary `Button` (`pi-box`, "Add to Existences" / "In your Existences ✓" when already owned) for signed-in users — the no-camera way to add a paint you found by searching (`PUT /api/v1/users/me/inventory/{paintId}`).
 - Tapping an equivalency row navigates to that paint's own detail view (same `Sidebar`/`Dialog`, new `paintId`) — browsing brand-to-brand this way is a real, if secondary, use case this section enables.
 

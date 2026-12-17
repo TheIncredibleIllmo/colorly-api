@@ -33,8 +33,8 @@ export const recipeIngredientSchema = z.object({
 });
 
 export const createRecipeSchema = z.object({
-  name: z.string().min(1, 'Name is required').max(64),   // PaintRecipes.Name NVARCHAR(64)
-  description: z.string().max(512).optional(),        // PaintRecipes.Description NVARCHAR(512)
+  name: z.string().min(1, 'Name is required').max(128),  // PaintRecipes.Name NVARCHAR(128)
+  description: z.string().max(1024).optional(),       // PaintRecipes.Description NVARCHAR(1024)
   ingredients: z.array(recipeIngredientSchema).min(1, 'Add at least one paint'),
 }).refine(
   (data) => Math.abs(data.ingredients.reduce((sum, i) => sum + i.ratio, 0) - 1.0) < 0.001,

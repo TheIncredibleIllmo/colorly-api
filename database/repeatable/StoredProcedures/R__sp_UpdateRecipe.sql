@@ -1,8 +1,8 @@
 CREATE OR ALTER PROCEDURE [dbo].[sp_UpdateRecipe]
     @RecipeId INT,
     @UserId NVARCHAR(450),
-    @Name NVARCHAR(64),
-    @Description NVARCHAR(512) = NULL,
+    @Name NVARCHAR(MAX),          -- MAX so a value over the column size fails instead of being cut
+    @Description NVARCHAR(MAX) = NULL,
     @Ingredients [dbo].[RecipeIngredientTableType] READONLY
 AS
 BEGIN

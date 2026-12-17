@@ -15,7 +15,8 @@ BEGIN
 
     UPDATE [dbo].[Users]
     SET [Email] = @Email, [UpdatedAt] = GETUTCDATE()
-    WHERE [Id] = @UserId AND ([Email] IS NULL OR [Email] <> @Email) AND @Email IS NOT NULL;
+    WHERE [Id] = @UserId AND [IsDeleted] = 0 -- never write back over an erased account
+      AND ([Email] IS NULL OR [Email] <> @Email) AND @Email IS NOT NULL;
 
     IF NOT EXISTS (SELECT 1 FROM [dbo].[Users] WHERE [Id] = @UserId)
     BEGIN
@@ -26,4 +27,7 @@ BEGIN
             IF ERROR_NUMBER() <> 2627 THROW; -- a concurrent first request already inserted the row: fine
         END CATCH
     END
+
+    -- Suspended and erased users are blocked: the API rejects their requests.
+    SELECT [IsDeleted] AS [IsBlocked] FROM [dbo].[Users] WHERE [Id] = @UserId;
 END

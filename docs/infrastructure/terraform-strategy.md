@@ -18,7 +18,7 @@ infra/
       web-app/              # Next.js web app on the same plan: Node runtime, `node server.js` startup, app settings incl. Key Vault references, www.<domain> / dev.<domain>
       custom-domain/        # Custom hostname binding + free managed certificate + HTTPS-only/TLS 1.2 for every hostname (api, api-dev, www, dev). DNS records stay in GoDaddy (created by hand); see devops/hosting-and-domain.md
       sql-database/         # Azure SQL Database + firewall rules + AAD admin
-      service-bus/           # Namespace + queues (paint-equivalency-recompute, recipe-conversion, catalog-import)
+      service-bus/           # Namespace + queues (recipe-conversion, catalog-import)
       functions/             # Function App (Consumption plan) + storage account
       signalr/               # Azure SignalR Service (Serverless mode)
       redis/                 # Azure Cache for Redis
@@ -81,7 +81,7 @@ module "service_bus" {
   environment         = "dev"
   resource_group_name = azurerm_resource_group.this.name
   location            = var.location
-  queue_names         = ["paint-equivalency-recompute", "recipe-conversion", "catalog-import"]
+  queue_names         = ["recipe-conversion", "catalog-import"]
 }
 ```
 

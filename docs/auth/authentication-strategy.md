@@ -143,10 +143,10 @@ First and last name remain Entra-only: nothing in the app needs them. The `Users
 Every table that references a user (`PaintRecipes`, `UserFavorites`, `UserPaintInventory`) has a foreign key to `Users.Id`, so the row must exist before the user's first write. The easiest reliable approach is **just-in-time provisioning in the API**, with no Entra-side extension and no separate "complete your profile" step:
 
 1. A small ASP.NET Core middleware, `UserProvisioningMiddleware` in `Common/Identity/`, runs after authentication on every request that carries a valid token.
-2. It checks an in-memory cache (`IMemoryCache`, keyed by the `oid` claim, 1-hour expiry). On a cache hit it does nothing, so the steady-state cost is one dictionary lookup.
-3. On a miss it calls `sp_UpsertUser` with `oid`, the `email` claim (or `NULL`) and the `name` claim, then caches the `oid`. The procedure inserts the row if it's new and otherwise only refreshes `Email`; it never changes `Username`, `IsDeleted` or anything else the app owns. See [schema.md](../database/schema.md#first-sign-in-sp_upsertuser).
+2. It calls `sp_UpsertUser` with `oid`, the `email` claim (or `NULL`) and the `name` claim. The procedure inserts the row if it's new and otherwise only refreshes `Email`; it never changes `Username`, `IsDeleted` or anything else the app owns. See [schema.md](../database/schema.md#first-sign-in-sp_upsertuser).
+3. The procedure returns `IsBlocked`. For a suspended or erased user the middleware answers `403` and no endpoint runs, including public ones called with that token. The result is not cached, so suspension takes effect on the user's next request.
 
-So the row appears on the user's first API call, and `Email` follows Entra within an hour of a change plus one request. Why this over the alternatives:
+So the row appears on the user's first API call, and `Email` follows Entra on the next request after the token carries the new value. Why this over the alternatives:
 
 | Option | Verdict |
 |---|---|

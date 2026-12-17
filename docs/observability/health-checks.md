@@ -35,7 +35,7 @@ builder.Services.AddHealthChecks()
     .AddRedis(builder.Configuration.GetConnectionString("cache")!, tags: ["ready"])
     .AddAzureServiceBusQueue(
         builder.Configuration["ServiceBus:ConnectionString"]!,
-        queueName: "paint-equivalency-recompute",
+        queueName: "catalog-import",
         tags: ["ready"]);
 
 var app = builder.Build();

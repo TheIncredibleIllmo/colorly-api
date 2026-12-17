@@ -155,11 +155,11 @@ public class CreateRecipeValidatorTests
 Any handler under test that depends on "now" takes a `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing`) in place of the real `TimeProvider.System` registration — see [backend-architecture.md](../architecture/backend-architecture.md#time-inject-timeprovider-never-call-datetimenowdatetimeutcnow-directly) for why handlers depend on `TimeProvider` at all rather than calling `DateTime.UtcNow` directly. This is the payoff that rule is for: a specific, controllable instant instead of "whenever the test happens to run":
 
 ```csharp
-// Colorly.Api.Tests/Features/Paints/CreatePaintTests.cs
-public class CreatePaintTests
+// Colorly.Api.Tests/Features/Recipes/StartRecipeConversionTests.cs (not built yet)
+public class StartRecipeConversionTests
 {
     [Fact]
-    public async Task Handle_PublishesRecomputeMessage_WithTimeProviderTimestamp()
+    public async Task Handle_PublishesConversionMessage_WithTimeProviderTimestamp()
     {
         // Arrange — a fixed instant, not DateTimeOffset.UtcNow; the test's pass/fail
         // can't depend on the wall-clock moment it happens to execute.
@@ -167,14 +167,14 @@ public class CreatePaintTests
         var bus = new Mock<IMessageBus>();
 
         // Act — handlers are static, so the test calls Handle directly with its collaborators as arguments
-        await CreatePaintHandler.Handle(new CreatePaintCommand(/* ... */), _mockDb.Object, bus.Object, fakeTime, CancellationToken.None);
+        await StartRecipeConversionHandler.Handle(new StartRecipeConversionCommand(/* ... */), _mockDb.Object, bus.Object, fakeTime, CancellationToken.None);
 
         // Assert — the published message's RequestedAt is exactly the fake clock's instant,
         // not "close enough" to whatever DateTime.UtcNow returned during the test run.
         // (Wolverine also ships TestMessageContext, an IMessageBus test double that records published/sent
         // messages — evaluate in the Wolverine spike, see messaging.md.)
         bus.Verify(b => b.PublishAsync(
-            It.Is<PaintEquivalencyRecomputeMessage>(m => m.RequestedAt == fakeTime.GetUtcNow()),
+            It.Is<RecipeConversionMessage>(m => m.RequestedAt == fakeTime.GetUtcNow()),
             It.IsAny<DeliveryOptions?>()));
     }
 }

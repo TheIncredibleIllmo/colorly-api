@@ -100,6 +100,48 @@ public class RecipeTests(DatabaseFixture database) : DatabaseTest(database)
         Assert.Equal(_red, (int)Get(id).Ingredients.Single().PaintId);
     }
 
+    [Theory]
+    [InlineData(128, 1024, true)]
+    [InlineData(129, 1024, false)]
+    [InlineData(128, 1025, false)]
+    public void Names_and_descriptions_are_kept_whole_or_rejected(int nameLength, int descriptionLength, bool fits)
+    {
+        var id = Create((_red, 1m));
+        var (name, description) = (new string('n', nameLength), new string('d', descriptionLength));
+        void Save() => Query("sp_UpdateRecipe",
+            new { RecipeId = id, UserId = Owner, Name = name, Description = description, Ingredients = Ingredients((_red, 1m)) });
+
+        if (fits)
+        {
+            Save();
+            var saved = Get(id).Recipe.Single();
+            Assert.Equal(name, (string)saved.Name);
+            Assert.Equal(description, (string)saved.Description);
+        }
+        else
+        {
+            Assert.Equal(2628, SqlError(Save)); // string would be truncated
+            Assert.Equal("Purple", (string)Get(id).Recipe.Single().Name);
+        }
+    }
+
+    [Theory]
+    [InlineData(128, true)]
+    [InlineData(129, false)]
+    public void Create_applies_the_same_name_limit(int length, bool fits)
+    {
+        var args = new DynamicParameters(new { UserId = Owner, Name = new string('n', length) });
+        args.Add("Ingredients", Ingredients((_red, 1m)));
+        args.Add("RecipeId", dbType: DbType.Int32, direction: ParameterDirection.Output);
+
+        if (fits)
+            Execute("sp_CreatePaintRecipe", args);
+        else
+            Assert.Equal(2628, SqlError(() => Execute("sp_CreatePaintRecipe", args)));
+
+        Assert.Equal(fits ? 1 : 0, Count("PaintRecipes"));
+    }
+
     [Fact]
     public void A_paint_removed_from_the_catalog_stays_in_recipes()
     {
