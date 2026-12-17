@@ -129,6 +129,8 @@ app.Run();
 
 A new use case's route is live the moment its file exists — nothing to remember to register centrally. This is a direct payoff of one-file-per-use-case: the Endpoint class is guaranteed to be sitting right next to the Command/Query it maps, so there's no separate `*Endpoint.cs` to lose track of.
 
+**Signed-in routes:** a slice that works on the caller's own data implements `IUserEndpoint`. It is mapped into a group that requires a signed-in user, so a missing token is 401, and the handler takes the user id from the token (`user.UserId()`), never from the request.
+
 **Admin routes:** an Admin-only slice implements `IAdminEndpoint` instead of `IEndpoint`. It is mapped into a group that requires the `Admin` policy (a signed-in user with the `Admin` app role), in every environment.
 
 ## API versioning: URL-segment, via `Asp.Versioning.Http`

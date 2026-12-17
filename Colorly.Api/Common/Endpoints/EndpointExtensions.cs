@@ -20,10 +20,20 @@ public static class EndpointExtensions
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 
+        var user = api.MapGroup("")
+            .RequireAuthorization()
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
         var endpoints = assembly.GetTypes()
             .Where(type => type is { IsClass: true, IsAbstract: false } && type.IsAssignableTo(typeof(IEndpoint)));
 
         foreach (var type in endpoints)
-            ((IEndpoint)Activator.CreateInstance(type)!).MapEndpoint(type.IsAssignableTo(typeof(IAdminEndpoint)) ? admin : api);
+        {
+            var group = type.IsAssignableTo(typeof(IAdminEndpoint)) ? admin
+                : type.IsAssignableTo(typeof(IUserEndpoint)) ? user
+                : api;
+            ((IEndpoint)Activator.CreateInstance(type)!).MapEndpoint(group);
+        }
     }
 }

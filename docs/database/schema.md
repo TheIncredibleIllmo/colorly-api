@@ -593,14 +593,18 @@ END
 `UserFavorites` is a list of **paints** a user has starred (the heart on a paint card), not recipes. Three small procedures:
 
 ```sql
--- database/repeatable/StoredProcedures/R__sp_AddFavoritePaint.sql — idempotent: favoriting twice is not an error
+-- database/repeatable/StoredProcedures/R__sp_AddFavoritePaint.sql
+-- Idempotent. Returns whether the paint exists in the catalog, so the API can answer 404 for one that doesn't.
 CREATE OR ALTER PROCEDURE [dbo].[sp_AddFavoritePaint] @UserId NVARCHAR(450), @PaintId INT
 AS
 BEGIN
     SET NOCOUNT ON;
-    IF NOT EXISTS (SELECT 1 FROM [dbo].[UserFavorites] WHERE [UserId] = @UserId AND [PaintId] = @PaintId)
-       AND EXISTS (SELECT 1 FROM [dbo].[vw_ActivePaints] WHERE [Id] = @PaintId)
+    DECLARE @PaintExists BIT = CASE WHEN EXISTS (SELECT 1 FROM [dbo].[vw_ActivePaints] WHERE [Id] = @PaintId) THEN 1 ELSE 0 END;
+
+    IF @PaintExists = 1 AND NOT EXISTS (SELECT 1 FROM [dbo].[UserFavorites] WHERE [UserId] = @UserId AND [PaintId] = @PaintId)
         INSERT INTO [dbo].[UserFavorites] ([UserId], [PaintId]) VALUES (@UserId, @PaintId);
+
+    SELECT @PaintExists AS [PaintExists];
 END
 
 -- database/repeatable/StoredProcedures/R__sp_RemoveFavoritePaint.sql — a hard delete, see "Soft-delete audit"
@@ -612,6 +616,7 @@ BEGIN
 END
 
 -- database/repeatable/StoredProcedures/R__sp_ListFavoritePaints.sql
+-- First result: one page of favorites, newest first. Second result: how many there are in total.
 CREATE OR ALTER PROCEDURE [dbo].[sp_ListFavoritePaints] @UserId NVARCHAR(450), @Skip INT = 0, @Take INT = 20
 AS
 BEGIN
@@ -621,8 +626,14 @@ BEGIN
     JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = f.[PaintId]
     JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
     WHERE f.[UserId] = @UserId
-    ORDER BY f.[SavedAt] DESC
+    ORDER BY f.[SavedAt] DESC, p.[Id] DESC
     OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
+
+    SELECT COUNT(*) AS [Total]
+    FROM [dbo].[UserFavorites] f
+    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = f.[PaintId]
+    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    WHERE f.[UserId] = @UserId;
 END
 ```
 
@@ -670,14 +681,18 @@ BEGIN
     ORDER BY CASE WHEN p.[BrandId] = @PreferredBrandId THEN 0 ELSE 1 END, b.[Name], p.[Name];
 END
 
--- database/repeatable/StoredProcedures/R__sp_AddToInventory.sql — idempotent: adding an owned paint again is a no-op
+-- database/repeatable/StoredProcedures/R__sp_AddToInventory.sql
+-- Idempotent. Returns whether the paint exists in the catalog, so the API can answer 404 for one that doesn't.
 CREATE OR ALTER PROCEDURE [dbo].[sp_AddToInventory] @UserId NVARCHAR(450), @PaintId INT
 AS
 BEGIN
     SET NOCOUNT ON;
-    IF NOT EXISTS (SELECT 1 FROM [dbo].[UserPaintInventory] WHERE [UserId] = @UserId AND [PaintId] = @PaintId)
-       AND EXISTS (SELECT 1 FROM [dbo].[vw_ActivePaints] WHERE [Id] = @PaintId)
+    DECLARE @PaintExists BIT = CASE WHEN EXISTS (SELECT 1 FROM [dbo].[vw_ActivePaints] WHERE [Id] = @PaintId) THEN 1 ELSE 0 END;
+
+    IF @PaintExists = 1 AND NOT EXISTS (SELECT 1 FROM [dbo].[UserPaintInventory] WHERE [UserId] = @UserId AND [PaintId] = @PaintId)
         INSERT INTO [dbo].[UserPaintInventory] ([UserId], [PaintId]) VALUES (@UserId, @PaintId);
+
+    SELECT @PaintExists AS [PaintExists];
 END
 
 -- database/repeatable/StoredProcedures/R__sp_RemoveFromInventory.sql — a hard delete, see "Soft-delete audit"
@@ -688,22 +703,28 @@ BEGIN
     DELETE FROM [dbo].[UserPaintInventory] WHERE [UserId] = @UserId AND [PaintId] = @PaintId;
 END
 
--- database/repeatable/StoredProcedures/R__sp_ListInventory.sql — everything one Existences row shows, in one query
+-- database/repeatable/StoredProcedures/R__sp_ListInventory.sql
+-- First result: one page of Existences, newest first. Second result: how many there are in total.
 CREATE OR ALTER PROCEDURE [dbo].[sp_ListInventory] @UserId NVARCHAR(450), @Skip INT = 0, @Take INT = 50
 AS
 BEGIN
     SET NOCOUNT ON;
     SELECT p.[Id] AS [PaintId], p.[Name], p.[HexCode], p.[BrandCode], p.[IsDiscontinued],
            b.[Name] AS [Brand], i.[AddedAt],
-           CAST(CASE WHEN f.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsFavorite],
-           COUNT(*) OVER () AS [Total]
+           CAST(CASE WHEN f.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsFavorite]
     FROM [dbo].[UserPaintInventory] i
     JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = i.[PaintId]
     JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
     LEFT JOIN [dbo].[UserFavorites] f ON f.[UserId] = i.[UserId] AND f.[PaintId] = i.[PaintId]
     WHERE i.[UserId] = @UserId
-    ORDER BY i.[AddedAt] DESC
+    ORDER BY i.[AddedAt] DESC, p.[Id] DESC
     OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
+
+    SELECT COUNT(*) AS [Total]
+    FROM [dbo].[UserPaintInventory] i
+    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = i.[PaintId]
+    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    WHERE i.[UserId] = @UserId;
 END
 ```
 

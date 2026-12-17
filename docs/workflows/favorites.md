@@ -2,7 +2,7 @@
 
 Signed-in users heart paints and find them again under **Favorites** (`/[locale]/favorites`). Favorites hold paints, not recipes. Screen details: [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#6-favorite-paints--localefavorites-authenticated).
 
-> **Current implementation:** the table and procedures exist. The endpoints and the web screen are not built, and they need [sign-in](sign-in-and-account.md) first.
+> **Current implementation:** the three endpoints are built and need [sign-in](sign-in-and-account.md). The web screen is not built.
 
 ```mermaid
 sequenceDiagram
@@ -35,8 +35,5 @@ sequenceDiagram
 - If a call fails, the app restores the heart and shows an error toast.
 - A discontinued paint stays in the list with a tag. A removed paint drops out.
 - Signed-out visitors don't see hearts.
-
-## To settle when building
-
-- The API contract promises `404` when adding a paint that doesn't exist. `sp_AddFavoritePaint` silently does nothing in that case, so the handler has to check.
-- The contract returns a paginated response with a total. `sp_ListFavoritePaints` returns no total.
+- Adding a paint that doesn't exist, or was removed from the catalog, returns `404`.
+- The list returns the paints and a total, newest first. `take` goes from 1 to 100 (20 by default).

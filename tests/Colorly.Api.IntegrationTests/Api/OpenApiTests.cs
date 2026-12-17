@@ -23,6 +23,12 @@ public sealed class OpenApiTests
         AssertOperation(paths, "/api/v1/paints/{id}", "GetPaintDetail", ["200", "404"]);
         AssertOperation(paths, "/api/v1/admin/paints/imports", "StartCatalogImport", ["202", "400", "401", "403"], method: "post");
         AssertOperation(paths, "/api/v1/admin/paints/imports/{id}", "GetCatalogImport", ["200", "401", "403", "404"]);
+        AssertOperation(paths, "/api/v1/users/me/favorite-paints", "ListFavoritePaints", ["200", "400", "401", "403"]);
+        AssertOperation(paths, "/api/v1/users/me/favorite-paints/{paintId}", "FavoritePaint", ["204", "401", "403", "404"], method: "put");
+        AssertOperation(paths, "/api/v1/users/me/favorite-paints/{paintId}", "UnfavoritePaint", ["204", "401", "403"], method: "delete");
+        AssertOperation(paths, "/api/v1/users/me/inventory", "ListInventory", ["200", "400", "401", "403"]);
+        AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}", "AddToInventory", ["204", "401", "403", "404"], method: "put");
+        AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}", "RemoveFromInventory", ["204", "401", "403"], method: "delete");
         AssertOperation(paths, "/health/live", "GetLiveness", ["200"]);
         AssertOperation(paths, "/health/ready", "GetReadiness", ["200", "503"]);
     }

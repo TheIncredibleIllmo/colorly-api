@@ -30,6 +30,29 @@ public sealed class AdminEndpointTests
         Assert.Equal([AuthPolicies.Admin], policies["/api/v{version:apiVersion}/test-only/admin"]);
     }
 
+    [Fact]
+    public async Task User_endpoints_require_sign_in_but_no_role()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        builder.Services.AddApiVersioning();
+        await using var app = builder.Build();
+
+        app.MapEndpoints(typeof(AdminEndpointTests).Assembly);
+
+        var endpoint = ((IEndpointRouteBuilder)app).DataSources
+            .SelectMany(source => source.Endpoints)
+            .OfType<RouteEndpoint>()
+            .Single(endpoint => endpoint.RoutePattern.RawText == "/api/v{version:apiVersion}/test-only/user");
+        var authorize = Assert.Single(endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>());
+        Assert.Null(authorize.Policy);
+        Assert.Null(authorize.Roles);
+    }
+
+    private sealed class UserEndpoint : IUserEndpoint
+    {
+        public void MapEndpoint(IEndpointRouteBuilder app) => app.MapGet("/test-only/user", () => "user");
+    }
+
     private sealed class OpenEndpoint : IEndpoint
     {
         public void MapEndpoint(IEndpointRouteBuilder app) => app.MapGet("/test-only/open", () => "open");

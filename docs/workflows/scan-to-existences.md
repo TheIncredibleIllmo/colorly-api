@@ -2,7 +2,7 @@
 
 The phone-camera flow for adding a paint to the user's Existences (stock). Design and decisions: [existences.md](../architecture/existences.md). Like camera color-match, the live scanner only renders on phone-class devices; desktop uses manual entry (see [camera-color-match.md](camera-color-match.md#mobile-only-this-flow-never-renders-on-desktop) for the device check).
 
-> **Current implementation:** the table, procedures and barcode normalization exist. The lookup, identify and inventory endpoints and the web screens are not built. Adding and listing need [sign-in](sign-in-and-account.md).
+> **Current implementation:** adding, removing and listing Existences are built and need [sign-in](sign-in-and-account.md). The barcode and brand-code lookup, the photo identify endpoint and the web screens are not built; the procedures and barcode normalization they use exist.
 
 ## Path 1: barcode (decoded on the phone)
 
@@ -99,6 +99,6 @@ sequenceDiagram
 
 The heart on a row is the same [favorite](favorites.md) as everywhere else. Removing a paint from Existences leaves the favorite alone.
 
-**To settle when building:** the API contract promises `404` when adding a paint that doesn't exist. `sp_AddToInventory` silently does nothing in that case, so the handler has to check.
+Adding a paint that doesn't exist, or was removed from the catalog, returns `404`. `take` goes from 1 to 100 (50 by default).
 
 Covered by a P1 Playwright scenario that feeds a synthetic camera stream showing a rendered EAN-13 (see [testing-strategy.md](../testing/testing-strategy.md)).
