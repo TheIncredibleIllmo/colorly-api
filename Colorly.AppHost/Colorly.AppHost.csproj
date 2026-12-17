@@ -14,4 +14,8 @@
     <PackageReference Include="Aspire.Hosting.SqlServer" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="../Colorly.Api/Colorly.Api.csproj" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,64 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace Colorly.Api.IntegrationTests.Api;
+
+public sealed class OpenApiTests
+{
+    [Fact]
+    public async Task Document_describes_both_health_endpoints()
+    {
+        await using var api = ApiFactory.Create();
+        using var client = api.CreateClient();
+
+        using var document = JsonDocument.Parse(
+            await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken));
+        var paths = document.RootElement.GetProperty("paths");
+
+        AssertOperation(paths, "/health/live", "GetLiveness", "200");
+        AssertOperation(paths, "/health/ready", "GetReadiness", "200", "503");
+    }
+
+    [Fact]
+    public async Task Scalar_serves_its_page_and_every_script_the_page_loads()
+    {
+        await using var api = ApiFactory.Create();
+        using var client = api.CreateClient();
+        var ct = TestContext.Current.CancellationToken;
+
+        using var page = await client.GetAsync("/scalar/", ct);
+        var html = await page.Content.ReadAsStringAsync(ct);
+
+        Assert.Equal(HttpStatusCode.OK, page.StatusCode);
+        Assert.Contains("openapi/v1.json", html);
+        var scripts = Regex.Matches(html, "<script[^>]+src=\"([^\"]+)\"").Select(match => match.Groups[1].Value).ToList();
+        Assert.NotEmpty(scripts);
+        foreach (var script in scripts)
+        {
+            using var asset = await client.GetAsync(new Uri(page.RequestMessage!.RequestUri!, script), ct);
+            Assert.Equal(HttpStatusCode.OK, asset.StatusCode);
+        }
+    }
+
+    [Theory]
+    [InlineData("/openapi/v1.json")]
+    [InlineData("/scalar/")]
+    public async Task Documentation_is_not_exposed_in_production(string path)
+    {
+        await using var api = ApiFactory.Create(environment: "Production");
+        using var client = api.CreateClient();
+
+        using var response = await client.GetAsync(path, TestContext.Current.CancellationToken);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    private static void AssertOperation(JsonElement paths, string path, string operationId, params string[] statusCodes)
+    {
+        var operation = paths.GetProperty(path).GetProperty("get");
+
+        Assert.Equal(operationId, operation.GetProperty("operationId").GetString());
+        Assert.Equal(statusCodes, operation.GetProperty("responses").EnumerateObject().Select(response => response.Name));
+    }
+}
