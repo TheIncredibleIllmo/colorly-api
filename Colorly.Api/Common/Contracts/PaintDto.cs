@@ -1,6 +1,6 @@
 namespace Colorly.Api.Common.Contracts;
 
-public sealed record PaintDto
+public record PaintDto
 {
     public required int Id { get; init; }
     public required int BrandId { get; init; }

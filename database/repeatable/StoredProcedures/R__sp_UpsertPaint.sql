@@ -3,8 +3,8 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_UpsertPaint]
     @BrandId INT,
     @Name NVARCHAR(64),
     @RgbR SMALLINT, @RgbG SMALLINT, @RgbB SMALLINT,
-    @L DECIMAL(5,2), @A DECIMAL(5,2), @B DECIMAL(5,2),
     @HexCode NVARCHAR(8),
+    @L DECIMAL(5,2) = NULL, @A DECIMAL(5,2) = NULL, @B DECIMAL(5,2) = NULL,  -- computed from RGB when left out
     @BrandCode NVARCHAR(32) = NULL,
     @Barcode NVARCHAR(14) = NULL,
     @Finish NVARCHAR(64) = NULL,
@@ -14,6 +14,9 @@ BEGIN
     SET NOCOUNT ON;
     DECLARE @Id INT;
     DECLARE @Code NVARCHAR(32) = UPPER(REPLACE(REPLACE(REPLACE(@BrandCode, ' ', ''), '.', ''), '-', ''));
+    IF @L IS NULL
+        SELECT @L = [L], @A = [A], @B = [B] FROM [dbo].[fn_RGBtoLAB](@RgbR, @RgbG, @RgbB);
+
     BEGIN TRANSACTION;
 
     BEGIN TRY

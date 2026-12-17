@@ -29,6 +29,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/paints:
   get:
     summary: Search paints by brand or name
+    description: Today this reads SQL Server with skip/take (take 1-100) and the brand filter. The text search `q` arrives with Meilisearch and is ignored until then.
     parameters:
       - name: q
         in: query
@@ -420,7 +421,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/admin/paints/imports:
   post:
     summary: Import paints from a CSV file (Admin only)
-    description: Creates the import and queues it in batches. A bad row does not stop the import; check the result with the GET below. CSV format in docs/workflows/database-seeding.md.
+    description: Creates the import and queues it in batches. A bad row does not stop the import; check the result with the GET below. CSV format in docs/workflows/database-seeding.md. The file limit is 5 MB, and a cross-site browser upload gets 403.
     security:
       - entraId: [Admin]
     requestBody:
