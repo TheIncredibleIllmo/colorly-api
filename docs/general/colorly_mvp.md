@@ -237,8 +237,9 @@ Moved to [docs/database/schema.md](../database/schema.md) (ERD + full DDL). Stan
 
 ## Critical Workflows
 
-Moved to their own files:
+Moved to their own files, one per app section, listed in [docs/README.md](../README.md#workflows). The main ones:
 
+- [workflows/recipes.md](../workflows/recipes.md)
 - [workflows/camera-color-match.md](../workflows/camera-color-match.md)
 - [workflows/recipe-brand-conversion.md](../workflows/recipe-brand-conversion.md)
 - [workflows/database-seeding.md](../workflows/database-seeding.md) (updated: batched via Service Bus + Azure Functions)

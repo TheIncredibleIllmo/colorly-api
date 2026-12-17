@@ -255,7 +255,7 @@ public class CreateRecipeValidator : AbstractValidator<CreateRecipeCommand>
 {
     public CreateRecipeValidator()
     {
-        RuleFor(c => c.Name).NotEmpty().MaximumLength(64);   // PaintRecipes.Name NVARCHAR(64)
+        RuleFor(c => c.Name).NotEmpty().MaximumLength(128);  // PaintRecipes.Name NVARCHAR(128)
         RuleFor(c => c.Ingredients).NotEmpty();
         RuleFor(c => c.Ingredients.Sum(i => i.Ratio))
             .Equal(1.0m)

@@ -1,7 +1,7 @@
 CREATE OR ALTER PROCEDURE [dbo].[sp_CreatePaintRecipe]
     @UserId NVARCHAR(450),
-    @Name NVARCHAR(256),
-    @Description NVARCHAR(1024) = NULL,
+    @Name NVARCHAR(MAX),          -- MAX so a value over the column size fails instead of being cut
+    @Description NVARCHAR(MAX) = NULL,
     @Ingredients [dbo].[RecipeIngredientTableType] READONLY,
     @RecipeId INT OUTPUT
 AS

@@ -217,8 +217,8 @@ CREATE TABLE [dbo].[PaintEquivalencies] (
 CREATE TABLE [dbo].[PaintRecipes] (
     [Id] INT PRIMARY KEY IDENTITY(1,1),
     [UserId] NVARCHAR(450) NOT NULL,
-    [Name] NVARCHAR(64) NOT NULL,
-    [Description] NVARCHAR(512) NULL,
+    [Name] NVARCHAR(128) NOT NULL,
+    [Description] NVARCHAR(1024) NULL,
     [CreatedAt] DATETIME DEFAULT GETUTCDATE(),
     [UpdatedAt] DATETIME NULL,
     [IsDeleted] BIT NOT NULL DEFAULT 0,  -- Owner-initiated soft delete (DeleteRecipe) or GDPR erasure — see "Soft-delete audit" below
@@ -280,7 +280,7 @@ GRANT EXECUTE ON SCHEMA::[dbo] TO [db_executor];
 
 ## First sign-in: `sp_UpsertUser`
 
-Called by the API's `UserProvisioningMiddleware` at most once an hour per signed-in user (see [authentication-strategy.md](../auth/authentication-strategy.md#first-sign-in-creating-the-users-row)). It creates the row on first sign-in and afterwards only refreshes the `Email` copy:
+Called by the API's `UserProvisioningMiddleware` on every authenticated request (see [authentication-strategy.md](../auth/authentication-strategy.md#first-sign-in-creating-the-users-row)). It creates the row on first sign-in, afterwards only refreshes the `Email` copy, and reports whether the user is blocked (suspended or erased):
 
 ```sql
 -- database/repeatable/StoredProcedures/R__sp_UpsertUser.sql
@@ -301,7 +301,8 @@ BEGIN
 
     UPDATE [dbo].[Users]
     SET [Email] = @Email, [UpdatedAt] = GETUTCDATE()
-    WHERE [Id] = @UserId AND ([Email] IS NULL OR [Email] <> @Email) AND @Email IS NOT NULL;
+    WHERE [Id] = @UserId AND [IsDeleted] = 0 -- never write back over an erased account
+      AND ([Email] IS NULL OR [Email] <> @Email) AND @Email IS NOT NULL;
 
     IF NOT EXISTS (SELECT 1 FROM [dbo].[Users] WHERE [Id] = @UserId)
     BEGIN
@@ -312,11 +313,14 @@ BEGIN
             IF ERROR_NUMBER() <> 2627 THROW; -- a concurrent first request already inserted the row: fine
         END CATCH
     END
+
+    -- Suspended and erased users are blocked: the API rejects their requests.
+    SELECT [IsDeleted] AS [IsBlocked] FROM [dbo].[Users] WHERE [Id] = @UserId;
 END
 ```
 
-- Reads `Users`, not `vw_ActiveUsers`, on purpose: it must see suspended rows so it doesn't try to insert a duplicate, and it never touches `IsDeleted`, so a suspended user signing in stays suspended.
-- An erased user (GDPR) can't sign in again, because erasure also deletes the Entra account, so the anonymized `Email` is never overwritten.
+- Reads `Users`, not `vw_ActiveUsers`, on purpose: it must see suspended rows so it doesn't try to insert a duplicate, and it never touches `IsDeleted`, so a suspended user signing in stays suspended and is rejected.
+- An erased user (GDPR) can't sign in again, because erasure also deletes the Entra account. A token issued before the erasure is rejected too, and doesn't write the email back.
 - Never passes a C# timestamp, per the UTC rule below.
 
 ## Timestamps: always UTC, never local server time
@@ -341,6 +345,8 @@ Every `DATETIME` column in this schema — `CreatedAt`, `UpdatedAt`, `SavedAt` �
 ## Top paint equivalencies: a view, capped at 3
 
 The paint detail view (screen 1's `Sidebar`/`Dialog` in [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#1-home--paint-browse--locale-public)) shows a paint's closest matches in *other* brands — "similar in other brands," not the full `PaintEquivalencies` table for that paint, which can have many rows. Capped at the **top 3 by confidence** (lowest `DeltaE`), with the equivalent paint's name and brand — exactly what the UI needs, computed once as a view rather than reimplemented per caller:
+
+> **Superseded:** equivalents are now worked out when asked for, with `sp_FindEquivalentPaints`, not stored. The `PaintEquivalencies` table, this view and `sp_GetTopEquivalencies` still exist but nothing fills them.
 
 ```sql
 -- database/repeatable/Views/R__vw_TopPaintEquivalencies.sql
@@ -375,11 +381,11 @@ BEGIN
 END
 ```
 
-`ConfidencePercent` is clamped implicitly by the ΔE values this table actually contains (recompute only ever stores plausible matches — see [messaging.md](../architecture/messaging.md)'s equivalency-recompute job); if a future data quality issue ever produced a `DeltaE` over 10, this formula would need an explicit `CASE`/`GREATEST(0, ...)` clamp — worth a note for whoever wires up `sp_FindEquivalentPaints`'s own confidence calculation, since it's the same formula and should stay identical in both places, not drift into two slightly-different mappings.
+`ConfidencePercent` uses the same formula as `sp_FindEquivalentPaints`. Its default limit of ΔE 5 keeps the score at 50 or above.
 
 ## Color difference: ΔE2000
 
-Every color comparison in Colorly — live camera matches (`sp_FindEquivalentPaints`) and the precomputed brand equivalents in `PaintEquivalencies` — uses **CIEDE2000**, one function for both, so a "94% match" means the same thing everywhere. ΔE2000 replaced the earlier ΔE76 (straight-line Lab distance), which ranks blues, near-greys and saturated colors less like the eye does (see [camera-color-extraction.md](../frontend/camera-color-extraction.md#how-closest-is-measured-δe2000)).
+Every color comparison in Colorly — camera matches and brand equivalents, both through `sp_FindEquivalentPaints`, — uses **CIEDE2000**, one function for both, so a "94% match" means the same thing everywhere. ΔE2000 replaced the earlier ΔE76 (straight-line Lab distance), which ranks blues, near-greys and saturated colors less like the eye does (see [camera-color-extraction.md](../frontend/camera-color-extraction.md#how-closest-is-measured-δe2000)).
 
 ```sql
 -- database/repeatable/Functions/R__fn_DeltaE2000.sql — CIEDE2000 (Sharma, Wu & Dalal 2005), kL = kC = kH = 1
@@ -489,7 +495,7 @@ END
 
 - **Cost**: ΔE2000 is computed for every active paint on each call: about 500 rows of arithmetic, well within the < 200 ms target, and results are cached in Redis for an hour ([caching-strategy.md](../architecture/caching-strategy.md)). Azure SQL can inline scalar functions like this one *(confirm in the plan)*; if the catalog grows into many thousands of paints, add a cheap pre-filter on the indexed Lab columns before computing ΔE2000.
 - **Thresholds**: the existing scale still fits ΔE2000 (about 1 = barely noticeable, 2 = very close, 5 = a visible but acceptable substitute), so `DeltaEThreshold = 5` and the `MatchQuality` buckets are unchanged. Re-check them against real captures in the setup spike, because ΔE2000 values are generally smaller than ΔE76 values for the same pair of colors.
-- **Equivalents**: the equivalency-recompute job ([messaging.md](../architecture/messaging.md)) uses the same function to fill `PaintEquivalencies.DeltaE`. Because nothing is deployed yet, no recompute of existing data is needed; once data exists, a formula change means re-running the job for the whole catalog.
+- **Equivalents**: worked out when asked for, so a formula change needs no recalculation of stored data.
 - **Tests**: `fn_DeltaE2000` is checked in `Colorly.Api.IntegrationTests` against the 34 published reference pairs from Sharma et al. (2005), to 4 decimal places ([testing-strategy.md](../testing/testing-strategy.md)).
 
 ## Recipe visibility: owner only
@@ -535,8 +541,8 @@ END
 CREATE OR ALTER PROCEDURE [dbo].[sp_UpdateRecipe]
     @RecipeId INT,
     @UserId NVARCHAR(450),
-    @Name NVARCHAR(64),
-    @Description NVARCHAR(512) = NULL,
+    @Name NVARCHAR(MAX),          -- MAX so a value over the column size fails instead of being cut
+    @Description NVARCHAR(MAX) = NULL,
     @Ingredients [dbo].[RecipeIngredientTableType] READONLY
 AS
 BEGIN
@@ -770,7 +776,7 @@ BEGIN
 END
 ```
 
-A single update, no cascade. The earlier version also soft-deleted the user's comments in the same transaction; with comments gone there's nothing else visible to other users that a suspension needs to hide, since recipes are already private.
+A suspended user is no longer a valid user: the API rejects every request they make (see [authentication-strategy.md](../auth/authentication-strategy.md#first-sign-in-creating-the-users-row)). A single update, no cascade. The earlier version also soft-deleted the user's comments in the same transaction; with comments gone there's nothing else visible to other users that a suspension needs to hide, since recipes are already private.
 
 ### Erasing an account (GDPR)
 
@@ -1059,8 +1065,8 @@ CREATE TYPE [dbo].[RecipeIngredientTableType] AS TABLE (
 -- database/repeatable/StoredProcedures/R__sp_CreatePaintRecipe.sql
 CREATE OR ALTER PROCEDURE [dbo].[sp_CreatePaintRecipe]
     @UserId NVARCHAR(450),
-    @Name NVARCHAR(256),
-    @Description NVARCHAR(1024) = NULL,
+    @Name NVARCHAR(MAX),          -- MAX so a value over the column size fails instead of being cut
+    @Description NVARCHAR(MAX) = NULL,
     @Ingredients [dbo].[RecipeIngredientTableType] READONLY,
     @RecipeId INT OUTPUT
 AS

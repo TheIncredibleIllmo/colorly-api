@@ -60,7 +60,6 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
               $ref: '#/components/schemas/PaginatedPaintsResponse'
   post:
     summary: Create a paint (Admin only)
-    description: Queues a PaintEquivalencies recompute on completion — see docs/architecture/messaging.md
     security:
       - entraId: [Admin]
     requestBody:
@@ -84,7 +83,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/paints/{id}:
   get:
     summary: Get a single paint's detail, including its top 3 brand equivalencies
-    description: Backs screen 1's paint detail Sidebar/Dialog in docs/frontend/mvp-mockup-spec.md. Reads vw_ActivePaints + sp_GetTopEquivalencies — see docs/database/schema.md ("Top paint equivalencies").
+    description: Backs screen 1's paint detail Sidebar/Dialog in docs/frontend/mvp-mockup-spec.md. Equivalents are worked out when the detail is requested — see docs/workflows/paint-browse-and-detail.md.
     parameters:
       - name: id
         in: path
@@ -102,7 +101,6 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
         description: Paint doesn't exist or was removed
   put:
     summary: Edit a paint, including discontinuing/restoring it (Admin only)
-    description: Queues a PaintEquivalencies recompute on completion — see docs/architecture/messaging.md
     security:
       - entraId: [Admin]
     parameters:
@@ -527,7 +525,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/admin/users/{id}:
   delete:
     summary: Suspend a user (soft delete — Admin only)
-    description: Sets Users.IsDeleted = 1 (reversible). The user's recipes and favorites are left untouched, so restoring the account restores everything. See docs/database/schema.md ("Suspending a user").
+    description: Sets Users.IsDeleted = 1 (reversible). From then on the API answers 403 to every request the user makes. The user's recipes and favorites are left untouched, so restoring the account restores everything. See docs/database/schema.md ("Suspending a user").
     security:
       - entraId: [Admin]
     parameters:
@@ -882,12 +880,12 @@ components:
       properties:
         name:
           type: string
-          maxLength: 64
-          description: Matches PaintRecipes.Name NVARCHAR(64)
+          maxLength: 128
+          description: Matches PaintRecipes.Name NVARCHAR(128)
         description:
           type: string
-          maxLength: 512
-          description: Matches PaintRecipes.Description NVARCHAR(512)
+          maxLength: 1024
+          description: Matches PaintRecipes.Description NVARCHAR(1024)
         ingredients:
           type: array
           minItems: 1
@@ -901,12 +899,12 @@ components:
       properties:
         name:
           type: string
-          maxLength: 64
-          description: Matches PaintRecipes.Name NVARCHAR(64)
+          maxLength: 128
+          description: Matches PaintRecipes.Name NVARCHAR(128)
         description:
           type: string
-          maxLength: 512
-          description: Matches PaintRecipes.Description NVARCHAR(512)
+          maxLength: 1024
+          description: Matches PaintRecipes.Description NVARCHAR(1024)
         ingredients:
           type: array
           minItems: 1

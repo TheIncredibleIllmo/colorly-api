@@ -107,7 +107,7 @@ Capture now takes about half a second on the device (shown as "Hold still…" in
 
 ## How "closest" is measured: ΔE2000
 
-Matching compares colors in CIELAB with the **CIEDE2000 (ΔE2000)** formula, not the older ΔE76 (straight-line distance in Lab). ΔE76 overstates differences in saturated colors and understates them in blues and near-greys, so it can rank the wrong paint first in exactly the colors miniature painters care about (blues, metallic greys, skin tones). ΔE2000 corrects for that and is the industry standard for "how different do these look". The calculation runs in the database (`fn_DeltaE2000`), and the same function produces both live camera matches and the precomputed brand equivalents, so a "94% match" means the same thing everywhere; see [schema.md](../database/schema.md#color-difference-δe2000).
+Matching compares colors in CIELAB with the **CIEDE2000 (ΔE2000)** formula, not the older ΔE76 (straight-line distance in Lab). ΔE76 overstates differences in saturated colors and understates them in blues and near-greys, so it can rank the wrong paint first in exactly the colors miniature painters care about (blues, metallic greys, skin tones). ΔE2000 corrects for that and is the industry standard for "how different do these look". The calculation runs in the database (`fn_DeltaE2000`), and the same function produces both camera matches and brand equivalents, so a "94% match" means the same thing everywhere; see [schema.md](../database/schema.md#color-difference-δe2000).
 
 ## Improvement 1: scan the pot instead (identify, don't measure)
 

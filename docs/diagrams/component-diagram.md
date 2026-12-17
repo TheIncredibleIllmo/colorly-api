@@ -34,7 +34,7 @@ graph LR
     end
 
     subgraph Notify["Side Effects"]
-        Bus["Service Bus publish<br/>(async conversion, equivalency recompute)"]
+        Bus["Service Bus publish<br/>(async conversion, catalog import)"]
     end
 
     API -->|InvokeAsync| Logging --> Validation --> Resilience

@@ -39,7 +39,17 @@ Links between docs are relative to each file's own folder; after moving a file, 
 
 ## workflows/
 
-[camera-color-match.md](workflows/camera-color-match.md) · [recipe-brand-conversion.md](workflows/recipe-brand-conversion.md) · [scan-to-existences.md](workflows/scan-to-existences.md) · [database-seeding.md](workflows/database-seeding.md)
+One per app section. Each says what is built today.
+
+| Section | Workflow |
+|---|---|
+| Sign-in and account | [sign-in-and-account.md](workflows/sign-in-and-account.md) |
+| Search (paint browse and detail) | [paint-browse-and-detail.md](workflows/paint-browse-and-detail.md) |
+| Match (equivalent paints from an image) | [camera-color-match.md](workflows/camera-color-match.md) |
+| Recipes | [recipes.md](workflows/recipes.md) · [recipe-brand-conversion.md](workflows/recipe-brand-conversion.md) |
+| Existences | [scan-to-existences.md](workflows/scan-to-existences.md) |
+| Favorites | [favorites.md](workflows/favorites.md) |
+| Admin | [admin.md](workflows/admin.md) · [database-seeding.md](workflows/database-seeding.md) |
 
 ## Root
 

@@ -2,6 +2,8 @@
 
 Moved from the original MVP doc; updated to route through the Wolverine pipeline ([../docs/architecture/backend-architecture.md](../architecture/backend-architecture.md)). Still shown as synchronous here since a single recipe's ingredient list is small enough to convert inline — see [../docs/architecture/messaging.md](../architecture/messaging.md) for when this instead gets queued (a recipe with a large ingredient count, or a batch conversion of many recipes at once). Recipes are private (pendings #49), so a user can only convert their own recipe; the recipe read is owner-scoped. Also updated: `targetBrand` (a hardcoded string enum) is now `targetBrandId`, a real FK into the new `Brands` table — see [../docs/database/schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column).
 
+> **Current implementation:** not built. The procedures it reuses exist. It needs [sign-in](sign-in-and-account.md), [recipes](recipes.md) and the `RecipeConversion.Enabled` [feature flag](../architecture/feature-flags.md).
+
 ```mermaid
 sequenceDiagram
     participant User
@@ -19,14 +21,14 @@ sequenceDiagram
     API-->>App: RecipeDto
     App->>App: Display recipe + "Convert" button
 
-    User->>App: Selects "Convert to Vallejo" (Dropdown populated by GET /api/brands, not a hardcoded list)
+    User->>App: Selects "Convert to Vallejo" (Dropdown populated by GET /api/v1/brands, not a hardcoded list)
     User->>App: Clicks "Generate Equivalents"
 
     App->>API: GET /api/v1/recipes/42/convert?targetBrandId=2
     API->>Pipeline: InvokeAsync(ConvertRecipeQuery)
 
     loop For each ingredient paint
-        Pipeline->>DB: EXEC sp_FindEquivalentPaints<br/>WHERE BrandId=2
+        Pipeline->>DB: EXEC sp_FindEquivalentPaints<br/>ingredient's RGB, @TargetBrandId=2
         DB-->>Pipeline: Equivalent paint + DeltaE
     end
 
@@ -45,3 +47,5 @@ sequenceDiagram
     Pipeline-->>API: RecipeDto
     API-->>App: Success
 ```
+
+**To settle when building:** an ingredient may have no paint in the target brand within ΔE 5, the procedure's default limit. The response needs a way to show that ingredient as unmatched, and saving must not produce ratios that no longer add up to 1.0.
