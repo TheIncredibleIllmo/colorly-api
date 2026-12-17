@@ -25,9 +25,36 @@ public class InventoryTests(DatabaseFixture database) : DatabaseTest(database)
         Execute("sp_AddToInventory", Mine(int.MaxValue));
         Execute("sp_AddFavoritePaint", Mine(_paint));
 
-        var row = Query("sp_ListInventory", new { UserId = Me }).Single();
-        Assert.Equal(1, (int)row.Total);
-        Assert.True((bool)row.IsFavorite);
+        using var page = QueryMultiple("sp_ListInventory", new { UserId = Me });
+        Assert.True((bool)page.Read().Single().IsFavorite);
+        Assert.Equal(1, page.ReadSingle<int>());
+    }
+
+    [Fact]
+    public void Adding_says_whether_the_paint_exists()
+    {
+        Assert.True(Query("sp_AddToInventory", Mine(_paint)).Single().PaintExists);
+        Assert.True(Query("sp_AddFavoritePaint", Mine(_paint)).Single().PaintExists);
+        Assert.False(Query("sp_AddToInventory", Mine(int.MaxValue)).Single().PaintExists);
+        Assert.False(Query("sp_AddFavoritePaint", Mine(int.MaxValue)).Single().PaintExists);
+    }
+
+    [Fact]
+    public void Lists_report_the_total_even_when_the_page_is_empty()
+    {
+        Execute("sp_AddToInventory", Mine(_paint));
+        Execute("sp_AddFavoritePaint", Mine(_paint));
+        Execute("sp_AddFavoritePaint", Mine(_other));
+
+        using (var inventory = QueryMultiple("sp_ListInventory", new { UserId = Me, Skip = 5 }))
+        {
+            Assert.Empty(inventory.Read());
+            Assert.Equal(1, inventory.ReadSingle<int>());
+        }
+
+        using var favorites = QueryMultiple("sp_ListFavoritePaints", new { UserId = Me, Skip = 1, Take = 1 });
+        Assert.Single(favorites.Read());
+        Assert.Equal(2, favorites.ReadSingle<int>());
     }
 
     [Fact]

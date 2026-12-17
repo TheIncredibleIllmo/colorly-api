@@ -1,0 +1,36 @@
+using System.Data;
+using System.Security.Claims;
+using Colorly.Api.Common.Cqrs;
+using Colorly.Api.Common.Endpoints;
+using Colorly.Api.Common.Extensions;
+using Colorly.Api.Common.Identity;
+using Colorly.Api.Common.Results;
+using Dapper;
+using Wolverine;
+
+namespace Colorly.Api.Features.Inventory;
+
+public sealed record RemoveFromInventoryCommand(string UserId, int PaintId) : ICommand;
+
+public static class RemoveFromInventoryHandler
+{
+    public static async Task<Result<Unit>> Handle(RemoveFromInventoryCommand command, IDbConnection db, CancellationToken ct)
+    {
+        await db.ExecuteAsync(new CommandDefinition(
+            "sp_RemoveFromInventory", new { command.UserId, command.PaintId },
+            commandType: CommandType.StoredProcedure, cancellationToken: ct));
+
+        return Result<Unit>.Success(default);
+    }
+}
+
+public sealed class RemoveFromInventoryEndpoint : IUserEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) =>
+        app.MapDelete("/users/me/inventory/{paintId:int}", async (int paintId, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
+                (await bus.InvokeAsync<Result<Unit>>(new RemoveFromInventoryCommand(user.UserId(), paintId), ct)).ToNoContentResult())
+            .WithName("RemoveFromInventory")
+            .WithTags("Existences")
+            .WithSummary("Remove a paint from your Existences (a paint that isn't there is fine; favorites are untouched)")
+            .Produces(StatusCodes.Status204NoContent);
+}

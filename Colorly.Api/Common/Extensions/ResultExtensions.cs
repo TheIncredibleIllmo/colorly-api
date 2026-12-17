@@ -4,6 +4,10 @@ namespace Colorly.Api.Common.Extensions;
 
 public static class ResultExtensions
 {
+    /// <summary>204 on success, the usual problem response otherwise.</summary>
+    public static IResult ToNoContentResult(this Result<Unit> result) =>
+        result.IsSuccess ? TypedResults.NoContent() : result.ToHttpResult();
+
     public static IResult ToHttpResult<T>(this Result<T> result, int successStatus = StatusCodes.Status200OK)
     {
         if (result.IsSuccess)
