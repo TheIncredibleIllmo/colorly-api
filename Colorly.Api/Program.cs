@@ -2,6 +2,7 @@ using System.Data;
 using Asp.Versioning;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.ErrorHandling;
+using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Wolverine;
 using Colorly.Api.Features.System;
 using Colorly.Core;
@@ -40,17 +41,21 @@ builder.Services.AddApiVersioning(options => options.ReportApiVersions = true)
     });
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi("v1");
+builder.AddColorlyAuthentication();
+builder.Services.AddOpenApi("v1", options => options.AddSignIn(builder.Configuration));
 
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseMiddleware<UserProvisioningMiddleware>();
 
-// Development only until authentication exists; see docs/api/openapi-tooling.md.
+// Development only; see docs/api/openapi-tooling.md.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();            // /openapi/v1.json
-    app.MapScalarApiReference(); // /scalar
+    app.MapScalarApiReference(options => options.AddSignIn(app.Configuration)); // /scalar
 }
 
 app.MapHealthEndpoints();

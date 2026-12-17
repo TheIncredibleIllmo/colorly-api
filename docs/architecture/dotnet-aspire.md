@@ -68,8 +68,8 @@ builder.Build().Run();
 ```
 
 Key points:
-- `WithReference(db)` injects the connection string into the API project's configuration automatically — no manual `appsettings.Development.json` connection string juggling.
-- `RunAsEmulator()` on Service Bus means the async messaging pieces ([messaging.md](messaging.md)) run locally without a deployed namespace. **The AppHost needs nothing from Azure**; configuration and feature flags come from the API's `appsettings.Development.json`, and Azure-backed integrations are off until configured; see [../local-setup/local-development-platforms.md](../local-setup/local-development-platforms.md).
+- `WithReference(db)` injects the connection string into the API project's configuration automatically — no manual connection string juggling.
+- `RunAsEmulator()` on Service Bus means the async messaging pieces ([messaging.md](messaging.md)) run locally without a deployed namespace. **The AppHost needs nothing from Azure**; feature flags come from the API's `appsettings.json`, and Azure-backed integrations are off until configured; see [../local-setup/local-development-platforms.md](../local-setup/local-development-platforms.md).
 - The Next.js frontend is still orchestrated as an `AddNpmApp` resource, even though it's a separate repo now — `dotnet run` on the AppHost starts backend, frontend, database, cache, and broker together, one command for the whole stack, as long as both repos are cloned locally (see "Cross-repo local dev" below). This is the one place the two-repo split shows up as a real local-dev tradeoff, not just a documentation reorganization.
 
 ## Cross-repo local dev

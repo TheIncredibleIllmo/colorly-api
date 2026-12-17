@@ -2,7 +2,7 @@
 
 Sign-in is handled by Microsoft Entra External ID. The app stores no passwords. Design: [authentication-strategy.md](../auth/authentication-strategy.md) and [token-refresh-strategy.md](../frontend/token-refresh-strategy.md).
 
-> **Current implementation:** not built. The `Users` table and the `sp_UpsertUser`, `sp_EraseUser` and `sp_UpdateUserAvatar` procedures exist. Until sign-in exists, Admin endpoints are mapped only in Development, and catalog imports are recorded under a local development user.
+> **Current implementation:** the API side of sign-in is built: token validation, the `Admin` policy, creating the `Users` row and rejecting blocked users. The dev tenant exists ([details](../auth/authentication-strategy.md#the-dev-tenant-as-built)), and until the web app signs users in, Scalar does. Account settings, account deletion and the web screens are not built.
 
 ## Signing in
 
@@ -17,7 +17,7 @@ sequenceDiagram
     User->>App: Taps Sign in, then Continue
     App->>Entra: Redirect to the hosted sign-in page
     User->>Entra: Signs in or signs up with email
-    Entra-->>App: Access and refresh tokens (role claim: Painter or Admin)
+    Entra-->>App: Access and refresh tokens (an Admin also gets a role claim)
     App->>API: First call with the access token
     API->>DB: EXEC sp_UpsertUser (oid, email, name)
     DB-->>API: IsBlocked

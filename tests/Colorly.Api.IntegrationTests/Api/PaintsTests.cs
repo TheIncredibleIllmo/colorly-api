@@ -19,7 +19,7 @@ public sealed class PaintsTests(DatabaseFixture database) : DatabaseTest(databas
     {
         await base.InitializeAsync();
         _api = ApiFactory.Create(_database.AppConnectionString);
-        _client = _api.CreateClient();
+        _client = _api.CreateClient().SignInAsAdmin();
     }
 
     private Dictionary<string, object?> Paint(string name = "Mephiston Red", string? brandCode = "21-03", string? barcode = null) => new()
@@ -152,15 +152,14 @@ public sealed class PaintsTests(DatabaseFixture database) : DatabaseTest(databas
     }
 
     [Fact]
-    public async Task Paint_writes_do_not_exist_outside_development()
+    public async Task Paint_writes_need_sign_in()
     {
         await using var production = ApiFactory.Create(_database.AppConnectionString, "Production");
         using var client = production.CreateClient();
 
         using var response = await client.PostAsJsonAsync("/api/v1/paints", Paint(), Ct);
 
-        // The path exists for reading, so an unmapped write is "method not allowed".
-        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.Equal(0, Count("Paints"));
     }
 }

@@ -346,7 +346,7 @@ Moved to [docs/testing/testing-strategy.md](../testing/testing-strategy.md) — 
 ## Security Checklist
 
 - [ ] HTTPS only (TLS 1.3)
-- [ ] JWT token expiration (15 min access, 7-day refresh) via Microsoft Entra External ID
+- [ ] 15-minute access tokens (Microsoft Entra External ID) and a 7-day session limit in the web app
 - [ ] CORS configuration (only trusted origins)
 - [ ] SQL injection prevention (Dapper parameterized queries)
 - [ ] Rate limiting — tiered by endpoint cost/risk (100/min default, down to 5/min for avatar upload and 1 per 5 min for the search reindex tool, up to 300/min for Admin routes), not one flat number — see [docs/architecture/rate-limiting-and-cors.md](../architecture/rate-limiting-and-cors.md)

@@ -135,7 +135,7 @@ NEXT_PUBLIC_API_URL=          # the api repo's base URL — see devops/dev-envir
 # See token-refresh-strategy.md for how each is used.
 ENTRA_CLIENT_ID=
 ENTRA_CLIENT_SECRET=
-ENTRA_TENANT_SUBDOMAIN=
+ENTRA_TENANT_ID=
 NEXTAUTH_SECRET=
 NEXTAUTH_URL=
 ```

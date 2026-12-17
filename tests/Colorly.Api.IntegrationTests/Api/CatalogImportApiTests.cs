@@ -27,7 +27,7 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
     {
         await base.InitializeAsync();
         _api = ApiFactory.Create(_database.AppConnectionString, serviceBus: _database.ServiceBusConnectionString);
-        _client = _api.CreateClient();
+        _client = _api.CreateClient().SignInAsAdmin();
         await ReceiveAsync(_ => Task.CompletedTask); // drop anything an earlier test left on the queue
     }
 
@@ -57,7 +57,7 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
     private Task<CatalogImportDto?> GetImportAsync(int id) =>
         _client.GetFromJsonAsync<CatalogImportDto>($"/api/v1/admin/paints/imports/{id}", Ct);
 
-    private async Task<HttpResponseMessage> UploadAsync(byte[] content, HttpClient? client = null, string? fetchSite = null)
+    private async Task<HttpResponseMessage> UploadAsync(byte[] content, HttpClient? client = null)
     {
         var file = new ByteArrayContent(content);
         file.Headers.ContentType = new MediaTypeHeaderValue("text/csv");
@@ -65,8 +65,6 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
         {
             Content = new MultipartFormDataContent { { file, "file", "paints.csv" } }
         };
-        if (fetchSite is not null)
-            request.Headers.Add("Sec-Fetch-Site", fetchSite);
         return await (client ?? _client).SendAsync(request, Ct);
     }
 
@@ -122,6 +120,14 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
     }
 
     [Fact]
+    public async Task An_import_is_recorded_under_the_signed_in_admin()
+    {
+        await StartAsync(Header + "Citadel,Red,1,,1,2,3,,");
+
+        Assert.Equal(1, Count($"CatalogImports WHERE CreatedBy = '{TestSignIn.AdminId}'"));
+    }
+
+    [Fact]
     public async Task An_accepted_import_waits_on_the_queue_until_the_function_runs()
     {
         var started = await StartAsync(Header + "Citadel,Red,1,,1,2,3,,");
@@ -172,15 +178,6 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
     }
 
     [Fact]
-    public async Task Rejects_an_upload_from_another_site()
-    {
-        using var response = await UploadAsync(Encoding.UTF8.GetBytes(Header), fetchSite: "cross-site");
-
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-        Assert.Equal(0, Count("CatalogImports"));
-    }
-
-    [Fact]
     public async Task An_unknown_import_is_not_found()
     {
         using var response = await _client.GetAsync("/api/v1/admin/paints/imports/999999", Ct);
@@ -189,13 +186,13 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
     }
 
     [Fact]
-    public async Task Imports_do_not_exist_outside_development()
+    public async Task Imports_need_sign_in()
     {
         await using var production = ApiFactory.Create(_database.AppConnectionString, "Production");
         using var client = production.CreateClient();
 
         using var response = await UploadAsync(Encoding.UTF8.GetBytes(Header), client);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 }

@@ -61,7 +61,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
   post:
     summary: Create a paint (Admin only)
     security:
-      - entraId: [Admin]
+      - entraId: [access_as_user]
     requestBody:
       required: true
       content:
@@ -102,7 +102,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
   put:
     summary: Edit a paint, including discontinuing/restoring it (Admin only)
     security:
-      - entraId: [Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: id
         in: path
@@ -181,7 +181,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Identify a paint from one photo of its printed brand code (OCR)
     description: Multipart upload of one JPEG/PNG (max 1 MB, cropped to the scanner's guide box). The API sends it to Azure AI Document Intelligence (prebuilt-read), turns every word (and adjacent pairs) into normalized candidate tokens, and returns the paints whose brand code matches one of them. The photo is never stored. Rate-limited (identify-paint policy) because each call is billed. See docs/architecture/existences.md.
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     requestBody:
       required: true
       content:
@@ -246,7 +246,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
   post:
     summary: Create a new paint recipe (private to its owner)
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     requestBody:
       required: true
       content:
@@ -264,7 +264,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: List the caller's own recipes, newest first, paginated
     description: Recipes are private (pendings #49) — this endpoint only ever returns the caller's own recipes, read from SQL Server via sp_ListUserRecipes (no search index). There is no endpoint that lists other users' recipes. See docs/database/schema.md ("Recipe visibility").
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: skip
         in: query
@@ -289,7 +289,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Get one of your own recipes by ID
     description: 'Visibility rule: owner only (an Admin can read any recipe for support). Someone else''s recipe returns 404 — not 403 — so a guessed/enumerated ID can''t confirm a recipe exists. See docs/database/schema.md ("Recipe visibility").'
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: id
         in: path
@@ -309,7 +309,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Update your own recipe (name, description, ingredients)
     description: Owner only — an Admin does not get an edit override. Someone else's recipe returns 404, same as GET.
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: id
         in: path
@@ -335,7 +335,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Delete your own recipe (soft delete)
     description: Owner only. Sets PaintRecipes.IsDeleted = 1. See docs/database/schema.md ("Soft-delete audit").
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: id
         in: path
@@ -377,7 +377,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Upload a profile photo
     description: Multipart form upload. Server generates 'sm' (64x64) and 'md' (256x256) WebP variants and stores them in Azure Blob Storage; the previous photo's blobs are deleted, not retained. See docs/architecture/user-avatar-storage.md.
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     requestBody:
       required: true
       content:
@@ -409,7 +409,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Rebuild the Meilisearch paint index from the database (Admin only — recovery tool)
     description: Reads every row from vw_ActivePaints and re-indexes it. See docs/architecture/search-strategy.md.
     security:
-      - entraId: [Admin]
+      - entraId: [access_as_user]
     responses:
       202:
         description: Reindex started
@@ -417,9 +417,9 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/admin/paints/imports:
   post:
     summary: Import paints from a CSV file (Admin only)
-    description: Creates the import and queues it in batches. A bad row does not stop the import; check the result with the GET below. CSV format in docs/workflows/database-seeding.md. The file limit is 5 MB, and a cross-site browser upload gets 403.
+    description: Creates the import and queues it in batches. A bad row does not stop the import; check the result with the GET below. CSV format in docs/workflows/database-seeding.md. The file limit is 5 MB.
     security:
-      - entraId: [Admin]
+      - entraId: [access_as_user]
     requestBody:
       required: true
       content:
@@ -450,7 +450,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
   get:
     summary: Import progress and failed rows (Admin only)
     security:
-      - entraId: [Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: id
         in: path
@@ -471,7 +471,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
   get:
     summary: Search/list users (Admin only)
     security:
-      - entraId: [Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: q
         in: query
@@ -503,7 +503,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Assign a role to an existing user (Admin only)
     description: Sets the user's Entra External ID app role via Microsoft Graph — see docs/auth/authentication-strategy.md ("Reconciling Admin creates Users")
     security:
-      - entraId: [Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: id
         in: path
@@ -525,7 +525,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Suspend a user (soft delete — Admin only)
     description: Sets Users.IsDeleted = 1 (reversible). From then on the API answers 403 to every request the user makes. The user's recipes and favorites are left untouched, so restoring the account restores everything. See docs/database/schema.md ("Suspending a user").
     security:
-      - entraId: [Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: id
         in: path
@@ -541,7 +541,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: List the caller's Existences (owned paints), most recently added first, paginated
     description: Each item carries what an Existences row shows — swatch hex, name, brand, brand code — plus isFavorite for the heart. A paint removed from the catalog drops out; a discontinued one stays. See docs/database/schema.md ("Existences").
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: skip
         in: query
@@ -566,7 +566,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Add a paint to the caller's Existences
     description: Idempotent — adding a paint the caller already owns is a no-op (sp_AddToInventory).
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: paintId
         in: path
@@ -582,7 +582,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Remove a paint from the caller's Existences
     description: Idempotent hard delete (sp_RemoveFromInventory) — a list entry, not content. Doesn't touch favorites.
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: paintId
         in: path
@@ -598,7 +598,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: List the caller's favorite paints, most recently saved first, paginated
     description: Favorites hold paints, not recipes (pendings #49). Joins UserFavorites against vw_ActivePaints — a paint an Admin removes from the catalog silently drops out; a discontinued paint stays, with isDiscontinued = true. See docs/database/schema.md ("Favorite paints").
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: skip
         in: query
@@ -623,7 +623,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Add a paint to the caller's favorites
     description: Idempotent — favoriting a paint that's already a favorite is a no-op, not an error (sp_AddFavoritePaint).
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: paintId
         in: path
@@ -639,7 +639,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Remove a paint from the caller's favorites
     description: Idempotent hard delete of the UserFavorites row (sp_RemoveFavoritePaint) — a preference toggle, not content, so not soft-deleted.
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     parameters:
       - name: paintId
         in: path
@@ -655,7 +655,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Erase own account (GDPR right-to-erasure — self-service, any authenticated role)
     description: Anonymizes Email/Username and sets IsDeleted = 1 on the user row, soft-deletes the user's recipes and deletes their favorites and Existences, in one transaction (sp_EraseUser). See docs/auth/authentication-strategy.md ("GDPR erasure"). Also triggers Entra External ID account deletion via Microsoft Graph.
     security:
-      - entraId: [Painter, Admin]
+      - entraId: [access_as_user]
     responses:
       204:
         description: Account erased
@@ -694,14 +694,13 @@ components:
   securitySchemes:
     entraId:
       type: oauth2
-      description: Microsoft Entra External ID JWT bearer token; role scopes (Painter/Admin) come from the token's app role claim — see docs/auth/authentication-strategy.md
+      description: Microsoft Entra External ID bearer token with the access_as_user scope. Admin operations also need the Admin app role claim (401 without a token, 403 without the role). See docs/auth/authentication-strategy.md
       flows:
         authorizationCode:
-          authorizationUrl: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/authorize
-          tokenUrl: https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token
+          authorizationUrl: https://{subdomain}.ciamlogin.com/{tenantId}/oauth2/v2.0/authorize
+          tokenUrl: https://{subdomain}.ciamlogin.com/{tenantId}/oauth2/v2.0/token
           scopes:
-            Painter: Default authenticated user
-            Admin: Full administrative abilities (paint catalog, user accounts, roles)
+            access_as_user: Call the API as the signed-in user
   schemas:
     CatalogImportDto:
       type: object

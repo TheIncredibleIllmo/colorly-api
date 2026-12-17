@@ -6,8 +6,8 @@ Answers: *which platforms run locally (natively, in Docker or through .NET Aspir
 
 **Rules adopted:**
 
-1. **Configuration comes from `appsettings.Development.json`** (committed, no secrets), including feature flags. Azure App Configuration is not used on a laptop.
-2. **Local secrets come from .NET User Secrets** (a file outside the repo). The dev Key Vault (`colorly-kv-dev`) is **opt-in**: the app reads it only when `KeyVaultUri` is set.
+1. **Shared non-sensitive defaults come from `appsettings.json`** (committed), including feature flags. `appsettings.Development.json` is gitignored. Azure App Configuration is not used on a laptop.
+2. **Tenant settings and local secrets come from .NET User Secrets** (a file outside the repo). The dev Key Vault (`colorly-kv-dev`) is **opt-in**: the app reads it only when `KeyVaultUri` is set.
 3. **Azure is needed per feature, not for startup.** Sign-in, OCR and similar integrations use real resources in the Azure `dev` environment when you work on them. When one isn't configured, it is switched off, never faked. There are only two environments, Development and Production; the laptop is not a third one. See [../devops/environments.md](../devops/environments.md).
 
 Companion to [../devops/ide-setup-macos.md](../devops/ide-setup-macos.md) (tools and IDE), [../architecture/dotnet-aspire.md](../architecture/dotnet-aspire.md) (AppHost topology) and [../infrastructure/secrets-management.md](../infrastructure/secrets-management.md).
@@ -51,11 +51,11 @@ Facts from vendor docs are dated **2026-10-09**. Items marked *(verify)* were no
 | **Azure Functions** | Queue consumers | ✅ Core Tools (`func`) or Aspire Functions integration *(verify)* | Needs Azurite for host storage |
 | **Azure Storage / Blob** | Avatars; Functions host storage | ✅ **Azurite** via Aspire | |
 | **Azure Key Vault** | Secrets in deployed environments | ✅ **Not needed locally**: .NET User Secrets | ☁️ Opt-in: set `KeyVaultUri` to read `colorly-kv-dev` with your `az login` identity |
-| **Azure App Configuration** | Feature flags | ✅ **Not used locally**: flags come from `appsettings.Development.json` | Deployed dev/prod only ([../architecture/feature-flags.md](../architecture/feature-flags.md#local-development)) |
+| **Azure App Configuration** | Feature flags | ✅ **Not used locally**: flags come from `appsettings.json` | Deployed dev/prod only ([../architecture/feature-flags.md](../architecture/feature-flags.md#local-development)) |
 | **Azure SignalR Service** | Background-job events (async recipe conversion, catalog import progress) | ✅ in-process SignalR when no Azure connection string is set | ☁️ dev instance (Free tier) to test the Azure path; per-developer `ApplicationName` |
 | **Application Insights / Azure Monitor** | Traces, metrics | ✅ Aspire dashboard | ☁️ Exported only when a connection string is set |
 | **Azure AI Document Intelligence** | OCR for the Existences scanner ("Read code") | ☁️ dev resource (F0 free tier *(verify allowance)*), reached with your `az login` identity | "Read code" is off when no endpoint is set; barcode and manual entry still work |
-| **Microsoft Entra External ID** | Sign-in, roles | ☁️ **dev tenant** | Needed for signed-in features only; `http://localhost:3000` redirect URI on the dev app registration |
+| **Microsoft Entra External ID** | Sign-in, roles | ☁️ **dev tenant** | Built. Needed for signed-in features only; localhost redirect URIs on the dev app registrations |
 | **Microsoft Graph** | Role assignment, account deletion | ☁️ dev tenant + Graph app registration | |
 | **Google / Apple sign-in** (Phase 2) | Social login | ☁️ configured on the dev tenant | Google Cloud project + Apple Developer account |
 | **Next.js frontend** | UI | ✅ `npm run dev` / Aspire `AddNpmApp` | |
@@ -98,7 +98,7 @@ Set up only when working on a feature that needs one. Secret values go in User S
 
 | Service | How the app reaches it from a laptop | Access control | Shared-state caveat |
 |---|---|---|---|
-| **Entra External ID** (dev tenant) | `next-auth` + `Microsoft.Identity.Web` | App registration; client ID and secret in User Secrets (web app: `.env.local`) | Localhost redirect URI only on the dev app registration ([../auth/authentication-strategy.md](../auth/authentication-strategy.md)) |
+| **Entra External ID** (dev tenant) | `next-auth` + `Microsoft.Identity.Web` | API: ids in User Secrets, no secret. Web app: client ID and secret in `.env.local` | Localhost redirect URIs only on the dev app registrations ([../auth/authentication-strategy.md](../auth/authentication-strategy.md)) |
 | **Microsoft Graph** (dev tenant) | `IIdentityAdmin` implementation using an app registration | Graph permissions scoped narrowly | Role and account changes happen in the dev tenant only |
 | **Document Intelligence** | Endpoint in configuration, `az login` identity | Role **Cognitive Services User** | Free-tier quota is shared |
 | **SignalR** (dev instance) | `AddAzureSignalR` when a connection string is set | Secret | Set `ApplicationName` per developer ([../frontend/realtime-signalr.md](../frontend/realtime-signalr.md)) |
@@ -145,7 +145,7 @@ Nothing is needed to start the app.
 | Need | Created by | Needed for |
 |---|---|---|
 | **Azure subscription** and the **`dev` Terraform environment** | You; `terraform apply` in `infra/terraform/environments/dev` | Deploying, and the optional resources in §3 |
-| **Dev external tenant** (Entra External ID) with app registration, user flow, branding, Graph registration | Entra admin center (portal) | Sign-in, roles, account erasure |
+| **Dev external tenant** (Entra External ID) with app registrations and user flow (done); branding and Graph registration (not yet) | Entra admin center (portal) | Sign-in, roles, account erasure |
 | **Google Cloud project, Apple Developer account** (Phase 2) | Google/Apple consoles | Social login on the dev tenant |
 | **GoDaddy domain + DNS records** | GoDaddy | CNAME and `asuid` TXT records for `www`, `dev`, `api`, `api-dev` (and `login` in Phase 2), per [../devops/hosting-and-domain.md](../devops/hosting-and-domain.md) |
 | **GitHub + Azure Pipelines** | You | CI/CD |

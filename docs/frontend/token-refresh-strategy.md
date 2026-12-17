@@ -20,10 +20,12 @@ Fills in what [authentication-strategy.md](../auth/authentication-strategy.md) n
 import NextAuth from 'next-auth';
 import MicrosoftEntraID from 'next-auth/providers/microsoft-entra-id';
 
-// Entra External ID (CIAM) uses a different authority shape than a regular Entra ID tenant —
-// {subdomain}.ciamlogin.com, not login.microsoftonline.com — so the built-in provider's issuer
-// is overridden rather than relying on its default.
-const CIAM_AUTHORITY = `https://${process.env.ENTRA_TENANT_SUBDOMAIN}.ciamlogin.com/${process.env.ENTRA_TENANT_SUBDOMAIN}.onmicrosoft.com/v2.0`;
+// Entra External ID (CIAM) uses {tenant-id}.ciamlogin.com, not login.microsoftonline.com, so the
+// built-in provider's issuer is overridden. It must equal the `iss` in the tenant's metadata.
+const TENANT = process.env.ENTRA_TENANT_ID!;
+const ENTRA_BASE = `https://${TENANT}.ciamlogin.com/${TENANT}`;
+
+const SESSION_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 
 declare module 'next-auth' {
   interface Session {
@@ -37,7 +39,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     MicrosoftEntraID({
       clientId: process.env.ENTRA_CLIENT_ID!,
       clientSecret: process.env.ENTRA_CLIENT_SECRET!,
-      issuer: CIAM_AUTHORITY,
+      issuer: `${ENTRA_BASE}/v2.0`,
       // offline_access is what makes Entra issue a refresh token at all — without it, the
       // token response only ever contains an access token, and there's nothing to refresh with.
       authorization: { params: { scope: 'openid profile email offline_access api://colorly-api/access_as_user' } },
@@ -54,7 +56,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           accessToken: account.access_token,
           refreshToken: account.refresh_token,
           expiresAt: account.expires_at! * 1000,
+          signedInAt: Date.now(),
         };
+      }
+
+      // Entra's refresh tokens outlive 7 days, and next-auth's maxAge restarts on activity,
+      // so the limit is checked here. Same flag, same forced sign-out.
+      if (Date.now() - (token.signedInAt as number) > SESSION_MAX_MS) {
+        return { ...token, error: 'RefreshAccessTokenError' as const };
       }
 
       if (Date.now() < token.expiresAt) return token; // still valid — the common case, no network call
@@ -85,7 +94,7 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
 
   refreshPromise = (async () => {
     try {
-      const response = await fetch(`${CIAM_AUTHORITY}/oauth2/v2.0/token`, {
+      const response = await fetch(`${ENTRA_BASE}/oauth2/v2.0/token`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({
@@ -103,16 +112,13 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
         ...token,
         accessToken: refreshed.access_token,
         expiresAt: Date.now() + refreshed.expires_in * 1000,
-        // Entra rotates the refresh token on every use (see authentication-strategy.md) — persist
-        // the NEW one. Falling back to the old token only covers a provider that doesn't rotate;
-        // Entra always does, so this branch is a defensive no-op here, not the expected path.
+        // Keep the new refresh token and discard the old one.
         refreshToken: refreshed.refresh_token ?? token.refreshToken,
         error: undefined,
       };
     } catch {
-      // Refresh token itself is dead — expired (7-day lifetime), already spent (a rotation race,
-      // see below), or revoked (password change, Admin-forced sign-out). Nothing left to retry
-      // with; flag it and let the client force a real sign-in — see session-error-boundary.tsx.
+      // The refresh token is dead: expired, or revoked (password change, sessions revoked).
+      // Nothing left to retry with; flag it and let the client force a real sign-in.
       return { ...token, error: 'RefreshAccessTokenError' as const };
     } finally {
       refreshPromise = null; // release the lock whether it succeeded or failed
@@ -123,9 +129,9 @@ async function refreshAccessToken(token: JWT): Promise<JWT> {
 }
 ```
 
-**Why a single in-flight refresh, not one per caller**: several components can independently call `getSession()` around the same moment (the Axios interceptor, a page load, `SessionErrorBoundary`) — without the `refreshPromise` guard, each would race to call Entra's token endpoint with the *same* (not-yet-rotated) refresh token, and per the rotation rule above, only the first response is guaranteed good; the others could plausibly get a rotation-race failure. Caching the in-flight promise means every concurrent caller within the same server instance awaits the *same* network call and gets the *same* result.
+**Why a single in-flight refresh, not one per caller**: several components can call `getSession()` around the same moment (the Axios interceptor, a page load, `SessionErrorBoundary`). Entra does not revoke a refresh token when it is used, so parallel refreshes would not fail, but the `refreshPromise` guard still turns them into one network call with one result.
 
-**This is a same-instance guarantee, not a global one — and that's an accepted MVP tradeoff, not an oversight.** On Azure App Service the web app runs as a single always-on instance at MVP scale, so the guarantee is effectively global today. If the web app is ever scaled out (or moved to a serverless/edge host), two concurrent requests can land on two different instances, each with its own `refreshPromise` module variable, so a true cross-instance race becomes possible in principle. A distributed lock (Redis-backed) would close that gap completely, but it's real infrastructure for a race that (a) only matters in the narrow multi-second window right at token expiry, and (b) Entra's own rotation grace period already absorbs in the common case — the same "don't build for a failure rate this low" judgment call as elsewhere in this doc set (see [rate-limiting-and-cors.md](../architecture/rate-limiting-and-cors.md)). Revisit only if `RefreshAccessTokenError` shows up in telemetry more than "essentially never."
+**The guard is per instance, and that is enough.** If the web app is ever scaled out, two instances may refresh at the same time; both succeed. No distributed lock is needed.
 
 ## Force sign-out when refresh fails
 
@@ -223,7 +229,7 @@ No separate "SignalR-specific" refresh logic — `accessTokenFactory` is just an
 
 ## Environment variables
 
-`ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_SUBDOMAIN`, `NEXTAUTH_SECRET` (session cookie encryption), `NEXTAUTH_URL` (the deployed app's own URL, needed for the OIDC redirect) — all server-only, set as App Service app settings per environment by Terraform (secret values as **Key Vault references** resolved by the web app's Managed Identity; see [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md)'s Secrets section and [../devops/hosting-and-domain.md](../devops/hosting-and-domain.md)). None of these get a `NEXT_PUBLIC_` prefix — unlike `NEXT_PUBLIC_API_URL` ([folder-structure.md](folder-structure.md#environment-variables)), these are read only inside `lib/auth.ts`'s server-side callbacks and must never reach client-bundled JS. `ENTRA_CLIENT_SECRET` here is the frontend's own confidential-client secret for its OIDC token exchange — a distinct app registration (or at least a distinct credential) from the backend API's own `Authentication--ClientSecret` in [secrets-management.md](../infrastructure/secrets-management.md), which exists to validate incoming bearer tokens, not to request them.
+`ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET`, `ENTRA_TENANT_ID`, `NEXTAUTH_SECRET` (session cookie encryption), `NEXTAUTH_URL` (the deployed app's own URL, needed for the OIDC redirect) — all server-only, set as App Service app settings per environment by Terraform (secret values as **Key Vault references** resolved by the web app's Managed Identity; see [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md)'s Secrets section and [../devops/hosting-and-domain.md](../devops/hosting-and-domain.md)). None of these get a `NEXT_PUBLIC_` prefix — unlike `NEXT_PUBLIC_API_URL` ([folder-structure.md](folder-structure.md#environment-variables)), these are read only inside `lib/auth.ts`'s server-side callbacks and must never reach client-bundled JS. `ENTRA_CLIENT_SECRET` here is the frontend's own confidential-client secret for its OIDC token exchange — it belongs to the web app's own registration. The API needs no secret to validate incoming tokens. The dev values are in [authentication-strategy.md](../auth/authentication-strategy.md#the-dev-tenant-as-built). Entra's own browser session can sign a user straight back in after the 7-day sign-out; add `prompt=login` if that must mean typing the password again.
 
 ## A note on `Date.now()` here vs. the backend's `TimeProvider` rule
 

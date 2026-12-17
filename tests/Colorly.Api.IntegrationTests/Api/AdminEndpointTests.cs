@@ -1,4 +1,6 @@
 using Colorly.Api.Common.Endpoints;
+using Colorly.Api.Common.Identity;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -8,9 +10,9 @@ namespace Colorly.Api.IntegrationTests.Api;
 public sealed class AdminEndpointTests
 {
     [Theory]
-    [InlineData("Development", true)]
-    [InlineData("Production", false)]
-    public async Task Admin_endpoints_are_mapped_in_development_only(string environment, bool mapped)
+    [InlineData("Development")]
+    [InlineData("Production")]
+    public async Task Admin_endpoints_require_the_admin_policy(string environment)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = environment });
         builder.Services.AddApiVersioning();
@@ -18,13 +20,14 @@ public sealed class AdminEndpointTests
 
         app.MapEndpoints(typeof(AdminEndpointTests).Assembly);
 
-        var routes = ((IEndpointRouteBuilder)app).DataSources
+        var policies = ((IEndpointRouteBuilder)app).DataSources
             .SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()
-            .Select(endpoint => endpoint.RoutePattern.RawText)
-            .ToList();
-        Assert.Contains("/api/v{version:apiVersion}/test-only/open", routes);
-        Assert.Equal(mapped, routes.Contains("/api/v{version:apiVersion}/test-only/admin"));
+            .ToDictionary(
+                endpoint => endpoint.RoutePattern.RawText!,
+                endpoint => endpoint.Metadata.GetOrderedMetadata<IAuthorizeData>().Select(data => data.Policy).ToList());
+        Assert.Empty(policies["/api/v{version:apiVersion}/test-only/open"]);
+        Assert.Equal([AuthPolicies.Admin], policies["/api/v{version:apiVersion}/test-only/admin"]);
     }
 
     private sealed class OpenEndpoint : IEndpoint

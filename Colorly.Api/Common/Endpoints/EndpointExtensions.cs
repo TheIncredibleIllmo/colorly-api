@@ -1,5 +1,6 @@
 using System.Reflection;
 using Asp.Versioning;
+using Colorly.Api.Common.Identity;
 
 namespace Colorly.Api.Common.Endpoints;
 
@@ -14,11 +15,15 @@ public static class EndpointExtensions
 
         var api = app.MapGroup("/api/v{version:apiVersion}").WithApiVersionSet(versions);
 
+        var admin = api.MapGroup("")
+            .RequireAuthorization(AuthPolicies.Admin)
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
+
         var endpoints = assembly.GetTypes()
-            .Where(type => type is { IsClass: true, IsAbstract: false } && type.IsAssignableTo(typeof(IEndpoint)))
-            .Where(type => app.Environment.IsDevelopment() || !type.IsAssignableTo(typeof(IAdminEndpoint)));
+            .Where(type => type is { IsClass: true, IsAbstract: false } && type.IsAssignableTo(typeof(IEndpoint)));
 
         foreach (var type in endpoints)
-            ((IEndpoint)Activator.CreateInstance(type)!).MapEndpoint(api);
+            ((IEndpoint)Activator.CreateInstance(type)!).MapEndpoint(type.IsAssignableTo(typeof(IAdminEndpoint)) ? admin : api);
     }
 }

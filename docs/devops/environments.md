@@ -17,7 +17,7 @@ Decision: the application, front end and back end, has exactly **two environment
 | Azure SQL | Basic tier, 7-day PITR, locally-redundant backups | Standard or higher, 35-day PITR, geo-redundant backups |
 | Data | Disposable, seeded; never a copy of prod PII | Real |
 
-**"Local" is not a third environment.** A laptop runs the `Development` configuration. Configuration, including feature flags, comes from `appsettings.Development.json`; secrets come from .NET User Secrets, and the dev Key Vault is opt-in. Nothing in Azure is needed to start. Sign-in and other integrations use the shared **Azure `dev`** resources when you work on them, as described in [../local-setup/local-development-platforms.md](../local-setup/local-development-platforms.md). Only the data stores and brokers that run happily in containers (SQL Server, Redis, Seq, Meilisearch, Service Bus emulator, Azurite) stay local. Azure App Configuration is read only by the deployed App Services.
+**"Local" is not a third environment.** A laptop runs the `Development` configuration. Shared defaults, including feature flags, come from `appsettings.json`; tenant settings and secrets come from .NET User Secrets, and the dev Key Vault is opt-in. Nothing in Azure is needed to start. Sign-in and other integrations use the shared **Azure `dev`** resources when you work on them, as described in [../local-setup/local-development-platforms.md](../local-setup/local-development-platforms.md). Only the data stores and brokers that run happily in containers (SQL Server, Redis, Seq, Meilisearch, Service Bus emulator, Azurite) stay local. Azure App Configuration is read only by the deployed App Services.
 
 ### Naming across tools
 

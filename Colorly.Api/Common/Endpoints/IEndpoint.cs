@@ -6,8 +6,5 @@ public interface IEndpoint
     void MapEndpoint(IEndpointRouteBuilder app);
 }
 
-/// <summary>
-/// An Admin-only route. Until authentication exists these are mapped in Development only, so a deployed API
-/// cannot expose them.
-/// </summary>
+/// <summary>An Admin-only route: it requires a signed-in user with the Admin app role.</summary>
 public interface IAdminEndpoint : IEndpoint;

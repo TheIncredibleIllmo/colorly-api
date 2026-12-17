@@ -25,7 +25,7 @@ sequenceDiagram
     API-->>Admin: Totals and failed rows
 ```
 
-> **Current implementation:** built as drawn, and run locally by the AppHost. A batch is at most 100 rows or 192 KB. The local emulator keeps nothing across restarts, so an import that is unfinished when the AppHost stops stays `Processing`. Upload the file again, which updates rather than duplicates. Until sign-in exists, imports are recorded under a local development user.
+> **Current implementation:** built as drawn, and run locally by the AppHost. A batch is at most 100 rows or 192 KB. The local emulator keeps nothing across restarts, so an import that is unfinished when the AppHost stops stays `Processing`. Upload the file again, which updates rather than duplicates. Both import routes need the `Admin` role, and an import is recorded under the Admin who uploaded it.
 
 **Not built yet:** search indexing ([search-strategy.md](../architecture/search-strategy.md)) and a live progress bar ([realtime-signalr.md](../frontend/realtime-signalr.md)). The import only fills the catalog. [Equivalent paints](camera-color-match.md) are worked out later, when a user asks.
 

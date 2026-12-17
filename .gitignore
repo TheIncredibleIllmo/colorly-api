@@ -17,6 +17,7 @@ TestResults/
 # Local settings that can hold secrets
 local.settings.json
 appsettings.*.local.json
+appsettings.Development.json
 .claude/settings.local.json
 
 # Build, test and Terraform output
