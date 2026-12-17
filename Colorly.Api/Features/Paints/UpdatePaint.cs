@@ -1,0 +1,47 @@
+using System.Data;
+using System.Text.Json.Serialization;
+using Colorly.Api.Common.Contracts;
+using Colorly.Api.Common.Cqrs;
+using Colorly.Api.Common.Endpoints;
+using Colorly.Api.Common.Extensions;
+using Colorly.Api.Common.Results;
+using Dapper;
+using Wolverine;
+
+namespace Colorly.Api.Features.Paints;
+
+public sealed record UpdatePaintCommand : PaintFields, ICommand
+{
+    [JsonIgnore] // comes from the route
+    public int Id { get; init; }
+
+    // Required, so an edit that leaves it out cannot silently restore a discontinued paint.
+    public required bool IsDiscontinued { get; init; }
+}
+
+public sealed class UpdatePaintValidator(TimeProvider time) : PaintFieldsValidator<UpdatePaintCommand>(time);
+
+public static class UpdatePaintHandler
+{
+    public static Task<Result<PaintDto>> Handle(UpdatePaintCommand command, IDbConnection db, CancellationToken ct)
+    {
+        var parameters = new DynamicParameters(command.ToParameters());
+        parameters.Add("PaintId", command.Id);
+        parameters.Add("IsDiscontinued", command.IsDiscontinued);
+        return PaintWrites.SaveAsync(db, "sp_UpdatePaint", parameters, ct);
+    }
+}
+
+public sealed class UpdatePaintEndpoint : IAdminEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) =>
+        app.MapPut("/paints/{id:int}", async (int id, UpdatePaintCommand command, IMessageBus bus, CancellationToken ct) =>
+                (await bus.InvokeAsync<Result<PaintDto>>(command with { Id = id }, ct)).ToHttpResult())
+            .WithName("UpdatePaint")
+            .WithTags("Paints")
+            .WithSummary("Edit, discontinue or restore a paint (Admin)")
+            .Produces<PaintDto>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict);
+}

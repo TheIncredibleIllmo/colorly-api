@@ -75,6 +75,10 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
           application/json:
             schema:
               $ref: '#/components/schemas/PaintDto'
+      400:
+        description: Invalid field, unknown brand, or unreadable body
+      409:
+        description: The brand code, barcode, or (without a brand code) name is already taken
 
 /api/v1/paints/{id}:
   get:
@@ -119,6 +123,12 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
           application/json:
             schema:
               $ref: '#/components/schemas/PaintDto'
+      400:
+        description: Invalid field, unknown brand, or unreadable body
+      404:
+        description: Paint doesn't exist or was removed
+      409:
+        description: The brand code, barcode, or (without a brand code) name is already taken
 
 /api/v1/brands:
   get:
@@ -1046,6 +1056,8 @@ components:
       allOf:
         - $ref: '#/components/schemas/CreatePaintRequest'
         - type: object
+          required: [isDiscontinued]
+          description: Replaces every field; an omitted optional field is cleared.
           properties:
             isDiscontinued:
               type: boolean
