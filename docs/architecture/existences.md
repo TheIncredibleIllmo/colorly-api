@@ -73,7 +73,7 @@ When there's no barcode, or the barcode is unknown, the user taps **Read code**,
 
 | Option | Verdict |
 |---|---|
-| **Azure AI Document Intelligence, `prebuilt-read` model** ✅ | **Chosen.** Microsoft's recommended OCR service; accepts JPEG/PNG photos; accurate on small print. Called from the API with the App Service's Managed Identity (no key). Asynchronous under the hood (the .NET SDK waits for the result), so expect roughly a second or two per photo *(measure in the spike)*. Free tier limits: 4 MB per file, and a monthly page allowance *(verify current F0 allowance and S0 price per 1,000 pages)* |
+| **Azure AI Document Intelligence, `prebuilt-read` model** ✅ | **Chosen.** Microsoft's recommended OCR service; accepts JPEG/PNG photos; accurate on small print. Called from the API with the App Service's Managed Identity (no key). Asynchronous under the hood (the .NET SDK waits for the result), so measured at about 2 seconds per photo from a laptop (2026-12-17). Free tier (F0): 4 MB per file and 500 pages a month, and a photo is one page, so about 500 reads a month free *(S0 price per 1,000 pages still to check)*. Images must be 50 to 10,000 pixels on each side; the API checks this and the 1 MB limit before sending |
 | Azure AI Vision Image Analysis 4.0 "Read" | Rejected: **deprecated, retires on 25 September 2028**; Microsoft's migration guide points OCR users to Document Intelligence ([migration guide](https://learn.microsoft.com/azure/ai-services/computer-vision/migration-options)). Don't build a new feature on it |
 | Tesseract.js on the phone (open source) | Free and offline, but a download of roughly 4 MB of English model data plus the WebAssembly engine, and weaker on small, curved, glossy print. **The fallback** if Document Intelligence's cost or online dependency becomes a problem; include it in the spike so the comparison is on real pots |
 | Paid scanning SDKs (Scandit, Dynamsoft) | Commercial web SDKs with strong barcode reads on damaged or curved codes, and text capture for short codes. Licensed per year or per device. Consider only if the free barcode decoder's read rate disappoints on real pots |
@@ -114,7 +114,7 @@ Full contract in [api-contract.md](../api/api-contract.md):
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /api/v1/paints/lookup?barcode=` | Paint by barcode, or 404 |
+| `GET /api/v1/paints/lookup?barcode=` | Paint by barcode, or 404 (built) |
 | `GET /api/v1/paints/lookup?brandId=&code=` | Paints matching a typed brand code (0..n) |
 | `POST /api/v1/paints/identify` | One photo → OCR → candidates (authenticated, rate-limited) |
 | `GET /api/v1/users/me/inventory` | The user's Existences, newest first, paginated, each with `isFavorite` |
@@ -129,13 +129,13 @@ Full contract in [api-contract.md](../api/api-contract.md):
 ## Cost, limits and security
 
 - Barcode scanning and manual entry cost nothing per use. Only **Read code** calls a paid service, once per photo, behind its own rate limit (`identify-paint`, 10 per minute per user, see [rate-limiting-and-cors.md](rate-limiting-and-cors.md)) and a 1 MB image limit.
-- Document Intelligence is a new Terraform-provisioned resource (`document-intelligence/` module), free tier in `dev`. The API reaches it with its Managed Identity (role **Cognitive Services User**), so there's no key to store; laptops use the developer's `az login` identity, like Key Vault.
+- Document Intelligence is a free-tier (F0) resource in `dev`, created by hand for now ([../devops/azure-dev-resources.md](../devops/azure-dev-resources.md)) and meant to move to a `document-intelligence/` Terraform module. The API reaches it with its Managed Identity (role **Cognitive Services User**), so there's no key to store; laptops use the developer's `az login` identity, like Key Vault.
 - Only signed-in users can scan or add; lookups by barcode/code are public (they reveal only catalog data).
 
 ## Verify in the setup spike
 
 1. Barcode read rate on real pots (curved labels, small EAN-8 codes) with the `barcode-detector` package on an iPhone and an Android phone, and the `.wasm` download size.
-2. Document Intelligence latency and accuracy on photographed brand codes, compared with Tesseract.js on the same ~50 pots; the free-tier monthly allowance and paid price.
+2. Document Intelligence accuracy on photographed brand codes, compared with Tesseract.js on the same ~50 pots, and the paid price. (Latency and the free allowance are measured above.)
 3. Whether codes collide across the five brands (two brands using the same code), and how often OCR splits or merges a code (the adjacent-token joining handles a single split).
 4. A source for barcode data for the initial catalog.
 5. The CSP: `'wasm-unsafe-eval'` works in every target browser and nothing else is needed.

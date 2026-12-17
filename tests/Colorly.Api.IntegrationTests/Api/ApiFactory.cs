@@ -16,7 +16,8 @@ internal static class ApiFactory
         "Endpoint=sb://localhost:1;SharedAccessKeyName=RootManageSharedAccessKey;SharedAccessKey=unused;UseDevelopmentEmulator=true;";
 
     public static WebApplicationFactory<Program> Create(
-        string connectionString = Unreachable, string environment = "Development", string serviceBus = UnreachableServiceBus) =>
+        string connectionString = Unreachable, string environment = "Development", string serviceBus = UnreachableServiceBus,
+        Action<IServiceCollection>? configureServices = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(host => host
             .UseEnvironment(environment)
             .UseSetting("ConnectionStrings:ColorlyDb", connectionString)
@@ -28,7 +29,10 @@ internal static class ApiFactory
             .UseSetting("Entra:Scope", "api://colorly-api/access_as_user")
             .UseSetting("Entra:DocsClientId", "00000000-0000-0000-0000-000000000003")
             .UseSetting("Entra:DocsRedirectUri", "http://localhost/scalar/")
+            // No text reader unless a test adds one, whatever a developer has in user secrets.
+            .UseSetting("DocumentIntelligence:Endpoint", "")
             .ConfigureTestServices(services => services
                 .AddAuthentication(TestAuthHandler.SchemeName)
-                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { })));
+                .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { }))
+            .ConfigureTestServices(services => configureServices?.Invoke(services)));
 }
