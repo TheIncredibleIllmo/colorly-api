@@ -4,7 +4,7 @@ Moved out of the main MVP overview so API surface changes don't require touching
 
 ## Operational endpoints
 
-`GET /health/live` and `GET /health/ready` aren't part of the OpenAPI spec below — they're unauthenticated infrastructure endpoints (App Service probes, the CI deploy gate), not business API surface. See [../observability/health-checks.md](../observability/health-checks.md) for what each checks.
+`GET /health/live` and `GET /health/ready` are anonymous infrastructure endpoints (App Service probes, the CI deploy gate), not business API surface. They are not in the hand-written spec below, but the generated `/openapi/v1.json` includes them under the `Health` tag so Scalar can call them. Both return `{ "status", "checks": [{ "name", "status" }] }`; `/health/ready` returns 503 when a dependency is down. See [../observability/health-checks.md](../observability/health-checks.md).
 
 ## Versioning
 

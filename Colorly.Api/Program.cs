@@ -1,4 +1,5 @@
-using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Colorly.Api.Features.System;
+using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -11,10 +12,17 @@ builder.Services.AddHealthChecks()
         tags: ["ready"],
         timeout: TimeSpan.FromSeconds(5));
 
+builder.Services.AddOpenApi("v1");
+
 var app = builder.Build();
 
-// Liveness calls no dependency, so a database outage does not get every instance restarted.
-app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false });
-app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") });
+// Development only until authentication exists; see docs/api/openapi-tooling.md.
+if (app.Environment.IsDevelopment())
+{
+    app.MapOpenApi();            // /openapi/v1.json
+    app.MapScalarApiReference(); // /scalar
+}
+
+app.MapHealthEndpoints();
 
 app.Run();

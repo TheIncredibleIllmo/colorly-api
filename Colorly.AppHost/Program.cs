@@ -18,6 +18,11 @@ var flyway = builder.AddContainer("flyway", "flyway/flyway", "13.15.0")
 builder.AddProject<Projects.Colorly_Api>("api")
     .WithReference(db)
     .WaitForCompletion(flyway)
-    .WithHttpHealthCheck("/health/ready");
+    .WithHttpHealthCheck("/health/ready")
+    .WithUrlForEndpoint("http", url =>
+    {
+        url.Url = "/scalar";
+        url.DisplayText = "Scalar";
+    });
 
 builder.Build().Run();

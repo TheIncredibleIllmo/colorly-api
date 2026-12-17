@@ -8,6 +8,8 @@
   <ItemGroup>
     <!-- API -->
     <PackageVersion Include="AspNetCore.HealthChecks.SqlServer" Version="9.0.0" />
+    <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
+    <PackageVersion Include="Scalar.AspNetCore" Version="3.5.2" />
 
     <!-- AppHost -->
     <PackageVersion Include="Aspire.Hosting.SqlServer" Version="13.6.5" />
