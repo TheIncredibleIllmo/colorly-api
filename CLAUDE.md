@@ -1,0 +1,38 @@
+# colorly-api
+
+Backend, database and infrastructure for Colorly. Full design index: [docs/README.md](docs/README.md).
+
+Baseline: .NET 10 LTS / C# 14.
+
+**Current state:** the database, the Aspire AppHost and the database tests exist. `Colorly.Api` and `Colorly.Functions` are empty folders.
+
+## Commands
+
+```bash
+./scripts/build.sh                      # restore, build with warnings as errors, format check
+./scripts/test.sh                       # tests; needs Docker, not the AppHost
+dotnet run --project Colorly.AppHost    # local SQL Server + Flyway
+./scripts/migrate.sh                    # re-apply database changes while the AppHost runs
+```
+
+## Decisions
+
+| Area | Use | Details |
+|---|---|---|
+| Endpoints | Minimal APIs, `TypedResults`, versioned route group | [backend-architecture](docs/architecture/backend-architecture.md) |
+| CQRS | Wolverine, not MediatR; `Wolverine.Http` is not used | same |
+| Layout | Vertical slices, one file per use case in `Colorly.Api/Features/` | same |
+| Validation | FluentValidation only | same |
+| Data access | Dapper and stored procedures, no EF Core | [schema](docs/database/schema.md) |
+| Migrations | Flyway; `database/` is the source of truth for SQL | [migration-strategy](docs/database/migration-strategy.md) |
+| Local orchestration | Aspire AppHost, no docker-compose | [dotnet-aspire](docs/architecture/dotnet-aspire.md) |
+| Tests | xUnit v3 on Microsoft.Testing.Platform; Testcontainers, not database mocks | [testing-strategy](docs/testing/testing-strategy.md) |
+| CI/CD | Azure Pipelines | [ci-cd-strategy](docs/devops/ci-cd-strategy.md) |
+
+## Rules
+
+- Prefix projects with `Colorly.` and repos or resources with `colorly-`.
+- Work on a feature branch and open a pull request. Never commit or push to `main`.
+- Never edit a merged versioned (`V`) migration; add a new one. Functions, views and procedures are repeatable (`R__`).
+- Package versions go only in `Directory.Packages.props`.
+- Flow `CancellationToken` from the endpoint; use `TimeProvider`, not `DateTime.UtcNow`.

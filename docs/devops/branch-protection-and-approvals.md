@@ -4,6 +4,8 @@ Goal: **nothing reaches `main` except through a reviewed, green pull request, an
 
 ## 1. GitHub: protect `main` in both repos
 
+> **Status (2026-12-16): active.** Both repos are public, and each has a `protect-main` ruleset with no bypass: pull request required (0 approvals), conversations resolved, squash merge only, linear history, no force pushes or deletion. `colorly-api` also requires the `colorly-api-ci` check, with the branch up to date with `main`. `colorly-web` has no required check yet (no app to build), and CODEOWNERS is not set up. The local guards (`.githooks/pre-push`, `.claude/hooks/protect-main.sh`) stop a mistake before it reaches GitHub.
+
 Use a **ruleset** (Settings → Rules → Rulesets → New branch ruleset) or classic branch protection (Settings → Branches), applied to `main`. Rulesets are the newer mechanism and what I'd use; both can express the same rules *(verify the current UI labels)*.
 
 | Rule | Setting | Why |

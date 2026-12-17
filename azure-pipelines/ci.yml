@@ -1,0 +1,32 @@
+# PR validation for colorly-api: build, format check and tests.
+# No secrets, service connections or deployment steps belong in this file: it runs code from pull requests.
+trigger: none # pushes to main are for the CD pipeline
+
+pr:
+  autoCancel: true
+  branches:
+    include:
+      - main
+
+pool:
+  vmImage: ubuntu-latest # x64 with Docker, which the database tests need
+
+steps:
+  - task: UseDotNet@2
+    displayName: Install .NET SDK
+    inputs:
+      version: 10.0.x
+
+  - script: ./scripts/build.sh
+    displayName: Build (warnings are errors) and format check
+
+  - script: ./scripts/test.sh --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx
+    displayName: Tests
+
+  - task: PublishTestResults@2
+    displayName: Publish test results
+    condition: succeededOrFailed()
+    inputs:
+      testResultsFormat: VSTest
+      testResultsFiles: '$(Agent.TempDirectory)/trx/*.trx'
+      failTaskOnMissingResultsFile: true

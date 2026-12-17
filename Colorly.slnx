@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Colorly.AppHost/Colorly.AppHost.csproj" />
+  <Project Path="tests/Colorly.Api.IntegrationTests/Colorly.Api.IntegrationTests.csproj" />
+</Solution>
