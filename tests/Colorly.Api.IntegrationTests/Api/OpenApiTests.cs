@@ -16,9 +16,11 @@ public sealed class OpenApiTests
             await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken));
         var paths = document.RootElement.GetProperty("paths");
 
-        AssertOperation(paths, "/api/v1/brands", "ListBrands", "200");
-        AssertOperation(paths, "/health/live", "GetLiveness", "200");
-        AssertOperation(paths, "/health/ready", "GetReadiness", "200", "503");
+        AssertOperation(paths, "/api/v1/brands", "ListBrands", ["200"]);
+        AssertOperation(paths, "/api/v1/paints", "CreatePaint", ["201", "400", "409"], method: "post");
+        AssertOperation(paths, "/api/v1/paints/{id}", "UpdatePaint", ["200", "400", "404", "409"], method: "put");
+        AssertOperation(paths, "/health/live", "GetLiveness", ["200"]);
+        AssertOperation(paths, "/health/ready", "GetReadiness", ["200", "503"]);
     }
 
     [Fact]
@@ -55,9 +57,9 @@ public sealed class OpenApiTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    private static void AssertOperation(JsonElement paths, string path, string operationId, params string[] statusCodes)
+    private static void AssertOperation(JsonElement paths, string path, string operationId, string[] statusCodes, string method = "get")
     {
-        var operation = paths.GetProperty(path).GetProperty("get");
+        var operation = paths.GetProperty(path).GetProperty(method);
 
         Assert.Equal(operationId, operation.GetProperty("operationId").GetString());
         Assert.Equal(statusCodes, operation.GetProperty("responses").EnumerateObject().Select(response => response.Name));

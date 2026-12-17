@@ -15,6 +15,11 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
                 .GroupBy(failure => failure.PropertyName)
                 .ToDictionary(group => group.Key, group => group.Select(failure => failure.ErrorMessage).ToArray()));
         }
+        else if (exception is BadHttpRequestException badRequest)
+        {
+            // Unreadable body or missing required field; minimal APIs throw this in Development.
+            result = TypedResults.Problem("The request could not be read.", statusCode: badRequest.StatusCode);
+        }
         else
         {
             logger.LogError(exception, "Unhandled exception on {Path}", context.Request.Path);

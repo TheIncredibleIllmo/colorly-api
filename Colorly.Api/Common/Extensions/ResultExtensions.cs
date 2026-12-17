@@ -4,10 +4,10 @@ namespace Colorly.Api.Common.Extensions;
 
 public static class ResultExtensions
 {
-    public static IResult ToHttpResult<T>(this Result<T> result)
+    public static IResult ToHttpResult<T>(this Result<T> result, int successStatus = StatusCodes.Status200OK)
     {
         if (result.IsSuccess)
-            return TypedResults.Ok(result.Value);
+            return TypedResults.Json(result.Value, statusCode: successStatus);
 
         var error = result.Error!.Value;
         return error.Type switch
