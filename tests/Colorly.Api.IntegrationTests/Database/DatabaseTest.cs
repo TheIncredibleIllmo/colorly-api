@@ -28,7 +28,7 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
             """);
     }
 
-    public async ValueTask DisposeAsync()
+    public virtual async ValueTask DisposeAsync()
     {
         await App.DisposeAsync();
         await Admin.DisposeAsync();

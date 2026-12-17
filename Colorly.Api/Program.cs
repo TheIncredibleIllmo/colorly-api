@@ -3,6 +3,8 @@ using Asp.Versioning;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.ErrorHandling;
 using Colorly.Api.Common.Identity;
+using Colorly.Api.Common.Ocr;
+using Colorly.Api.Common.RateLimiting;
 using Colorly.Api.Common.Wolverine;
 using Colorly.Api.Features.System;
 using Colorly.Core;
@@ -42,6 +44,18 @@ builder.Services.AddApiVersioning(options => options.ReportApiVersions = true)
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.AddColorlyAuthentication();
+builder.Services.AddColorlyRateLimiting();
+
+// Reading a code from a photo needs a Document Intelligence resource. Without one the route answers 503.
+if (builder.Configuration[DocumentIntelligenceTextReader.EndpointSetting] is { Length: > 0 } ocrEndpoint)
+{
+    builder.Services.AddSingleton(DocumentIntelligenceTextReader.CreateClient(ocrEndpoint));
+    builder.Services.AddSingleton<ITextReader, DocumentIntelligenceTextReader>();
+}
+else
+{
+    builder.Services.AddSingleton<ITextReader, UnconfiguredTextReader>();
+}
 builder.Services.AddOpenApi("v1", options => options.AddSignIn(builder.Configuration));
 
 var app = builder.Build();
@@ -49,6 +63,7 @@ var app = builder.Build();
 app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.UseMiddleware<UserProvisioningMiddleware>();
 
 // Development only; see docs/api/openapi-tooling.md.

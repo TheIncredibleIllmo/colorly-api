@@ -23,6 +23,10 @@ az login
 
 Authorize again to get a token that carries the role. Details: [authentication-strategy.md](docs/auth/authentication-strategy.md#the-dev-tenant-as-built).
 
+## Reading a code from a photo
+
+`POST /api/v1/paints/identify` reads text with Azure AI Document Intelligence. It needs the dev resource and your `az login` identity with the **Cognitive Services User** role on it; without them the route answers 503 and everything else works. Setup and the commands: [docs/devops/azure-dev-resources.md](docs/devops/azure-dev-resources.md).
+
 ## Contributing
 
 Work on a feature branch and open a pull request; do not commit to `main`. After cloning, enable the hook that rejects pushes to `main`:
