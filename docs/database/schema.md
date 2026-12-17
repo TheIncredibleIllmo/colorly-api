@@ -381,7 +381,7 @@ BEGIN
 END
 ```
 
-`ConfidencePercent` uses the same formula as `sp_FindEquivalentPaints`. Its default limit of ΔE 5 keeps the score at 50 or above.
+Confidence is `100 - ΔE × 10`, and `sp_FindEquivalentPaints` stops it at 0.
 
 ## Color difference: ΔE2000
 
@@ -467,34 +467,35 @@ RETURN
 -- database/repeatable/StoredProcedures/R__sp_FindEquivalentPaints.sql — camera color match
 CREATE OR ALTER PROCEDURE [dbo].[sp_FindEquivalentPaints]
     @RgbR INT, @RgbG INT, @RgbB INT,
-    @DeltaEThreshold FLOAT = 5.0,
-    @TargetBrandId INT = NULL          -- recipe conversion: only paints of this brand
+    @TargetBrandId INT = NULL,         -- recipe conversion: only paints of this brand
+    @ExcludeBrandId INT = NULL,        -- paint detail: the paint's own brand
+    @Take INT = 10
 AS
 BEGIN
     SET NOCOUNT ON;
     DECLARE @L FLOAT, @A FLOAT, @B FLOAT;
     SELECT @L = [L], @A = [A], @B = [B] FROM [dbo].[fn_RGBtoLAB](@RgbR, @RgbG, @RgbB);  -- inline table-valued function, sRGB D65
 
-    SELECT TOP (10) m.[PaintId], m.[Brand], m.[Name], m.[DeltaE],
-           CAST(ROUND(100 - (m.[DeltaE] * 10.0), 0) AS INT) AS [Confidence],    -- same formula as vw_TopPaintEquivalencies
+    SELECT TOP (@Take) m.[PaintId], m.[Brand], m.[Name], m.[HexCode], m.[IsDiscontinued], m.[DeltaE],
+           CAST(CASE WHEN m.[DeltaE] >= 10 THEN 0 ELSE ROUND(100 - (m.[DeltaE] * 10.0), 0) END AS INT) AS [Confidence],
            CASE WHEN m.[DeltaE] <= 1 THEN 'Imperceptible'                         -- enum keys, never display text
                 WHEN m.[DeltaE] <= 2 THEN 'ExcellentMatch'                        -- (see localization-strategy.md)
                 WHEN m.[DeltaE] <= 5 THEN 'GoodMatch'
                 ELSE 'PoorMatch' END AS [MatchQuality]
     FROM (
-        SELECT p.[Id] AS [PaintId], b.[Name] AS [Brand], p.[Name],
+        SELECT p.[Id] AS [PaintId], b.[Name] AS [Brand], p.[Name], p.[HexCode], p.[IsDiscontinued],
                [dbo].[fn_DeltaE2000](@L, @A, @B, p.[LabL], p.[LabA], p.[LabB]) AS [DeltaE]
         FROM [dbo].[vw_ActivePaints] p
         JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
-        WHERE @TargetBrandId IS NULL OR p.[BrandId] = @TargetBrandId
+        WHERE (@TargetBrandId IS NULL OR p.[BrandId] = @TargetBrandId)
+          AND (@ExcludeBrandId IS NULL OR p.[BrandId] <> @ExcludeBrandId)
     ) m
-    WHERE m.[DeltaE] <= @DeltaEThreshold
-    ORDER BY m.[DeltaE];
+    ORDER BY m.[DeltaE], m.[PaintId];
 END
 ```
 
-- **Cost**: ΔE2000 is computed for every active paint on each call: about 500 rows of arithmetic, well within the < 200 ms target, and results are cached in Redis for an hour ([caching-strategy.md](../architecture/caching-strategy.md)). Azure SQL can inline scalar functions like this one *(confirm in the plan)*; if the catalog grows into many thousands of paints, add a cheap pre-filter on the indexed Lab columns before computing ΔE2000.
-- **Thresholds**: the existing scale still fits ΔE2000 (about 1 = barely noticeable, 2 = very close, 5 = a visible but acceptable substitute), so `DeltaEThreshold = 5` and the `MatchQuality` buckets are unchanged. Re-check them against real captures in the setup spike, because ΔE2000 values are generally smaller than ΔE76 values for the same pair of colors.
+- **Cost**: ΔE2000 is computed for every active paint on each call, about 21 ms for 2,000 paints on a laptop, well within the < 200 ms target. Caching ([caching-strategy.md](../architecture/caching-strategy.md)) is not built and not needed yet.
+- **Thresholds**: about 1 = barely noticeable, 2 = very close, 5 = a visible but acceptable substitute. There is no cut-off: the closest paints are always returned, and `MatchQuality` is `PoorMatch` above 5 so the app can say there is no close match. Re-check the buckets against real captures in the setup spike.
 - **Equivalents**: worked out when asked for, so a formula change needs no recalculation of stored data.
 - **Tests**: `fn_DeltaE2000` is checked in `Colorly.Api.IntegrationTests` against the 34 published reference pairs from Sharma et al. (2005), to 4 decimal places ([testing-strategy.md](../testing/testing-strategy.md)).
 

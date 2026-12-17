@@ -48,4 +48,4 @@ sequenceDiagram
     API-->>App: Success
 ```
 
-**To settle when building:** an ingredient may have no paint in the target brand within ΔE 5, the procedure's default limit. The response needs a way to show that ingredient as unmatched, and saving must not produce ratios that no longer add up to 1.0.
+**When nothing is very close**, `sp_FindEquivalentPaints` still returns the target brand's nearest paint, marked `PoorMatch`. The app should flag that ingredient before the user saves. A target brand with no paints returns nothing, and saving must not produce ratios that no longer add up to 1.0.

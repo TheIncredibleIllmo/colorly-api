@@ -28,7 +28,7 @@ public static class MatchColorHandler
 {
     public static async Task<Result<IReadOnlyList<PaintMatchDto>>> Handle(MatchColorQuery query, IDbConnection db, IDistributedCache cache, CancellationToken ct)
     {
-        var cacheKey = $"paints:match:r={query.R}&g={query.G}&b={query.B}&threshold={query.DeltaEThreshold}";
+        var cacheKey = $"paints:match:r={query.R}&g={query.G}&b={query.B}";
 
         var cached = await cache.GetStringAsync(cacheKey, ct);
         if (cached is not null)
@@ -50,7 +50,7 @@ public static class MatchColorHandler
 
 | Data | Key pattern | TTL | Handler |
 |---|---|---|---|
-| Color match results | `paints:match:r={r}&g={g}&b={b}&threshold={t}` | 1 hour | `MatchColor.cs` |
+| Color match results | `paints:match:r={r}&g={g}&b={b}` | 1 hour | `MatchColor.cs` |
 
 Paint search results are **not** in this table anymore — see the update note above.
 

@@ -314,7 +314,7 @@ A query slice is the same shape, minus the validator when there's nothing worth 
 ```csharp
 // Features/Paints/MatchColor.cs
 
-public record MatchColorQuery(int R, int G, int B, double DeltaEThreshold = 5.0, bool Calibrated = false) : IQuery; // Calibrated: telemetry only
+public record MatchColorQuery : IQuery { public required int R { get; init; } public required int G { get; init; } public required int B { get; init; } }
 
 public static class MatchColorHandler
 {
@@ -323,7 +323,7 @@ public static class MatchColorHandler
         var matches = await db.QueryAsync<PaintMatchDto>(
             new CommandDefinition(
                 "sp_FindEquivalentPaints",
-                new { RgbR = query.R, RgbG = query.G, RgbB = query.B, query.DeltaEThreshold },
+                new { RgbR = query.R, RgbG = query.G, RgbB = query.B, Take = 10 },
                 commandType: CommandType.StoredProcedure,
                 cancellationToken: ct));
 

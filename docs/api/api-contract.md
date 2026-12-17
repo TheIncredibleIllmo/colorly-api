@@ -207,13 +207,15 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 
 /api/v1/paints/match-color:
   post:
-    summary: Find paint matches by RGB color
+    summary: The closest paints to a color, across all brands
+    description: Returns the 10 nearest paints, closest first, however far they are. matchQuality is PoorMatch above ΔE 5. See docs/workflows/camera-color-match.md.
     requestBody:
       required: true
       content:
         application/json:
           schema:
             type: object
+            required: [r, g, b]
             properties:
               r:
                 type: integer
@@ -227,22 +229,18 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
                 type: integer
                 minimum: 0
                 maximum: 255
-              deltaEThreshold:
-                type: number
-                default: 5.0
-              calibrated:
-                type: boolean
-                default: false
-                description: Whether the client applied white-reference calibration before sending the RGB (telemetry only; doesn't change the matching) — see docs/frontend/camera-color-extraction.md
     responses:
       200:
-        description: Top matching paints
+        description: Closest paints
         content:
           application/json:
             schema:
               type: array
+              maxItems: 10
               items:
                 $ref: '#/components/schemas/PaintMatchDto'
+      400:
+        description: A channel is missing or outside 0-255
 
 /api/v1/recipes:
   post:
@@ -780,22 +778,9 @@ components:
             topEquivalencies:
               type: array
               maxItems: 3
-              description: Top 3 by confidence — see docs/database/schema.md ("Top paint equivalencies")
+              description: The 3 closest paints from other brands, nearest first
               items:
-                $ref: '#/components/schemas/PaintEquivalencySummaryDto'
-
-    PaintEquivalencySummaryDto:
-      type: object
-      properties:
-        equivalentPaintId:
-          type: integer
-        name:
-          type: string
-        brand:
-          type: string
-        confidencePercent:
-          type: integer
-          description: 0-100, same ΔE→confidence formula as PaintMatchDto.confidence below
+                $ref: '#/components/schemas/PaintMatchDto'
 
     BrandDto:
       type: object
@@ -819,12 +804,16 @@ components:
           type: string
         name:
           type: string
+        hexCode:
+          type: string
+        isDiscontinued:
+          type: boolean
         deltaE:
           type: number
-          description: Perceptual distance (0-100)
+          description: Perceptual distance (ΔE2000), 0 is identical
         confidence:
-          type: number
-          description: Match confidence (0-100)
+          type: integer
+          description: 100 - deltaE x 10, never below 0
         matchQuality:
           type: string
           enum: [Imperceptible, ExcellentMatch, GoodMatch, PoorMatch]

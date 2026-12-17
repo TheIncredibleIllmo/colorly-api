@@ -11,22 +11,14 @@ namespace Colorly.Api.Features.Paints;
 
 public sealed record GetPaintDetailQuery(int Id) : IQuery;
 
-public sealed record PaintEquivalencyDto(int EquivalentPaintId, string Name, string Brand, int ConfidencePercent);
-
 public sealed record PaintDetailDto : PaintDto
 {
-    public IReadOnlyList<PaintEquivalencyDto> TopEquivalencies { get; init; } = [];
+    public IReadOnlyList<PaintMatchDto> TopEquivalencies { get; init; } = [];
 }
 
 public static class GetPaintDetailHandler
 {
-    private sealed record EquivalencyRow
-    {
-        public int EquivalentPaintId { get; init; }
-        public string EquivalentPaintName { get; init; } = "";
-        public string EquivalentPaintBrand { get; init; } = "";
-        public int ConfidencePercent { get; init; }
-    }
+    private const int Equivalents = 3;
 
     public static async Task<Result<PaintDetailDto>> Handle(GetPaintDetailQuery query, IDbConnection db, CancellationToken ct)
     {
@@ -35,14 +27,12 @@ public static class GetPaintDetailHandler
         if (paint is null)
             return Result<PaintDetailDto>.Failure(Error.NotFound("Paint.NotFound", "The paint does not exist."));
 
-        var equivalencies = await db.QueryAsync<EquivalencyRow>(new CommandDefinition(
-            "sp_GetTopEquivalencies", new { PaintId = query.Id }, commandType: CommandType.StoredProcedure, cancellationToken: ct));
+        var equivalents = await db.QueryAsync<PaintMatchDto>(new CommandDefinition(
+            "sp_FindEquivalentPaints",
+            new { paint.RgbR, paint.RgbG, paint.RgbB, ExcludeBrandId = paint.BrandId, Take = Equivalents },
+            commandType: CommandType.StoredProcedure, cancellationToken: ct));
 
-        return Result<PaintDetailDto>.Success(paint with
-        {
-            TopEquivalencies = [.. equivalencies.Select(row => new PaintEquivalencyDto(
-                row.EquivalentPaintId, row.EquivalentPaintName, row.EquivalentPaintBrand, row.ConfidencePercent))]
-        });
+        return Result<PaintDetailDto>.Success(paint with { TopEquivalencies = [.. equivalents] });
     }
 }
 
