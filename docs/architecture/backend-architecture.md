@@ -129,6 +129,8 @@ app.Run();
 
 A new use case's route is live the moment its file exists — nothing to remember to register centrally. This is a direct payoff of one-file-per-use-case: the Endpoint class is guaranteed to be sitting right next to the Command/Query it maps, so there's no separate `*Endpoint.cs` to lose track of.
 
+**Admin routes before authentication exists:** an Admin-only slice implements `IAdminEndpoint` instead of `IEndpoint`, and is mapped in Development only, so a deployed API cannot expose it. When authentication is added, these routes get the Admin authorization policy.
+
 ## API versioning: URL-segment, via `Asp.Versioning.Http`
 
 `EndpointExtensions.MapEndpoints()` (above) is also where every route picks up its version — a single versioned route group is built once, and every self-registered `IEndpoint` maps *relative* to it, so no individual slice hardcodes `/api` or a version number itself:

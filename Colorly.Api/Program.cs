@@ -1,5 +1,12 @@
+using System.Data;
+using Asp.Versioning;
+using Colorly.Api.Common.Endpoints;
+using Colorly.Api.Common.ErrorHandling;
+using Colorly.Api.Common.Wolverine;
 using Colorly.Api.Features.System;
+using Microsoft.Data.SqlClient;
 using Scalar.AspNetCore;
+using Wolverine;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,9 +19,23 @@ builder.Services.AddHealthChecks()
         tags: ["ready"],
         timeout: TimeSpan.FromSeconds(5));
 
+builder.Services.AddScoped<IDbConnection>(services =>
+    new SqlConnection(services.GetRequiredService<IConfiguration>().GetConnectionString("ColorlyDb")));
+builder.Host.UseWolverine(WolverineSetup.Configure);
+
+builder.Services.AddApiVersioning(options => options.ReportApiVersions = true)
+    .AddApiExplorer(options =>
+    {
+        options.GroupNameFormat = "'v'VVV";
+        options.SubstituteApiVersionInUrl = true;
+    });
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi("v1");
 
 var app = builder.Build();
+
+app.UseExceptionHandler();
 
 // Development only until authentication exists; see docs/api/openapi-tooling.md.
 if (app.Environment.IsDevelopment())
@@ -24,5 +45,6 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapHealthEndpoints();
+app.MapEndpoints(typeof(Program).Assembly);
 
 app.Run();

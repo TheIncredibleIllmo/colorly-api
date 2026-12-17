@@ -4,7 +4,7 @@ Backend, database and infrastructure for Colorly. Full design index: [docs/READM
 
 Baseline: .NET 10 LTS / C# 14.
 
-**Current state:** the database, the Aspire AppHost, a `Colorly.Api` skeleton with health checks, and integration tests exist. No feature endpoints yet; `Colorly.Functions` is an empty folder.
+**Current state:** the database, the Aspire AppHost, `Colorly.Api` (health, list brands) and integration tests exist. No authentication yet; `Colorly.Functions` is an empty folder.
 
 ## Commands
 
@@ -35,4 +35,5 @@ dotnet run --project Colorly.AppHost    # local SQL Server + Flyway
 - Work on a feature branch and open a pull request. Never commit or push to `main`.
 - Never edit a merged versioned (`V`) migration; add a new one. Functions, views and procedures are repeatable (`R__`).
 - Package versions go only in `Directory.Packages.props`.
+- Until authentication exists, every Admin-only route implements `IAdminEndpoint`, which maps it in Development only.
 - Flow `CancellationToken` from the endpoint; use `TimeProvider`, not `DateTime.UtcNow`.

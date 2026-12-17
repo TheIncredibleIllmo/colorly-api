@@ -7,7 +7,7 @@ namespace Colorly.Api.IntegrationTests.Api;
 public sealed class OpenApiTests
 {
     [Fact]
-    public async Task Document_describes_both_health_endpoints()
+    public async Task Document_describes_every_endpoint_with_its_real_path()
     {
         await using var api = ApiFactory.Create();
         using var client = api.CreateClient();
@@ -16,6 +16,7 @@ public sealed class OpenApiTests
             await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken));
         var paths = document.RootElement.GetProperty("paths");
 
+        AssertOperation(paths, "/api/v1/brands", "ListBrands", "200");
         AssertOperation(paths, "/health/live", "GetLiveness", "200");
         AssertOperation(paths, "/health/ready", "GetReadiness", "200", "503");
     }
