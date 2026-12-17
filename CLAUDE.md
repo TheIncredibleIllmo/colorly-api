@@ -4,7 +4,7 @@ Backend, database and infrastructure for Colorly. Full design index: [docs/READM
 
 Baseline: .NET 10 LTS / C# 14.
 
-**Current state:** the database, the Aspire AppHost, `Colorly.Api` (health, list brands, create and edit paints) and integration tests exist. No authentication yet; `Colorly.Functions` is an empty folder.
+**Current state:** the database, the Aspire AppHost, `Colorly.Api` (health, brands; list, view, create and edit paints; CSV catalog import) and integration tests exist. No authentication yet; `Colorly.Functions` is an empty folder.
 
 ## Commands
 

@@ -20,6 +20,8 @@ graph LR
     API -->|GET /admin/paints/imports/id: counts and failed rows| DB
 ```
 
+> **Current implementation:** Service Bus and Azure Functions are not set up yet, so the API processes the batches (100 rows) on an in-process Wolverine queue, one at a time, with no search indexing or progress events. The queue is held in memory: if the API stops during an import, that import stays `Processing`; upload the same file again, which updates rather than duplicates. Until sign-in exists, imports are recorded under a local development user.
+
 ## CSV format
 
 UTF-8, first line is the header: `brand,name,brandCode,barcode,rgbR,rgbG,rgbB,finish,releasedYear`. The last two, `brandCode` and `barcode` may be empty. Brands are seeded by a migration ([schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column)); the import never creates one.

@@ -12,6 +12,7 @@
     <PackageVersion Include="WolverineFx" Version="6.48.3" />
     <PackageVersion Include="WolverineFx.FluentValidation" Version="6.48.3" />
     <PackageVersion Include="WolverineFx.RuntimeCompilation" Version="6.48.3" />
+    <PackageVersion Include="CsvHelper" Version="33.1.0" />
     <PackageVersion Include="AspNetCore.HealthChecks.SqlServer" Version="9.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
     <PackageVersion Include="Scalar.AspNetCore" Version="3.5.2" />

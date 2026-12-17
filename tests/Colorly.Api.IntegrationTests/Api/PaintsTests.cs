@@ -159,7 +159,8 @@ public sealed class PaintsTests(DatabaseFixture database) : DatabaseTest(databas
 
         using var response = await client.PostAsJsonAsync("/api/v1/paints", Paint(), Ct);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        // The path exists for reading, so an unmapped write is "method not allowed".
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, response.StatusCode);
         Assert.Equal(0, Count("Paints"));
     }
 }
