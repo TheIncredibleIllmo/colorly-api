@@ -62,6 +62,19 @@ public sealed class LookupTests(DatabaseFixture database) : DatabaseTest(databas
     }
 
     [Fact]
+    public async Task The_result_carries_the_paints_category_so_two_whites_can_be_told_apart()
+    {
+        var game = UpsertPaint(_vallejoBrand, "White", (250, 250, 250), code: "72.001", barcode: "4006381333931", category: "Model Color");
+
+        var byBarcode = Assert.Single((await GetAsync(_anonymous, "barcode=4006381333931")).Paints);
+        var byCode = Assert.Single((await GetAsync(_anonymous, $"brandId={_vallejoBrand}&code=72001")).Paints);
+
+        Assert.Equal((game, "Model Color"), (byBarcode.Id, byBarcode.Category));
+        Assert.Equal("Model Color", byCode.Category);
+        Assert.Null(Assert.Single((await GetAsync(_anonymous, $"barcode={Barcode}")).Paints).Category); // the first one has none
+    }
+
+    [Fact]
     public async Task The_result_carries_the_whole_paint()
     {
         var (_, paints) = await GetAsync(_anonymous, $"barcode={Barcode}");
