@@ -4,6 +4,7 @@ using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
+using Colorly.Core;
 using Dapper;
 using Wolverine;
 

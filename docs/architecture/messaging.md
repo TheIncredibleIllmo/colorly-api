@@ -75,6 +75,8 @@ SignalR hub message → connected clients
 
 ## Local development
 
+**Status:** the `catalog-import` queue is in use, run by the AppHost with the Service Bus emulator, Azurite and the Functions host (`func` must be installed). The equivalency and recipe-conversion queues are not built yet. Of the spike below, item 1 is answered (a Wolverine-published message is read by the Function as plain JSON) and item 4 is decided for now: Azure Functions are the consumers. Items 2 and 3 are open, so publishing is direct (`SendInline`), with no outbox.
+
 The Service Bus emulator, run via .NET Aspire (`RunAsEmulator()`, see [dotnet-aspire.md](dotnet-aspire.md)), means the queue → function → DB path runs locally without a deployed namespace; the SignalR leg of the path uses the shared Azure SignalR instance in `dev` ([../local-setup/local-development-platforms.md](../local-setup/local-development-platforms.md)). If the emulator is too heavy on your machine, use a Basic-tier namespace in `dev` with per-developer queue names.
 
 ## What NOT to move to a queue

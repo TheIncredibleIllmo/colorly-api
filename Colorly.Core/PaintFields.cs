@@ -1,6 +1,6 @@
 using FluentValidation;
 
-namespace Colorly.Api.Common.Contracts;
+namespace Colorly.Core;
 
 /// <summary>What an Admin enters for a paint; shared by create and edit.</summary>
 public abstract record PaintFields

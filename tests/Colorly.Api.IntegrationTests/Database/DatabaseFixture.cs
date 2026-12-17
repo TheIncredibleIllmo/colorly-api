@@ -4,6 +4,7 @@ using DotNet.Testcontainers.Containers;
 using DotNet.Testcontainers.Networks;
 using Microsoft.Data.SqlClient;
 using Testcontainers.MsSql;
+using Testcontainers.ServiceBus;
 
 [assembly: AssemblyFixture(typeof(DatabaseFixture))]
 // All tests share one database and reset it before each test, so they cannot run in parallel.
@@ -11,7 +12,10 @@ using Testcontainers.MsSql;
 
 namespace Colorly.Api.IntegrationTests.Database;
 
-/// <summary>A throwaway SQL Server, migrated by the same Flyway version the AppHost uses.</summary>
+/// <summary>
+/// A throwaway SQL Server, migrated by the same Flyway version the AppHost uses, and a Service Bus emulator that
+/// keeps its own data on it.
+/// </summary>
 public sealed class DatabaseFixture : IAsyncLifetime
 {
     private const string Password = "Test_only_Passw0rd!";
@@ -20,12 +24,15 @@ public sealed class DatabaseFixture : IAsyncLifetime
     private INetwork _network = null!;
     private MsSqlContainer _sql = null!;
     private IContainer _flyway = null!;
+    private ServiceBusContainer _serviceBus = null!;
 
     /// <summary>sa: arranges data and reads tables to check results.</summary>
     public string AdminConnectionString { get; private set; } = "";
 
     /// <summary>A member of db_executor only, like the deployed app.</summary>
     public string AppConnectionString { get; private set; } = "";
+
+    public string ServiceBusConnectionString => _serviceBus.GetConnectionString();
 
     public static string DatabaseFolder { get; } = FindDatabaseFolder();
 
@@ -55,6 +62,14 @@ public sealed class DatabaseFixture : IAsyncLifetime
                 """);
         master.UserID = AppLogin;
         AppConnectionString = master.ConnectionString;
+
+        // Running the emulator accepts Microsoft's license for it, as the AppHost does.
+        _serviceBus = new ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:latest")
+            .WithAcceptLicenseAgreement(true)
+            .WithMsSqlContainer(_network, _sql, "sql", Password)
+            .WithConfig(Path.Combine(AppContext.BaseDirectory, "TestData", "servicebus-config.json"))
+            .Build();
+        await _serviceBus.StartAsync();
     }
 
     private async Task MigrateAsync()
@@ -76,6 +91,7 @@ public sealed class DatabaseFixture : IAsyncLifetime
 
     public async ValueTask DisposeAsync()
     {
+        if (_serviceBus is not null) await _serviceBus.DisposeAsync();
         if (_flyway is not null) await _flyway.DisposeAsync();
         if (_sql is not null) await _sql.DisposeAsync();
         if (_network is not null) await _network.DisposeAsync();

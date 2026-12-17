@@ -1,19 +1,45 @@
 using System.Globalization;
 using System.Text;
+using System.Text.Json;
+using Colorly.Core;
 using CsvHelper;
 using CsvHelper.Configuration;
 
 namespace Colorly.Api.Features.Admin;
 
-/// <summary>One data line of the file, as written. See docs/workflows/database-seeding.md.</summary>
-public sealed record CatalogRow(
-    int RowNumber, string Brand, string Name, string BrandCode, string Barcode,
-    string RgbR, string RgbG, string RgbB, string Finish, string ReleasedYear);
-
 public static class CatalogCsv
 {
     private static readonly string[] Columns =
         ["brand", "name", "brandCode", "barcode", "rgbR", "rgbG", "rgbB", "finish", "releasedYear"];
+
+    // Longer than any valid value, so a cut field still fails validation, and one row always fits in a message.
+    private const int MaxFieldLength = 200;
+
+    private const int MaxRowsPerBatch = 100;
+
+    // A Service Bus message is limited to 256 KB.
+    private const int MaxBatchBytes = 192 * 1024;
+
+    /// <summary>Splits the rows into queue messages.</summary>
+    public static IEnumerable<CatalogRow[]> Batches(IReadOnlyList<CatalogRow> rows)
+    {
+        var batch = new List<CatalogRow>();
+        var bytes = 0;
+        foreach (var row in rows)
+        {
+            var size = JsonSerializer.SerializeToUtf8Bytes(row, JsonSerializerOptions.Web).Length;
+            if (batch.Count == MaxRowsPerBatch || (batch.Count > 0 && bytes + size > MaxBatchBytes))
+            {
+                yield return [.. batch];
+                batch.Clear();
+                bytes = 0;
+            }
+            batch.Add(row);
+            bytes += size;
+        }
+        if (batch.Count > 0)
+            yield return [.. batch];
+    }
 
     /// <returns>The rows, or why the file as a whole cannot be imported.</returns>
     public static (IReadOnlyList<CatalogRow> Rows, string? Error) Read(Stream stream)
@@ -41,7 +67,11 @@ public static class CatalogCsv
             var rows = new List<CatalogRow>();
             while (csv.Read())
             {
-                string Field(string column) => csv.GetField(column) ?? "";
+                string Field(string column)
+                {
+                    var value = csv.GetField(column) ?? "";
+                    return value.Length > MaxFieldLength ? value[..MaxFieldLength] : value;
+                }
                 rows.Add(new CatalogRow(csv.Parser.RawRow, Field("brand"), Field("name"), Field("brandCode"),
                     Field("barcode"), Field("rgbR"), Field("rgbG"), Field("rgbB"), Field("finish"), Field("releasedYear")));
             }

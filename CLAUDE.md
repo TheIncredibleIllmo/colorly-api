@@ -4,14 +4,14 @@ Backend, database and infrastructure for Colorly. Full design index: [docs/READM
 
 Baseline: .NET 10 LTS / C# 14.
 
-**Current state:** the database, the Aspire AppHost, `Colorly.Api` (health, brands; list, view, create and edit paints; CSV catalog import) and integration tests exist. No authentication yet; `Colorly.Functions` is an empty folder.
+**Current state:** the database, the Aspire AppHost, `Colorly.Api` (health, brands; list, view, create and edit paints; CSV catalog import), `Colorly.Functions` (imports the queued catalog batches), `Colorly.Core` (rules both share) and integration tests exist. No authentication yet. Running the AppHost needs Azure Functions Core Tools (`func`).
 
 ## Commands
 
 ```bash
 ./scripts/build.sh                      # restore, build with warnings as errors, format check
 ./scripts/test.sh                       # tests; needs Docker, not the AppHost
-dotnet run --project Colorly.AppHost    # local SQL Server + Flyway
+dotnet run --project Colorly.AppHost    # SQL Server, Flyway, Service Bus and storage emulators, API, Functions
 ./scripts/migrate.sh                    # re-apply database changes while the AppHost runs
 ```
 

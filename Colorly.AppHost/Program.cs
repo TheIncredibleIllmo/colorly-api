@@ -14,9 +14,24 @@ var flyway = builder.AddContainer("flyway", "flyway/flyway", "13.15.0")
     .WithArgs("migrate")
     .WaitFor(db);
 
+// Both are emulators: nothing here needs Azure. Storage is what the Functions host keeps its own state in.
+var serviceBus = builder.AddAzureServiceBus("servicebus").RunAsEmulator();
+serviceBus.AddServiceBusQueue("catalog-import").WithProperties(queue => queue.MaxDeliveryCount = 10);
+var storage = builder.AddAzureStorage("storage").RunAsEmulator();
+
+// Needs Azure Functions Core Tools (`func`) on the PATH.
+builder.AddAzureFunctionsProject<Projects.Colorly_Functions>("functions")
+    .WithHostStorage(storage)
+    .WithReference(db)
+    .WithReference(serviceBus)
+    .WaitFor(serviceBus)
+    .WaitForCompletion(flyway);
+
 // The API starts after the migrations; the dashboard shows it healthy once it reaches the database.
 builder.AddProject<Projects.Colorly_Api>("api")
     .WithReference(db)
+    .WithReference(serviceBus)
+    .WaitFor(serviceBus)
     .WaitForCompletion(flyway)
     .WithHttpHealthCheck("/health/ready")
     .WithUrlForEndpoint("http", url =>

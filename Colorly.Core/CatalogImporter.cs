@@ -1,28 +1,24 @@
 using System.Data;
 using System.Globalization;
-using Colorly.Api.Common.Contracts;
-using Colorly.Api.Common.Cqrs;
-using Colorly.Api.Common.Wolverine;
 using Dapper;
 using Microsoft.Data.SqlClient;
-using Wolverine;
+using Microsoft.Extensions.Logging;
 
-namespace Colorly.Api.Features.Admin;
-
-/// <summary>Queued rows of one import. Runs on an in-process queue until messaging exists.</summary>
-public sealed record ImportCatalogBatch(int ImportId, CatalogRow[] Rows) : ICommand;
+namespace Colorly.Core;
 
 public sealed record CatalogPaint : PaintFields;
 
 public sealed class CatalogPaintValidator(TimeProvider time) : PaintFieldsValidator<CatalogPaint>(time);
 
-public static class ImportCatalogBatchHandler
+/// <summary>
+/// Imports one batch and records a result per line. Safe to run again: the upsert matches the paint it wrote
+/// before, and each line keeps one result.
+/// </summary>
+public static class CatalogImporter
 {
-    // Safe to run again: the upsert matches the paint it wrote before, and each line keeps one result.
-    public static async Task Handle(
-        ImportCatalogBatch batch, Envelope envelope, IDbConnection db, TimeProvider time, ILogger logger, CancellationToken ct)
+    public static async Task ImportAsync(
+        ImportCatalogBatch batch, bool lastAttempt, IDbConnection db, TimeProvider time, ILogger logger, CancellationToken ct)
     {
-        var lastAttempt = envelope.Attempts >= WolverineSetup.MaxAttempts;
         var validator = new CatalogPaintValidator(time);
         var brands = (await db.QueryAsync<(int Id, string Name)>(new CommandDefinition(
                 "sp_ListBrands", new { ActiveOnly = false }, commandType: CommandType.StoredProcedure, cancellationToken: ct)))
@@ -33,14 +29,14 @@ public static class ImportCatalogBatchHandler
             string? error;
             try
             {
-                error = await ImportAsync(row, brands, validator, db, ct);
+                error = await ImportRowAsync(row, brands, validator, db, ct);
             }
             catch (SqlException exception) when (exception.Number is 2601 or 2627)
             {
                 error = "Barcode or brand code already used by another paint.";
             }
-            // A transient failure escapes so the batch is retried, except on the last attempt.
-            catch (Exception exception) when (lastAttempt || !(exception is SqlException sql && WolverineSetup.IsTransient(sql)))
+            // A transient failure escapes so the message is redelivered, except on the last delivery.
+            catch (Exception exception) when (lastAttempt || !(exception is SqlException sql && SqlErrors.IsTransient(sql)))
             {
                 logger.LogError(exception, "Import {ImportId}: line {RowNumber} failed", batch.ImportId, row.RowNumber);
                 error = "Not imported because of an unexpected error.";
@@ -54,7 +50,7 @@ public static class ImportCatalogBatchHandler
     }
 
     /// <returns>Why the line was rejected, or null when it was imported.</returns>
-    private static async Task<string?> ImportAsync(
+    private static async Task<string?> ImportRowAsync(
         CatalogRow row, Dictionary<string, int> brands, CatalogPaintValidator validator, IDbConnection db, CancellationToken ct)
     {
         if (!brands.TryGetValue(row.Brand, out var brandId))
