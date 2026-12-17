@@ -7,6 +7,7 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_CreatePaint]
     @HexCode NVARCHAR(8),
     @BrandCode NVARCHAR(32) = NULL,
     @Barcode NVARCHAR(14) = NULL,
+    @Category NVARCHAR(64) = NULL,
     @Finish NVARCHAR(64) = NULL,
     @ReleasedYear SMALLINT = NULL
 AS
@@ -26,14 +27,14 @@ BEGIN
                 WHERE [Barcode] = @Barcode)
             SET @Outcome = N'DuplicateBarcode';
         ELSE IF @Code IS NULL AND EXISTS (SELECT 1 FROM [dbo].[Paints] WITH (UPDLOCK, HOLDLOCK)
-                WHERE [BrandId] = @BrandId AND [Name] = @Name AND [IsDeleted] = 0)
+                WHERE [BrandId] = @BrandId AND [Name] = @Name AND ISNULL([Category], N'') = ISNULL(@Category, N'') AND [IsDeleted] = 0)
             SET @Outcome = N'DuplicateName';
         ELSE
         BEGIN
             INSERT INTO [dbo].[Paints] ([BrandId], [Name], [RgbR], [RgbG], [RgbB], [LabL], [LabA], [LabB],
-                                        [HexCode], [BrandCode], [Barcode], [Finish], [ReleasedYear])
+                                        [HexCode], [BrandCode], [Barcode], [Category], [Finish], [ReleasedYear])
             SELECT @BrandId, @Name, @RgbR, @RgbG, @RgbB, lab.[L], lab.[A], lab.[B],
-                   @HexCode, @BrandCode, @Barcode, @Finish, @ReleasedYear
+                   @HexCode, @BrandCode, @Barcode, @Category, @Finish, @ReleasedYear
             FROM [dbo].[fn_RGBtoLAB](@RgbR, @RgbG, @RgbB) AS lab;
             SET @Id = SCOPE_IDENTITY();
         END

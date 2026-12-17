@@ -34,6 +34,7 @@ erDiagram
         string BrandCodeNormalized
         string Barcode
         string Name
+        string Category
         string Finish
         int RgbR
         int RgbG

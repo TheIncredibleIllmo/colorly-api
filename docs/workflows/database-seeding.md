@@ -31,7 +31,7 @@ sequenceDiagram
 
 ## CSV format
 
-UTF-8, at most 5 MB, first line is the header: `brand,name,brandCode,barcode,rgbR,rgbG,rgbB,finish,releasedYear`. The columns `brandCode`, `barcode`, `finish` and `releasedYear` may be empty. An empty cell never erases a stored value. Brands are seeded by a migration ([schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column)); the import never creates one.
+UTF-8, at most 5 MB, first line is the header: `brand,name,brandCode,barcode,rgbR,rgbG,rgbB,finish,releasedYear,category`. The columns `brandCode`, `barcode`, `finish`, `releasedYear` and `category` may be empty. The `category` column (the brand's range, such as `Model Color`, up to 64 characters) may also be left out of the file altogether, so a file made before categories existed still imports. An empty cell never erases a stored value. Brands are seeded by a migration ([schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column)); the import never creates one.
 
 ## What happens when something is wrong
 
@@ -57,4 +57,4 @@ The import is `Completed` when succeeded + failed equals the total. If it stays 
 | Row rules and import | `Colorly.Core/CatalogImporter.cs`, `PaintFields.cs` |
 | Queue consumer | `Colorly.Functions/ImportCatalogBatchFunction.cs` |
 
-`sp_UpsertPaint` (SQL in [schema.md](../database/schema.md#catalog-brands-paint-reads-and-import)) matches an existing paint on **brand + normalized brand code** when the row has a code (else brand + name), updates it instead of duplicating it, restores it if it was soft-deleted, and fills `BrandCode` and `Barcode`, which the [Existences scanner](../architecture/existences.md) needs.
+`sp_UpsertPaint` (SQL in [schema.md](../database/schema.md#catalog-brands-paint-reads-and-import)) matches an existing paint on **brand + normalized brand code** when the row has a code (else brand + category + name, and a row with no category only meets paints with none), updates it instead of duplicating it, restores it if it was soft-deleted, and fills `BrandCode` and `Barcode`, which the [Existences scanner](../architecture/existences.md) needs.

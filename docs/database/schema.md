@@ -38,6 +38,7 @@ erDiagram
         string BrandCodeNormalized
         string Barcode
         string Name
+        string Category
         string Finish
         int RgbR
         int RgbG
@@ -173,6 +174,7 @@ CREATE TABLE [dbo].[Paints] (
     [BrandCodeNormalized] AS CAST(UPPER(REPLACE(REPLACE(REPLACE([BrandCode], ' ', ''), '.', ''), '-', '')) AS NVARCHAR(32)) PERSISTED,  -- what lookups match on
     [Barcode] NVARCHAR(14) NULL,         -- retail barcode, normalized to EAN-13 (or EAN-8) by the API before it's stored or looked up
     [Name] NVARCHAR(64) NOT NULL,
+    [Category] NVARCHAR(64) NULL,        -- the range the brand sells it in: Vallejo's Model Color, Game Color, Xpress Color, Inks; Citadel's Base, Layer, Shade. Free text per brand. Not the finish
     [Finish] NVARCHAR(64) NULL,
     [RgbR] SMALLINT NOT NULL,
     [RgbG] SMALLINT NOT NULL,
@@ -341,6 +343,17 @@ Every `DATETIME` column in this schema — `CreatedAt`, `UpdatedAt`, `SavedAt` �
 **This is a pre-launch schema correction, not a live migration.** Per [migration-strategy.md](migration-strategy.md), nothing has been scaffolded or deployed yet ("docs-only phase") — so `Paints.Brand` is corrected directly in this doc's DDL, the same way the brand list itself was corrected in place back in pendings #23, rather than writing a `V2__normalize_brands.sql` migration against a schema that has never actually run anywhere. Once this schema is deployed for real, a future change of this shape would need an actual versioned migration (backfill `Brands` from `DISTINCT Brand`, add `BrandId`, drop `Brand`) — that's a "when this project has a real database to migrate" concern, not a "how do we write it correctly today" one. The same applies to the community-feature removal (pendings #49): the tables are simply deleted from this DDL, not dropped by a migration.
 
 **Seeding** (`V4__seed_brands.sql`, below): the five brands the MVP scope now commits to — **Vallejo, AK, Monument, Citadel, Green Stuff World** (corrected again from the earlier four-brand list; see [pendings.md](../general/pendings.md), item #37) — are seeded by a versioned migration, so they exist before the 500+ paints are imported (see [database-seeding.md](../workflows/database-seeding.md)) and every seeded `Paints.BrandId` has somewhere to point.
+
+## Paint category: the brand's range, kept as text on the paint
+
+A brand sells its paints in ranges: Vallejo has Model Color, Game Color, Xpress Color and Inks; Citadel has Base, Layer, Shade and so on. `Paints.Category` holds that name (`NVARCHAR(64)`, optional). It is added by `V7__add_paint_category.sql`.
+
+- **Not the finish.** `Finish` says how the paint dries (matt, metallic). Category says which line it belongs to. A Vallejo Model Color and a Game Color can both be matt.
+- **Text, not a table.** Ranges belong to one brand and differ from brand to brand, and nothing yet needs an Admin screen to manage them. The paint form and the CSV carry the name, and a filter dropdown can list a brand's categories with a `SELECT DISTINCT` when the web app needs one. If ranges need their own data (logos, order, retiring one), that is a `PaintCategories` table later, filled from the distinct values.
+- **Spelling is the Admin's to keep.** "Model Color" and "Model colour" are different values. The comparison ignores case, not spelling. The CSV import is the usual way in, so keep one spelling per range there.
+- **It tells same-named paints apart.** A paint with a brand code is still found by brand and code. A paint without one is found by **brand + category + name**: `White` in Base and `White` in Layer are two paints, and a row with no category only meets paints with no category. Creating or editing a paint refuses a duplicate in the same brand and category (409).
+- **Filter.** `sp_ListPaints` takes `@Category`, an exact match that ignores case, used with or without the brand. A blank filter is no filter. No index: the catalog is a few hundred rows.
+- **Where it shows.** Every paint read returns it (`PaintDto`, favorites, scanner results, the Existences list, equivalents and color matches).
 
 ## Top paint equivalencies: a view, capped at 3
 
@@ -891,22 +904,31 @@ END
 ```
 
 ```sql
--- database/repeatable/StoredProcedures/R__sp_ListPaints.sql — paged read of the whole catalog, for the search reindex
-CREATE OR ALTER PROCEDURE [dbo].[sp_ListPaints] @Skip INT = 0, @Take INT = 500
+-- database/repeatable/StoredProcedures/R__sp_ListPaints.sql
+-- First result: one page of paints. Second result: how many match in total.
+CREATE OR ALTER PROCEDURE [dbo].[sp_ListPaints] @Skip INT = 0, @Take INT = 500, @Brand NVARCHAR(200) = NULL,
+    @Category NVARCHAR(64) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SELECT p.*, b.[Name] AS [Brand]
     FROM [dbo].[vw_ActivePaints] p
     JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    WHERE (@Brand IS NULL OR b.[Name] = @Brand) AND (@Category IS NULL OR p.[Category] = @Category)
     ORDER BY p.[Id]
     OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
+
+    SELECT COUNT(*) AS [Total]
+    FROM [dbo].[vw_ActivePaints] p
+    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    WHERE (@Brand IS NULL OR b.[Name] = @Brand) AND (@Category IS NULL OR p.[Category] = @Category);
 END
 ```
 
 ```sql
 -- database/repeatable/StoredProcedures/R__sp_UpsertPaint.sql — catalog import; returns the paint's Id.
--- Matches on brand + normalized brand code when there is a code, else brand + name.
+-- Matches on brand + normalized brand code when there is a code, else brand + category + name.
+-- A line without a category only matches paints without one.
 CREATE OR ALTER PROCEDURE [dbo].[sp_UpsertPaint]
     @BrandId INT,
     @Name NVARCHAR(64),
@@ -915,6 +937,7 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_UpsertPaint]
     @HexCode NVARCHAR(8),
     @BrandCode NVARCHAR(32) = NULL,
     @Barcode NVARCHAR(14) = NULL,
+    @Category NVARCHAR(64) = NULL,
     @Finish NVARCHAR(64) = NULL,
     @ReleasedYear SMALLINT = NULL
 AS
@@ -930,15 +953,15 @@ BEGIN
             WHERE [BrandId] = @BrandId AND [BrandCodeNormalized] = @Code;
         ELSE
             SELECT TOP (1) @Id = [Id] FROM [dbo].[Paints] WITH (UPDLOCK, HOLDLOCK)
-            WHERE [BrandId] = @BrandId AND [Name] = @Name
+            WHERE [BrandId] = @BrandId AND [Name] = @Name AND ISNULL([Category], N'') = ISNULL(@Category, N'')
             ORDER BY [IsDeleted], [Id];
 
         IF @Id IS NULL
         BEGIN
             INSERT INTO [dbo].[Paints] ([BrandId], [Name], [RgbR], [RgbG], [RgbB], [LabL], [LabA], [LabB],
-                                        [HexCode], [BrandCode], [Barcode], [Finish], [ReleasedYear])
+                                        [HexCode], [BrandCode], [Barcode], [Category], [Finish], [ReleasedYear])
             VALUES (@BrandId, @Name, @RgbR, @RgbG, @RgbB, @L, @A, @B,
-                    @HexCode, @BrandCode, @Barcode, @Finish, @ReleasedYear);
+                    @HexCode, @BrandCode, @Barcode, @Category, @Finish, @ReleasedYear);
             SET @Id = SCOPE_IDENTITY();
         END
         ELSE
@@ -948,6 +971,7 @@ BEGIN
                 [LabL] = @L, [LabA] = @A, [LabB] = @B, [HexCode] = @HexCode,
                 [BrandCode] = COALESCE(@BrandCode, [BrandCode]),
                 [Barcode] = COALESCE(@Barcode, [Barcode]),
+                [Category] = COALESCE(@Category, [Category]),
                 [Finish] = COALESCE(@Finish, [Finish]),
                 [ReleasedYear] = COALESCE(@ReleasedYear, [ReleasedYear]),
                 [IsDeleted] = 0, [UpdatedAt] = GETUTCDATE()

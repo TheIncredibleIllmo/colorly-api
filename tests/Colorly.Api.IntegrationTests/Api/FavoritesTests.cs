@@ -51,6 +51,15 @@ public sealed class FavoritesTests(DatabaseFixture database) : DatabaseTest(data
     }
 
     [Fact]
+    public async Task A_favorite_shows_the_paints_category()
+    {
+        var white = UpsertPaint(BrandId("vallejo"), "White", (255, 255, 255), "70.951", category: "Model Color");
+        await SendAsync(_alice, HttpMethod.Put, $"{Route}/{white}");
+
+        Assert.Equal("Model Color", Assert.Single((await ListAsync(_alice))!.Items).Category);
+    }
+
+    [Fact]
     public async Task Adding_and_removing_twice_is_fine()
     {
         await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_red}");

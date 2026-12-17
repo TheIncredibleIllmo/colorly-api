@@ -1,4 +1,5 @@
--- Matches on brand + normalized brand code when there is a code, else brand + name.
+-- Matches on brand + normalized brand code when there is a code, else brand + category + name.
+-- A line without a category only matches paints without one.
 CREATE OR ALTER PROCEDURE [dbo].[sp_UpsertPaint]
     @BrandId INT,
     @Name NVARCHAR(64),
@@ -7,6 +8,7 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_UpsertPaint]
     @L DECIMAL(5,2) = NULL, @A DECIMAL(5,2) = NULL, @B DECIMAL(5,2) = NULL,  -- computed from RGB when left out
     @BrandCode NVARCHAR(32) = NULL,
     @Barcode NVARCHAR(14) = NULL,
+    @Category NVARCHAR(64) = NULL,
     @Finish NVARCHAR(64) = NULL,
     @ReleasedYear SMALLINT = NULL
 AS
@@ -25,15 +27,15 @@ BEGIN
             WHERE [BrandId] = @BrandId AND [BrandCodeNormalized] = @Code;
         ELSE
             SELECT TOP (1) @Id = [Id] FROM [dbo].[Paints] WITH (UPDLOCK, HOLDLOCK)
-            WHERE [BrandId] = @BrandId AND [Name] = @Name
+            WHERE [BrandId] = @BrandId AND [Name] = @Name AND ISNULL([Category], N'') = ISNULL(@Category, N'')
             ORDER BY [IsDeleted], [Id];
 
         IF @Id IS NULL
         BEGIN
             INSERT INTO [dbo].[Paints] ([BrandId], [Name], [RgbR], [RgbG], [RgbB], [LabL], [LabA], [LabB],
-                                        [HexCode], [BrandCode], [Barcode], [Finish], [ReleasedYear])
+                                        [HexCode], [BrandCode], [Barcode], [Category], [Finish], [ReleasedYear])
             VALUES (@BrandId, @Name, @RgbR, @RgbG, @RgbB, @L, @A, @B,
-                    @HexCode, @BrandCode, @Barcode, @Finish, @ReleasedYear);
+                    @HexCode, @BrandCode, @Barcode, @Category, @Finish, @ReleasedYear);
             SET @Id = SCOPE_IDENTITY();
         END
         ELSE
@@ -43,6 +45,7 @@ BEGIN
                 [LabL] = @L, [LabA] = @A, [LabB] = @B, [HexCode] = @HexCode,
                 [BrandCode] = COALESCE(@BrandCode, [BrandCode]),
                 [Barcode] = COALESCE(@Barcode, [Barcode]),
+                [Category] = COALESCE(@Category, [Category]),
                 [Finish] = COALESCE(@Finish, [Finish]),
                 [ReleasedYear] = COALESCE(@ReleasedYear, [ReleasedYear]),
                 [IsDeleted] = 0, [UpdatedAt] = GETUTCDATE()

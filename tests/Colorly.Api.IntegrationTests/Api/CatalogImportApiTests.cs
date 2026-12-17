@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using Azure.Messaging.ServiceBus;
 using Colorly.Api.Features.Admin;
 using Colorly.Api.IntegrationTests.Database;
@@ -103,6 +104,44 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
         Assert.Equal(2, Count("Paints"));
         Assert.Equal(1, Count("Paints WHERE Name = 'Red, deep' AND Barcode = '0036000291452' AND HexCode = '#9A1115'"));
         Assert.Equal(1, Count("Paints WHERE Name = 'White' AND ABS(LabL - 100) < 0.01"));
+    }
+
+    [Fact]
+    public async Task A_category_column_is_imported_and_a_blank_cell_never_erases_it()
+    {
+        const string withCategory = "brand,name,brandCode,barcode,rgbR,rgbG,rgbB,finish,releasedYear,category\n";
+        var import = await ImportAsync(withCategory + string.Join('\n',
+            "Vallejo,White,70.951,,255,255,255,,,Model Color",
+            "Vallejo,White,72.001,,250,250,250,,,Game Color",
+            "Vallejo,Black,70.950,,0,0,0,,,",
+            $"Vallejo,Too long,1,,1,1,1,,,{new string('c', 65)}"));
+
+        Assert.Equal((4, 3, 1), (import.TotalRows, import.Succeeded, import.Failed));
+        Assert.Equal(1, Count("Paints WHERE Name = 'White' AND BrandCode = '70.951' AND Category = 'Model Color'"));
+        Assert.Equal(1, Count("Paints WHERE Name = 'White' AND BrandCode = '72.001' AND Category = 'Game Color'"));
+        Assert.Equal(1, Count("Paints WHERE Name = 'Black' AND Category IS NULL"));
+
+        await ImportAsync(withCategory + "Vallejo,White,70.951,,255,255,255,,,");
+        Assert.Equal(1, Count("Paints WHERE BrandCode = '70.951' AND Category = 'Model Color'"));
+    }
+
+    [Fact]
+    public async Task A_file_without_the_category_column_still_imports()
+    {
+        var import = await ImportAsync(Header + "Vallejo,White,70.951,,255,255,255,,");
+
+        Assert.Equal((1, 1, 0), (import.TotalRows, import.Succeeded, import.Failed));
+        Assert.Equal(1, Count("Paints WHERE Category IS NULL"));
+    }
+
+    [Fact]
+    public void A_message_queued_before_categories_existed_still_reads()
+    {
+        const string old = """{"importId":7,"rows":[{"rowNumber":2,"brand":"Vallejo","name":"White","brandCode":"","barcode":"","rgbR":"1","rgbG":"2","rgbB":"3","finish":"","releasedYear":""}]}""";
+
+        var batch = JsonSerializer.Deserialize<ImportCatalogBatch>(old, JsonSerializerOptions.Web)!;
+
+        Assert.Equal("", batch.Rows[0].Category);
     }
 
     [Fact]

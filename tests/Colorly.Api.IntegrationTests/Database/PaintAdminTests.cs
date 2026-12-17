@@ -2,7 +2,7 @@ namespace Colorly.Api.IntegrationTests.Database;
 
 public sealed class PaintAdminTests(DatabaseFixture database) : DatabaseTest(database)
 {
-    private dynamic Save(string procedure, string name, int? paintId = null, string? code = null, int? brandId = null)
+    private dynamic Save(string procedure, string name, int? paintId = null, string? code = null, int? brandId = null, string? category = null)
     {
         var parameters = new DynamicParameters(new
         {
@@ -12,7 +12,8 @@ public sealed class PaintAdminTests(DatabaseFixture database) : DatabaseTest(dat
             RgbG = 255,
             RgbB = 255,
             HexCode = "#FFFFFF",
-            BrandCode = code
+            BrandCode = code,
+            Category = category
         });
         if (paintId is not null)
         {
@@ -42,5 +43,39 @@ public sealed class PaintAdminTests(DatabaseFixture database) : DatabaseTest(dat
 
         Assert.Equal("PaintNotFound", (string)Save("sp_UpdatePaint", "Changed", paintId: id).Outcome);
         Assert.Equal(1, Count("Paints WHERE Name = 'White' AND IsDeleted = 1"));
+    }
+
+    [Fact]
+    public void Without_a_code_the_same_name_is_a_duplicate_only_within_a_category()
+    {
+        Assert.Equal("Ok", (string)Save("sp_CreatePaint", "White", category: "Base").Outcome);
+        Assert.Equal("Ok", (string)Save("sp_CreatePaint", "White", category: "Layer").Outcome);
+        Assert.Equal("Ok", (string)Save("sp_CreatePaint", "White").Outcome);
+        Assert.Equal("DuplicateName", (string)Save("sp_CreatePaint", "White", category: "base").Outcome);
+        Assert.Equal("DuplicateName", (string)Save("sp_CreatePaint", "White").Outcome);
+        Assert.Equal(3, Count("Paints"));
+    }
+
+    [Fact]
+    public void sp_UpdatePaint_replaces_the_category_and_a_blank_clears_it()
+    {
+        var id = (int)Save("sp_CreatePaint", "White", category: "Base").PaintId;
+        Assert.Equal(1, Count("Paints WHERE Category = 'Base'"));
+
+        Save("sp_UpdatePaint", "White", paintId: id, category: "Layer");
+        Assert.Equal(1, Count("Paints WHERE Category = 'Layer'"));
+
+        Save("sp_UpdatePaint", "White", paintId: id);
+        Assert.Equal(1, Count("Paints WHERE Category IS NULL"));
+    }
+
+    [Fact]
+    public void sp_UpdatePaint_refuses_a_name_another_paint_has_in_the_same_category()
+    {
+        Save("sp_CreatePaint", "White", category: "Base");
+        var layer = (int)Save("sp_CreatePaint", "White", category: "Layer").PaintId;
+
+        Assert.Equal("DuplicateName", (string)Save("sp_UpdatePaint", "White", paintId: layer, category: "Base").Outcome);
+        Assert.Equal("Ok", (string)Save("sp_UpdatePaint", "White", paintId: layer, category: "Shade").Outcome);
     }
 }

@@ -59,7 +59,7 @@ Soft-deleting a paint (`Paints.IsDeleted = 1`) removes the corresponding documen
 ```csharp
 // Features/Paints/SearchPaints.cs
 
-public record SearchPaintsQuery(string? Q, string? Brand, int Skip = 0, int Take = 20) : IQuery;
+public record SearchPaintsQuery(string? Q, string? Brand, string? Category, int Skip = 0, int Take = 20) : IQuery;
 
 public static class SearchPaintsHandler
 {
@@ -68,7 +68,8 @@ public static class SearchPaintsHandler
         var index = search.Index("paints");
         var results = await index.SearchAsync<PaintDocument>(query.Q ?? "", new SearchQuery
         {
-            Filter = query.Brand is not null ? $"brand = \"{query.Brand}\"" : null,
+            // brand and category are both filterable attributes of the index; each given one narrows the result
+            Filter = BuildFilter(query.Brand, query.Category),
             Offset = query.Skip,
             Limit = query.Take,
         }, cancellationToken: ct);
@@ -81,7 +82,7 @@ public static class SearchPaintsHandler
 
 No `IDbConnection` in this handler at all — paint search reads exclusively from Meilisearch now; `SearchPaints` is the one slice in `Features/Paints/` that doesn't touch SQL Server directly, which is a deliberate, visible signal (in the handler's own constructor) of what changed. `MatchColor.cs` (camera color-match, RGB→ΔE) is untouched — that's a numeric nearest-neighbor query against `LabL`/`LabA`/`LabB`, not a text search, and stays exactly as specified in [backend-architecture.md](backend-architecture.md).
 
-**API contract is unchanged** — `GET /api/paints` keeps the same `q`/`brand`/`skip`/`take` parameters, returning `PaginatedPaintsResponse` (see [api-contract.md](../api/api-contract.md)). This is purely an implementation swap behind an existing endpoint, consistent with the "additive only" API versioning policy — nothing for the frontend to change.
+**API contract is unchanged** — `GET /api/paints` keeps the same `q`/`brand`/`category`/`skip`/`take` parameters, returning `PaginatedPaintsResponse` (see [api-contract.md](../api/api-contract.md)). This is purely an implementation swap behind an existing endpoint, consistent with the "additive only" API versioning policy — nothing for the frontend to change.
 
 ## Interaction with the existing Redis cache
 

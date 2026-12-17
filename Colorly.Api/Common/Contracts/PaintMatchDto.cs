@@ -5,6 +5,7 @@ public sealed record PaintMatchDto
 {
     public required int PaintId { get; init; }
     public required string Brand { get; init; }
+    public string? Category { get; init; }
     public required string Name { get; init; }
     public required string HexCode { get; init; }
     public required bool IsDiscontinued { get; init; }
