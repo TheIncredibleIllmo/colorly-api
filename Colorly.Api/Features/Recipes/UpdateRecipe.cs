@@ -1,0 +1,65 @@
+using System.Data;
+using System.Security.Claims;
+using System.Text.Json.Serialization;
+using Colorly.Api.Common.Contracts;
+using Colorly.Api.Common.Cqrs;
+using Colorly.Api.Common.Endpoints;
+using Colorly.Api.Common.Extensions;
+using Colorly.Api.Common.Identity;
+using Colorly.Api.Common.Results;
+using Dapper;
+using Microsoft.Data.SqlClient;
+using Wolverine;
+
+namespace Colorly.Api.Features.Recipes;
+
+public sealed record UpdateRecipeCommand : RecipeFields, ICommand
+{
+    [JsonIgnore] // from the route
+    public int Id { get; init; }
+
+    [JsonIgnore] // from the token, never from the request body
+    public string UserId { get; init; } = "";
+}
+
+public sealed class UpdateRecipeValidator : RecipeFieldsValidator<UpdateRecipeCommand>;
+
+public static class UpdateRecipeHandler
+{
+    public static async Task<Result<RecipeDto>> Handle(UpdateRecipeCommand command, IDbConnection db, CancellationToken ct)
+    {
+        var parameters = command.ToParameters();
+        parameters.Add("RecipeId", command.Id);
+        parameters.Add("UserId", command.UserId);
+
+        int affected;
+        try
+        {
+            affected = await db.QuerySingleAsync<int>(new CommandDefinition(
+                "sp_UpdateRecipe", parameters, commandType: CommandType.StoredProcedure, cancellationToken: ct));
+        }
+        catch (SqlException error) when (RecipeData.IsUnknownPaint(error))
+        {
+            return Result<RecipeDto>.Failure(RecipeData.UnknownPaintError);
+        }
+
+        if (affected == 0) // not theirs, removed, or never existed; an Admin gets no edit override
+            return Result<RecipeDto>.Failure(RecipeData.NotFound);
+
+        var recipe = await RecipeData.GetAsync(db, command.Id, command.UserId, isAdmin: false, ct);
+        return Result<RecipeDto>.Success(recipe!);
+    }
+}
+
+public sealed class UpdateRecipeEndpoint : IUserEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) =>
+        app.MapPut("/recipes/{id:int}", async (int id, UpdateRecipeCommand command, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
+                (await bus.InvokeAsync<Result<RecipeDto>>(command with { Id = id, UserId = user.UserId() }, ct)).ToHttpResult())
+            .WithName("UpdateRecipe")
+            .WithTags("Recipes")
+            .WithSummary("Replace your recipe's name, description and ingredients")
+            .Produces<RecipeDto>()
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+}

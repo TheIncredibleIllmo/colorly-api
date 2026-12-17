@@ -1,0 +1,35 @@
+using System.Data;
+using System.Security.Claims;
+using Colorly.Api.Common.Contracts;
+using Colorly.Api.Common.Cqrs;
+using Colorly.Api.Common.Endpoints;
+using Colorly.Api.Common.Extensions;
+using Colorly.Api.Common.Identity;
+using Colorly.Api.Common.Results;
+using Wolverine;
+
+namespace Colorly.Api.Features.Recipes;
+
+public sealed record GetRecipeQuery(int Id, string UserId, bool IsAdmin) : IQuery;
+
+public static class GetRecipeHandler
+{
+    public static async Task<Result<RecipeDto>> Handle(GetRecipeQuery query, IDbConnection db, CancellationToken ct)
+    {
+        var recipe = await RecipeData.GetAsync(db, query.Id, query.UserId, query.IsAdmin, ct);
+        return recipe is null ? Result<RecipeDto>.Failure(RecipeData.NotFound) : Result<RecipeDto>.Success(recipe);
+    }
+}
+
+public sealed class GetRecipeEndpoint : IUserEndpoint
+{
+    public void MapEndpoint(IEndpointRouteBuilder app) =>
+        app.MapGet("/recipes/{id:int}", async (int id, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
+                (await bus.InvokeAsync<Result<RecipeDto>>(
+                    new GetRecipeQuery(id, user.UserId(), user.IsInRole(AuthPolicies.AdminRole)), ct)).ToHttpResult())
+            .WithName("GetRecipe")
+            .WithTags("Recipes")
+            .WithSummary("One of your recipes (someone else's is 404; an Admin can read any)")
+            .Produces<RecipeDto>()
+            .ProducesProblem(StatusCodes.Status404NotFound);
+}

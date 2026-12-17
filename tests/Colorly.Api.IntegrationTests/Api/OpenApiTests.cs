@@ -29,6 +29,11 @@ public sealed class OpenApiTests
         AssertOperation(paths, "/api/v1/users/me/inventory", "ListInventory", ["200", "400", "401", "403"]);
         AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}", "AddToInventory", ["204", "401", "403", "404"], method: "put");
         AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}", "RemoveFromInventory", ["204", "401", "403"], method: "delete");
+        AssertOperation(paths, "/api/v1/recipes", "CreateRecipe", ["201", "400", "401", "403"], method: "post");
+        AssertOperation(paths, "/api/v1/recipes", "ListMyRecipes", ["200", "400", "401", "403"]);
+        AssertOperation(paths, "/api/v1/recipes/{id}", "GetRecipe", ["200", "401", "403", "404"]);
+        AssertOperation(paths, "/api/v1/recipes/{id}", "UpdateRecipe", ["200", "400", "401", "403", "404"], method: "put");
+        AssertOperation(paths, "/api/v1/recipes/{id}", "DeleteRecipe", ["204", "401", "403", "404"], method: "delete");
         AssertOperation(paths, "/health/live", "GetLiveness", ["200"]);
         AssertOperation(paths, "/health/ready", "GetReadiness", ["200", "503"]);
     }

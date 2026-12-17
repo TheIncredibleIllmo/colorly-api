@@ -2,7 +2,7 @@
 
 A recipe is an ordered list of paints with ratios. Recipes are private to their owner. Screens: [My Recipes, Detail and Create](../frontend/mvp-mockup-spec.md#3-my-recipes--localerecipes-authenticated). Converting a recipe to another brand is a [separate workflow](recipe-brand-conversion.md).
 
-> **Current implementation:** the tables and procedures exist. The endpoints and web screens are not built, and they need [sign-in](sign-in-and-account.md) first.
+> **Current implementation:** the API is built: create, view, edit, delete and list your own recipes, signed in with Entra. The web screens are not built. Converting a recipe to another brand is not built either.
 
 ```mermaid
 sequenceDiagram
@@ -14,7 +14,7 @@ sequenceDiagram
     User->>App: Opens My Recipes
     App->>API: GET /api/v1/recipes?skip=0&take=20
     API->>DB: EXEC sp_ListUserRecipes (caller's id from the token)
-    API-->>App: Own recipes, newest first
+    API-->>App: Own recipes, newest first, with swatches and ingredient count
 
     User->>App: New recipe: name, paints, ratios
     App->>API: POST /api/v1/recipes
@@ -44,7 +44,9 @@ sequenceDiagram
 - Someone else's recipe returns `404`, never `403`. An Admin can read any recipe but not change it.
 - A paint later removed from the catalog stays in the recipes that use it, so ratios still add up.
 
-## To settle when building
+## How the API handles it
 
-- **The API must validate the ratio total and the lengths**, so the user gets a clear message. The database rejects over-long values but does not check that ratios add up to 1.0.
-- **The list has too little for the cards.** The screen spec shows ingredient swatches and a count on each recipe card. `sp_ListUserRecipes` returns no ingredients.
+- **Validation** (400 with a message per field): name required, up to 128 characters; description up to 1,024; 1 to 20 ingredients; each ratio above 0 and at most 1 with at most two decimals; the ratios add up to exactly 1.0; each ingredient has its own `order`. A paint id that does not exist is a 400 on `Ingredients`, and nothing is saved.
+- **Owner** is always the token's user. A `userId` in the body is ignored.
+- **Read one**: the owner, or an Admin, gets the recipe with each paint in full and in order. Anyone else gets 404. Update and delete are owner only, so an Admin gets 404 on them.
+- **The list** returns `ingredientCount` and `swatches` (the paints' hex codes, in order) on each recipe, so a card needs no second call. The total comes back as a second result set from the procedure. Ingredients are read from the paints table, so a removed paint still shows.
