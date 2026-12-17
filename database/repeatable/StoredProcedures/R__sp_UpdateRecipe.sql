@@ -1,0 +1,34 @@
+CREATE OR ALTER PROCEDURE [dbo].[sp_UpdateRecipe]
+    @RecipeId INT,
+    @UserId NVARCHAR(450),
+    @Name NVARCHAR(64),
+    @Description NVARCHAR(512) = NULL,
+    @Ingredients [dbo].[RecipeIngredientTableType] READONLY
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Rows INT;
+    BEGIN TRANSACTION;
+
+    BEGIN TRY
+        UPDATE [dbo].[PaintRecipes]
+        SET [Name] = @Name, [Description] = @Description, [UpdatedAt] = GETUTCDATE()
+        WHERE [Id] = @RecipeId AND [UserId] = @UserId AND [IsDeleted] = 0;
+        SET @Rows = @@ROWCOUNT;
+
+        IF @Rows = 1
+        BEGIN
+            DELETE FROM [dbo].[RecipeIngredients] WHERE [RecipeId] = @RecipeId;
+            INSERT INTO [dbo].[RecipeIngredients] ([RecipeId], [PaintId], [Ratio], [Order])
+            SELECT @RecipeId, [PaintId], [Ratio], [Order] FROM @Ingredients;
+        END
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+
+    SELECT @Rows AS [AffectedRows];
+END

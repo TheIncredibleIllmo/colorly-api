@@ -1,0 +1,75 @@
+using System.Data;
+using Microsoft.Data.SqlClient;
+
+namespace Colorly.Api.IntegrationTests.Database;
+
+/// <summary>Empties the database before each test. Procedures are called as the app calls them.</summary>
+public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
+{
+    protected SqlConnection Admin { get; } = new(database.AdminConnectionString);
+    protected SqlConnection App { get; } = new(database.AppConnectionString);
+
+    public virtual async ValueTask InitializeAsync()
+    {
+        await Admin.OpenAsync();
+        await App.OpenAsync();
+        // Order follows the foreign keys. Brands is seeded reference data and stays.
+        await Admin.ExecuteAsync("""
+            DELETE FROM CatalogImportRows;
+            DELETE FROM CatalogImports;
+            DELETE FROM PaintEquivalencies;
+            DELETE FROM RecipeIngredients;
+            DELETE FROM PaintRecipes;
+            DELETE FROM UserFavorites;
+            DELETE FROM UserPaintInventory;
+            DELETE FROM Paints;
+            DELETE FROM Users;
+            UPDATE Brands SET IsActive = 1, IsDeleted = 0;
+            """);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await App.DisposeAsync();
+        await Admin.DisposeAsync();
+    }
+
+    protected List<dynamic> Query(string procedure, object? args = null) =>
+        App.Query(procedure, args, commandType: CommandType.StoredProcedure).ToList();
+
+    protected void Execute(string procedure, object? args = null) =>
+        App.Execute(procedure, args, commandType: CommandType.StoredProcedure);
+
+    protected SqlMapper.GridReader QueryMultiple(string procedure, object args) =>
+        App.QueryMultiple(procedure, args, commandType: CommandType.StoredProcedure);
+
+    protected int Count(string fromAndWhere) => Admin.ExecuteScalar<int>($"SELECT COUNT(*) FROM {fromAndWhere}");
+
+    protected int BrandId(string slug) => Admin.ExecuteScalar<int>("SELECT Id FROM Brands WHERE Slug = @slug", new { slug });
+
+    protected void AddUser(string id, string? email = null, string? name = null) =>
+        Execute("sp_UpsertUser", new { UserId = id, Email = email, DisplayName = name ?? id });
+
+    protected int UpsertPaint(int brandId, string name, (int R, int G, int B) rgb,
+        string? code = null, string? barcode = null, string? finish = null)
+    {
+        var lab = Admin.QuerySingle("SELECT * FROM dbo.fn_RGBtoLAB(@R, @G, @B)", new { rgb.R, rgb.G, rgb.B });
+        return (int)Query("sp_UpsertPaint", new
+        {
+            BrandId = brandId,
+            Name = name,
+            RgbR = (short)rgb.R,
+            RgbG = (short)rgb.G,
+            RgbB = (short)rgb.B,
+            L = Math.Round((decimal)(double)lab.L, 2),
+            A = Math.Round((decimal)(double)lab.A, 2),
+            B = Math.Round((decimal)(double)lab.B, 2),
+            HexCode = $"#{rgb.R:X2}{rgb.G:X2}{rgb.B:X2}",
+            BrandCode = code,
+            Barcode = barcode,
+            Finish = finish
+        }).Single().PaintId;
+    }
+
+    protected static int SqlError(Action action) => Assert.Throws<SqlException>(action).Number;
+}

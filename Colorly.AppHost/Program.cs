@@ -1,0 +1,17 @@
+var builder = DistributedApplication.CreateBuilder(args);
+
+// The host port is fixed so scripts/migrate.sh and the VS Code SQL Server extension can reconnect.
+var sql = builder.AddSqlServer("sql", port: 14333)
+    .WithDataVolume();
+var db = sql.AddDatabase("ColorlyDb");
+
+// Flyway runs once per start, then exits. The API will wait for it with WaitForCompletion.
+builder.AddContainer("flyway", "flyway/flyway", "13.15.0")
+    .WithBindMount("../database", "/flyway/sql", isReadOnly: true)
+    .WithEnvironment("FLYWAY_URL", "jdbc:sqlserver://sql:1433;databaseName=ColorlyDb;encrypt=true;trustServerCertificate=true")
+    .WithEnvironment("FLYWAY_USER", "sa")
+    .WithEnvironment("FLYWAY_PASSWORD", sql.Resource.PasswordParameter)
+    .WithArgs("migrate")
+    .WaitFor(db);
+
+builder.Build().Run();

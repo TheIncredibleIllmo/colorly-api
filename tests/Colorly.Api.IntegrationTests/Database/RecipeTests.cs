@@ -1,0 +1,123 @@
+using System.Data;
+
+namespace Colorly.Api.IntegrationTests.Database;
+
+public class RecipeTests(DatabaseFixture database) : DatabaseTest(database)
+{
+    private const string Owner = "owner", Stranger = "stranger";
+    private int _red, _blue;
+
+    public override async ValueTask InitializeAsync()
+    {
+        await base.InitializeAsync();
+        AddUser(Owner);
+        AddUser(Stranger);
+        _red = UpsertPaint(BrandId("vallejo"), "Red", (200, 20, 20));
+        _blue = UpsertPaint(BrandId("vallejo"), "Blue", (20, 30, 200));
+    }
+
+    private static SqlMapper.ICustomQueryParameter Ingredients(params (int PaintId, decimal Ratio)[] rows)
+    {
+        var table = new DataTable();
+        table.Columns.Add("PaintId", typeof(int));
+        table.Columns.Add("Ratio", typeof(decimal));
+        table.Columns.Add("Order", typeof(short));
+        for (short i = 0; i < rows.Length; i++) table.Rows.Add(rows[i].PaintId, rows[i].Ratio, i + 1);
+        return table.AsTableValuedParameter("dbo.RecipeIngredientTableType");
+    }
+
+    private int Create(params (int, decimal)[] rows)
+    {
+        var args = new DynamicParameters(new { UserId = Owner, Name = "Purple" });
+        args.Add("Ingredients", Ingredients(rows));
+        args.Add("RecipeId", dbType: DbType.Int32, direction: ParameterDirection.Output);
+        Execute("sp_CreatePaintRecipe", args);
+        return args.Get<int>("RecipeId");
+    }
+
+    private (List<dynamic> Recipe, List<dynamic> Ingredients) Get(int recipeId, string userId = Owner, bool isAdmin = false)
+    {
+        using var results = QueryMultiple("sp_GetRecipeById", new { RecipeId = recipeId, UserId = userId, IsAdmin = isAdmin });
+        return (results.Read().ToList(), results.Read().ToList());
+    }
+
+    private int Update(int recipeId, string userId, string name, params (int, decimal)[] rows) =>
+        (int)Query("sp_UpdateRecipe", new { RecipeId = recipeId, UserId = userId, Name = name, Ingredients = Ingredients(rows) })
+            .Single().AffectedRows;
+
+    private int Delete(int recipeId, string userId) =>
+        (int)Query("sp_DeleteRecipe", new { RecipeId = recipeId, UserId = userId }).Single().AffectedRows;
+
+    private List<dynamic> List(string userId) => Query("sp_ListUserRecipes", new { UserId = userId });
+
+    [Fact]
+    public void Create_saves_the_recipe_with_ordered_ingredients()
+    {
+        var recipe = Get(Create((_blue, 0.6m), (_red, 0.4m)));
+
+        Assert.Equal("Purple", (string)recipe.Recipe.Single().Name);
+        Assert.Equal([_blue, _red], recipe.Ingredients.Select(i => (int)i.PaintId));
+        Assert.Equal(1, (int)List(Owner).Single().Total);
+    }
+
+    [Fact]
+    public void Create_with_an_unknown_paint_saves_nothing()
+    {
+        Assert.Equal(547, SqlError(() => Create((_red, 0.5m), (int.MaxValue, 0.5m))));
+        Assert.Equal(0, Count("PaintRecipes"));
+    }
+
+    [Fact]
+    public void Recipes_are_private_except_to_admins()
+    {
+        var id = Create((_red, 1m));
+
+        Assert.Empty(Get(id, Stranger).Recipe);
+        Assert.Empty(Get(id, Stranger).Ingredients);
+        Assert.Empty(List(Stranger));
+        Assert.Single(Get(id, Stranger, isAdmin: true).Recipe);
+    }
+
+    [Fact]
+    public void Only_the_owner_can_update()
+    {
+        var id = Create((_red, 1m));
+
+        Assert.Equal(0, Update(id, Stranger, "Stolen", (_blue, 1m)));
+        Assert.Equal(_red, (int)Get(id).Ingredients.Single().PaintId);
+        Assert.Equal(1, Update(id, Owner, "Violet", (_blue, 1m)));
+        Assert.Equal("Violet", (string)Get(id).Recipe.Single().Name);
+        Assert.Equal(_blue, (int)Get(id).Ingredients.Single().PaintId);
+    }
+
+    [Fact]
+    public void A_failed_update_leaves_the_recipe_unchanged()
+    {
+        var id = Create((_red, 1m));
+
+        Assert.Equal(547, SqlError(() => Update(id, Owner, "Broken", (int.MaxValue, 1m))));
+        Assert.Equal("Purple", (string)Get(id).Recipe.Single().Name);
+        Assert.Equal(_red, (int)Get(id).Ingredients.Single().PaintId);
+    }
+
+    [Fact]
+    public void A_paint_removed_from_the_catalog_stays_in_recipes()
+    {
+        var id = Create((_red, 0.5m), (_blue, 0.5m));
+        Admin.Execute("UPDATE Paints SET IsDeleted = 1 WHERE Id = @_blue", new { _blue });
+
+        Assert.Equal(2, Get(id).Ingredients.Count);
+    }
+
+    [Fact]
+    public void Only_the_owner_can_delete_and_delete_is_soft()
+    {
+        var id = Create((_red, 1m));
+
+        Assert.Equal(0, Delete(id, Stranger));
+        Assert.Equal(1, Delete(id, Owner));
+        Assert.Equal(0, Delete(id, Owner));
+        Assert.Empty(List(Owner));
+        Assert.Equal(1, Count("PaintRecipes WHERE IsDeleted = 1"));
+    }
+}

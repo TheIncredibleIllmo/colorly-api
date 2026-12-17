@@ -1,0 +1,72 @@
+# Workflow: Scan a Paint into Existences
+
+The phone-camera flow for adding a paint to the user's Existences (stock). Design and decisions: [existences.md](../architecture/existences.md). Like camera color-match, the live scanner only renders on phone-class devices; desktop uses manual entry (see [camera-color-match.md](camera-color-match.md#mobile-only-this-flow-never-renders-on-desktop) for the device check).
+
+## Path 1: barcode (decoded on the phone)
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant App as Next.js App (scanner)
+    participant Decoder as BarcodeDetector (native or WebAssembly)
+    participant API as .NET Backend
+    participant DB as SQL Server
+
+    User->>App: Existences → Scan
+    App->>App: Load scanner code + .wasm (first use only), open rear camera
+    loop A few times per second, inside the guide box
+        App->>Decoder: detect(frame)
+        Decoder-->>App: none yet
+    end
+    Decoder-->>App: EAN-13 "8429551709514"
+    App->>App: Stop scanning, vibrate
+    App->>API: GET /api/v1/paints/lookup?barcode=8429551709514
+    API->>DB: EXEC sp_FindPaintByBarcode (normalized GTIN)
+    alt Known barcode
+        DB-->>API: Paint
+        API-->>App: PaintDto (+ isInInventory)
+        App->>User: Confirmation card: swatch · name · brand · brand code [Add]
+        User->>App: Add
+        App->>API: PUT /api/v1/users/me/inventory/{paintId}
+        API->>DB: EXEC sp_AddToInventory (idempotent)
+        API-->>App: 204
+        App->>User: Row appears in Existences; scanner ready for the next pot
+    else Unknown barcode
+        API-->>App: 404 (API logs UnknownBarcodeScanned with the code only)
+        App->>User: "We don't know this barcode yet — try Read code"
+    end
+```
+
+## Path 2: brand code (one photo, OCR on the server)
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant App as Next.js App (scanner)
+    participant API as .NET Backend
+    participant DI as Azure AI Document Intelligence (prebuilt-read)
+    participant DB as SQL Server
+
+    User->>App: Read code (aims guide box at the printed code)
+    App->>App: Capture one frame, crop to guide box, JPEG < 1 MB
+    App->>API: POST /api/v1/paints/identify (multipart image)
+    API->>DI: Analyze (prebuilt-read), Managed Identity
+    DI-->>API: Text lines
+    API->>API: Every word + adjacent-word pairs → normalized candidate tokens (no per-brand rules)
+    API->>DB: EXEC sp_FindPaintsByBrandCode (tokens, preferred brand)
+    DB-->>API: 0..n candidates
+    API-->>App: { recognizedText, candidates[] } (photo discarded)
+    alt One candidate
+        App->>User: Confirmation card [Add]
+    else Several
+        App->>User: Pick one
+    else None
+        App->>User: Shows what was read + manual entry (brand + code, or search)
+    end
+```
+
+## Path 3: manual entry
+
+Brand `Dropdown` + code field → `GET /api/v1/paints/lookup?brandId=&code=` → candidates → Add. Also reachable from the paint catalog: a paint's detail has **Add to Existences**.
+
+Covered by a P1 Playwright scenario that feeds a synthetic camera stream showing a rendered EAN-13 (see [testing-strategy.md](../testing/testing-strategy.md)).

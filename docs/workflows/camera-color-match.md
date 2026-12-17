@@ -1,0 +1,76 @@
+# Workflow: User Matches Paint via Camera
+
+Moved from the original MVP doc; updated to route through the Wolverine pipeline ([../docs/architecture/backend-architecture.md](../architecture/backend-architecture.md)) instead of a direct service call, and to note the Playwright coverage for this exact flow ([../docs/testing/testing-strategy.md](../testing/testing-strategy.md)). Color extraction updated from the originally-named OpenCV.js to the native Canvas API — see [../docs/frontend/camera-color-extraction.md](../frontend/camera-color-extraction.md) for why.
+
+## Mobile-only: this flow never renders on desktop
+
+The diagram below is the phone flow — the only device this feature's live-capture UI targets. A laptop's built-in webcam is front-facing and fixed in position, built for arm's-length video calls, not for holding a small paint pot up close and steady; the interaction this feature depends on (aligning a physical object inside an on-screen guide) assumes a handheld rear camera. Building and maintaining a desktop capture UI would be effort spent polishing an interaction almost nobody can actually use well.
+
+**Where the split happens**: before anything in the diagram below runs, `/[locale]/match` checks the device and branches:
+
+```typescript
+// app/[locale]/match/page.tsx — routing decision, before any camera code loads
+const isPhoneClass = isMobileUserAgent() || matchMedia('(pointer: coarse) and (max-width: 767px)').matches;
+
+return isPhoneClass ? <CameraCapture /> : <MatchHandoff />; // MatchHandoff: QR code → same URL, see mvp-mockup-spec.md
+```
+
+- **`isPhoneClass` check, not a `getUserMedia` capability probe.** A laptop with a webcam *can* satisfy `getUserMedia` — capability alone doesn't tell you whether pointing that camera at a paint pot is a workable interaction. The gate is about the physical camera/ergonomics, not whether the API exists, so it's a coarse device/pointer check, not a feature-detection one.
+- **`MatchHandoff` never calls `getUserMedia`.** This isn't a graceful-degradation fallback after a permission failure — the camera API is never touched on desktop at all. See [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#2-camera-color-match--localematch) for the hand-off screen's layout (a QR code linking to the same locale-prefixed `/match` URL, plus a "Browse paints instead" escape hatch) and states.
+- **Why PWA-installability matters here**: [mobile-pwa-strategy.md](../frontend/mobile-pwa-strategy.md) already treats this feature as the reason mobile installability is core MVP scope, not a stretch goal — restricting the live capture UI to phones is the same reasoning applied one level further down, at the single screen that actually needs a camera.
+
+The rest of this doc — the diagram, the Wolverine pipeline, the Playwright coverage — describes the phone-class path only.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant App as NextJS App
+    participant Canvas as Canvas API (extractDominantColor)
+    participant API as .NET Backend
+    participant Pipeline as Wolverine Pipeline
+    participant DB as SQL Server
+    participant Cache as Redis
+
+    User->>App: Opens Camera Match page (mode: Measure color)
+    opt White-reference calibration (optional, valid 10 minutes)
+        User->>App: Calibrate → points guide at white paper → Set white
+        App->>Canvas: Sample ROI, trim brightest/darkest 10 %
+        Canvas->>App: Reference RGB → per-channel gains (linear light), lock WB/exposure where supported
+    end
+    User->>App: Points camera at the paint, aligns within on-screen guide
+    App->>Canvas: Capture 5 frames ~100 ms apart ("Hold still…") + sample fixed ROI
+    Canvas->>App: Returns mode-bucketed dominant RGB (gains applied if calibrated)
+
+    App->>API: POST /api/v1/paints/match-color {r, g, b, calibrated}
+    API->>Pipeline: InvokeAsync(MatchColorQuery)
+    Pipeline->>Pipeline: Validation → SQL retry policy (traced)
+
+    Pipeline->>Cache: Check if RGB cached
+    alt Cache Hit
+        Cache-->>Pipeline: Return cached matches
+    else Cache Miss
+        Pipeline->>DB: EXEC sp_FindEquivalentPaints @RgbR, @RgbG, @RgbB
+        DB->>DB: Convert RGB→LAB<br/>Calculate ΔE2000 for all paints<br/>Return top 10 matches
+        DB-->>Pipeline: PaintMatchDto[]
+        Pipeline->>Cache: Cache results (TTL: 1 hour)
+    end
+
+    Pipeline-->>API: PaintMatchDto[]
+    API-->>App: [{ Brand, Name, DeltaE, Confidence }]
+    App->>App: Render match list with confidence %
+
+    User->>App: Taps "Add to Recipe"
+    App->>App: Add paint to recipe state (Zustand)
+    User->>App: Saves recipe
+    App->>API: POST /api/recipes { name, ingredients[] }
+    API->>Pipeline: InvokeAsync(CreateRecipeCommand)
+    Pipeline->>DB: EXEC sp_CreatePaintRecipe
+    DB-->>Pipeline: RecipeId
+    Pipeline-->>API: RecipeDto
+    API-->>App: {id, createdAt}
+    App->>App: Show confirmation toast
+```
+
+**Scan pot mode** skips everything above: when the user has the pot in hand, Match switches to the Existences scanner (barcode, then "Read code", then typing) and shows the identified paint's exact catalog color and its top 3 equivalents instead of measured matches — see [scan-to-existences.md](scan-to-existences.md) for that flow and [camera-color-extraction.md](../frontend/camera-color-extraction.md#improvement-1-scan-the-pot-instead-identify-dont-measure) for why.
+
+Covered end-to-end by the P0 Playwright scenario in [../docs/testing/testing-strategy.md](../testing/testing-strategy.md) using a synthetic `getUserMedia` video track.

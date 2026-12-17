@@ -1,0 +1,78 @@
+using System.Data;
+
+namespace Colorly.Api.IntegrationTests.Database;
+
+public class InventoryTests(DatabaseFixture database) : DatabaseTest(database)
+{
+    private const string Me = "user-1";
+    private int _paint, _other;
+
+    public override async ValueTask InitializeAsync()
+    {
+        await base.InitializeAsync();
+        AddUser(Me);
+        _paint = UpsertPaint(BrandId("vallejo"), "Red", (200, 20, 20), "70.951", "0000000000017");
+        _other = UpsertPaint(BrandId("citadel"), "Blue", (20, 30, 200), "FK-02");
+    }
+
+    private object Mine(int paintId) => new { UserId = Me, PaintId = paintId };
+
+    [Fact]
+    public void Adding_to_inventory_twice_keeps_one_row_and_ignores_unknown_paints()
+    {
+        Execute("sp_AddToInventory", Mine(_paint));
+        Execute("sp_AddToInventory", Mine(_paint));
+        Execute("sp_AddToInventory", Mine(int.MaxValue));
+        Execute("sp_AddFavoritePaint", Mine(_paint));
+
+        var row = Query("sp_ListInventory", new { UserId = Me }).Single();
+        Assert.Equal(1, (int)row.Total);
+        Assert.True((bool)row.IsFavorite);
+    }
+
+    [Fact]
+    public void Removing_from_inventory_removes_the_row()
+    {
+        Execute("sp_AddToInventory", Mine(_paint));
+        Execute("sp_RemoveFromInventory", Mine(_paint));
+
+        Assert.Empty(Query("sp_ListInventory", new { UserId = Me }));
+    }
+
+    [Fact]
+    public void Favorites_can_be_added_twice_listed_and_removed()
+    {
+        Execute("sp_AddFavoritePaint", Mine(_paint));
+        Execute("sp_AddFavoritePaint", Mine(_paint));
+        Execute("sp_AddFavoritePaint", Mine(_other));
+        Assert.Equal(2, Query("sp_ListFavoritePaints", new { UserId = Me }).Count);
+
+        Execute("sp_RemoveFavoritePaint", Mine(_other));
+        Assert.Equal(_paint, (int)Query("sp_ListFavoritePaints", new { UserId = Me }).Single().Id);
+    }
+
+    [Fact]
+    public void Barcode_lookup_says_whether_the_caller_owns_the_paint()
+    {
+        Execute("sp_AddToInventory", Mine(_paint));
+
+        Assert.True((bool)Query("sp_FindPaintByBarcode", new { Barcode = "0000000000017", UserId = Me }).Single().IsInInventory);
+        Assert.False((bool)Query("sp_FindPaintByBarcode", new { Barcode = "0000000000017" }).Single().IsInInventory);
+    }
+
+    [Fact]
+    public void Brand_code_lookup_ignores_unknown_tokens_and_ranks_the_preferred_brand_first()
+    {
+        var codes = new DataTable();
+        codes.Columns.Add("Code", typeof(string));
+        foreach (var code in new[] { "70951", "FK02", "17ML" }) codes.Rows.Add(code);
+
+        var found = Query("sp_FindPaintsByBrandCode", new
+        {
+            Codes = codes.AsTableValuedParameter("dbo.CodeListTableType"),
+            PreferredBrandId = BrandId("vallejo")
+        });
+
+        Assert.Equal([_paint, _other], found.Select(p => (int)p.Id));
+    }
+}

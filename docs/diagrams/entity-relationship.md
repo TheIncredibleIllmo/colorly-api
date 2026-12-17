@@ -1,0 +1,122 @@
+# Entity Relationship Diagram
+
+Authoritative, annotated version (with the `Users`/auth note) lives in [schema.md](../database/schema.md) — this file is the standalone diagram for quick reference. Comments, notifications and public recipes were removed (pendings #49); `USER_FAVORITES` now points at paints. `USER_PAINT_INVENTORY` is the user's Existences (pendings #50).
+
+```mermaid
+erDiagram
+    USERS ||--o{ CATALOG_IMPORTS : starts
+    CATALOG_IMPORTS ||--o{ CATALOG_IMPORT_ROWS : has
+    BRANDS ||--o{ PAINTS : "manufactures"
+    PAINTS ||--o{ RECIPE_INGREDIENTS : contains
+    PAINTS ||--o{ PAINT_EQUIVALENCIES : "source_of"
+    PAINTS ||--o{ PAINT_EQUIVALENCIES : "equivalent_to"
+    PAINTS ||--o{ USER_FAVORITES : "favorited_by"
+    USERS ||--o{ PAINT_RECIPES : creates
+    PAINT_RECIPES ||--o{ RECIPE_INGREDIENTS : "has"
+    USERS ||--o{ USER_FAVORITES : has
+    PAINTS ||--o{ USER_PAINT_INVENTORY : "owned_as"
+    USERS ||--o{ USER_PAINT_INVENTORY : owns
+
+    BRANDS {
+        int Id PK
+        string Name
+        string Slug
+        string LogoUrl
+        bit IsActive
+        datetime CreatedAt
+        bit IsDeleted
+    }
+
+    PAINTS {
+        int Id PK
+        int BrandId FK
+        string BrandCode
+        string BrandCodeNormalized
+        string Barcode
+        string Name
+        string Finish
+        int RgbR
+        int RgbG
+        int RgbB
+        decimal LabL
+        decimal LabA
+        decimal LabB
+        string HexCode
+        int ReleasedYear
+        bit IsDiscontinued
+        int Position
+        nvarchar CreatedBy FK
+        datetime CreatedAt
+        nvarchar UpdatedBy FK
+        datetime UpdatedAt
+        bit IsDeleted
+    }
+
+    PAINT_EQUIVALENCIES {
+        int Id PK
+        int SourcePaintId FK
+        int EquivalentPaintId FK
+        decimal DeltaE
+        string ConversionNotes
+        datetime CreatedAt
+    }
+
+    USERS {
+        nvarchar Id PK
+        string Username
+        string Email
+        string PreferredLocale
+        string AvatarPath
+        nvarchar CreatedBy FK
+        datetime CreatedAt
+        nvarchar UpdatedBy FK
+        datetime UpdatedAt
+        bit IsDeleted
+    }
+
+    PAINT_RECIPES {
+        int Id PK
+        nvarchar UserId FK
+        string Name
+        string Description
+        datetime CreatedAt
+        datetime UpdatedAt
+        bit IsDeleted
+    }
+
+    RECIPE_INGREDIENTS {
+        int Id PK
+        int RecipeId FK
+        int PaintId FK
+        decimal Ratio
+        int Order
+    }
+
+    USER_FAVORITES {
+        nvarchar UserId FK
+        int PaintId FK
+        datetime SavedAt
+    }
+
+    USER_PAINT_INVENTORY {
+        nvarchar UserId FK
+        int PaintId FK
+        datetime AddedAt
+    }
+
+    CATALOG_IMPORTS {
+        int Id PK
+        string FileName
+        int TotalRows
+        nvarchar CreatedBy FK
+        datetime CreatedAt
+    }
+
+    CATALOG_IMPORT_ROWS {
+        int ImportId FK
+        int RowNumber
+        string BrandName
+        string PaintName
+        string Error
+    }
+```

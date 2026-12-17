@@ -1,0 +1,1093 @@
+# Data Model
+
+Moved out of the main MVP overview so schema changes don't require touching the executive summary. Once implementation starts, the main DDL block becomes `database/migrations/V1__initial_schema.sql` and each block headed with a file path becomes that file (see [migration-strategy.md](migration-strategy.md)) — for now this doc is the single source of truth.
+
+> **Scope change (pendings #49):** community features are out of the product. There are no comments, no notifications, no public recipes and no recipe favorites. Recipes are private to their owner, and Favorites now holds **paints**. The `PaintComments` and `Notifications` tables, `PaintRecipes.IsPublic`, `Users.IsCommentBanned`, `vw_ActiveComments`, `vw_PublicRecipes` and the comment/notification stored procedures were removed from this doc rather than left in place.
+
+## Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    USERS ||--o{ CATALOG_IMPORTS : starts
+    CATALOG_IMPORTS ||--o{ CATALOG_IMPORT_ROWS : has
+    BRANDS ||--o{ PAINTS : "manufactures"
+    PAINTS ||--o{ RECIPE_INGREDIENTS : contains
+    PAINTS ||--o{ PAINT_EQUIVALENCIES : "source_of"
+    PAINTS ||--o{ PAINT_EQUIVALENCIES : "equivalent_to"
+    PAINTS ||--o{ USER_FAVORITES : "favorited_by"
+    USERS ||--o{ PAINT_RECIPES : creates
+    PAINT_RECIPES ||--o{ RECIPE_INGREDIENTS : "has"
+    USERS ||--o{ USER_FAVORITES : has
+    PAINTS ||--o{ USER_PAINT_INVENTORY : "owned_as"
+    USERS ||--o{ USER_PAINT_INVENTORY : owns
+
+    BRANDS {
+        int Id PK
+        string Name
+        string Slug
+        string LogoUrl
+        bit IsActive
+        datetime CreatedAt
+        bit IsDeleted
+    }
+
+    PAINTS {
+        int Id PK
+        int BrandId FK
+        string BrandCode
+        string BrandCodeNormalized
+        string Barcode
+        string Name
+        string Finish
+        int RgbR
+        int RgbG
+        int RgbB
+        decimal LabL
+        decimal LabA
+        decimal LabB
+        string HexCode
+        int ReleasedYear
+        bit IsDiscontinued
+        int Position
+        nvarchar CreatedBy FK
+        datetime CreatedAt
+        nvarchar UpdatedBy FK
+        datetime UpdatedAt
+        bit IsDeleted
+    }
+
+    PAINT_EQUIVALENCIES {
+        int Id PK
+        int SourcePaintId FK
+        int EquivalentPaintId FK
+        decimal DeltaE
+        string ConversionNotes
+        datetime CreatedAt
+    }
+
+    USERS {
+        nvarchar Id PK
+        string Username
+        string Email
+        string PreferredLocale
+        string AvatarPath
+        nvarchar CreatedBy FK
+        datetime CreatedAt
+        nvarchar UpdatedBy FK
+        datetime UpdatedAt
+        bit IsDeleted
+    }
+
+    PAINT_RECIPES {
+        int Id PK
+        nvarchar UserId FK
+        string Name
+        string Description
+        datetime CreatedAt
+        datetime UpdatedAt
+        bit IsDeleted
+    }
+
+    RECIPE_INGREDIENTS {
+        int Id PK
+        int RecipeId FK
+        int PaintId FK
+        decimal Ratio
+        int Order
+    }
+
+    USER_FAVORITES {
+        nvarchar UserId FK
+        int PaintId FK
+        datetime SavedAt
+    }
+
+    USER_PAINT_INVENTORY {
+        nvarchar UserId FK
+        int PaintId FK
+        datetime AddedAt
+    }
+
+    CATALOG_IMPORTS {
+        int Id PK
+        string FileName
+        int TotalRows
+        nvarchar CreatedBy FK
+        datetime CreatedAt
+    }
+
+    CATALOG_IMPORT_ROWS {
+        int ImportId FK
+        int RowNumber
+        string BrandName
+        string PaintName
+        string Error
+    }
+```
+
+This ERD also appears standalone in [diagrams/entity-relationship.md](../diagrams/entity-relationship.md).
+
+## SQL Schema DDL
+
+Run against SQL Server 2022 with Flyway in Docker on 2026-12-16. SQL Server warns that the composite primary keys of `UserFavorites` and `UserPaintInventory` could exceed 900 bytes with a 450-character user id. An Entra `oid` is 36 characters, so the warning is harmless.
+
+```sql
+-- Brands (paint manufacturers) — normalized lookup, replacing what used to be a free-text
+-- Paints.Brand NVARCHAR column; see "Why a Brands table" below for the reasoning.
+CREATE TABLE [dbo].[Brands] (
+    [Id] INT PRIMARY KEY IDENTITY(1,1),
+    [Name] NVARCHAR(64) NOT NULL,
+    [Slug] NVARCHAR(64) NOT NULL,        -- URL/enum-safe key, e.g. 'green-stuff-world' — replaces the hardcoded targetBrand enum in docs/api/api-contract.md
+    [LogoUrl] NVARCHAR(256) NULL,
+    [IsActive] BIT NOT NULL DEFAULT 1,   -- hides a retired brand from new-paint/recipe-conversion pickers without breaking FKs on paints that already reference it
+    [CreatedAt] DATETIME DEFAULT GETUTCDATE(),
+    [IsDeleted] BIT NOT NULL DEFAULT 0,
+    CONSTRAINT [UK_BrandName] UNIQUE ([Name]),
+    CONSTRAINT [UK_BrandSlug] UNIQUE ([Slug])
+);
+
+-- Users (shadow profile table — see note below)
+CREATE TABLE [dbo].[Users] (
+    [Id] NVARCHAR(450) PRIMARY KEY,          -- Microsoft Entra External ID `oid` claim; kept at 450 (not a power of 2) — SQL Server's 900-byte max index key size caps it here
+    [Username] NVARCHAR(32) NOT NULL,
+    [Email] NVARCHAR(254) NULL,              -- read-only copy of Entra's value, refreshed at sign-in by sp_UpsertUser; NULL if the token had no email claim. 254 = the practical maximum email length. See "First sign-in" below
+    [PreferredLocale] NVARCHAR(8) NOT NULL DEFAULT 'en',  -- 'en' | 'es' — see docs/frontend/i18n/localization-strategy.md
+    [AvatarPath] NVARCHAR(200) NULL,  -- Blob key prefix, e.g. 'avatars/{Id}/{uploadId}' — '-sm.webp'/'-md.webp' size variants derived by suffix, not separate columns; see docs/architecture/user-avatar-storage.md
+    [CreatedBy] NVARCHAR(450) NULL,
+    [CreatedAt] DATETIME DEFAULT GETUTCDATE(),
+    [UpdatedBy] NVARCHAR(450) NULL,
+    [UpdatedAt] DATETIME NULL,
+    [IsDeleted] BIT NOT NULL DEFAULT 0,      -- account suspension (Admin) or GDPR erasure — see "Soft-delete audit" below
+    CONSTRAINT [FK_UserCreatedBy] FOREIGN KEY ([CreatedBy]) REFERENCES [Users]([Id]),
+    CONSTRAINT [FK_UserUpdatedBy] FOREIGN KEY ([UpdatedBy]) REFERENCES [Users]([Id])
+    -- No PreferredBrandId here — considered and dropped; see docs/auth/authentication-strategy.md
+    -- ("What this app owns about a user vs. what Entra owns") for why, and what replaces it
+    -- (a "Manage account" redirect to Entra External ID, not a new local field).
+);
+
+-- Paints Table
+CREATE TABLE [dbo].[Paints] (
+    [Id] INT IDENTITY(1,1) PRIMARY KEY NONCLUSTERED,  -- the table's one clustered index is idx_lab_space, below
+    [BrandId] INT NOT NULL,
+    [BrandCode] NVARCHAR(32) NULL,       -- the manufacturer's own product code printed on the pot (e.g. a Vallejo-style '70.951'); shown in the UI
+    [BrandCodeNormalized] AS CAST(UPPER(REPLACE(REPLACE(REPLACE([BrandCode], ' ', ''), '.', ''), '-', '')) AS NVARCHAR(32)) PERSISTED,  -- what lookups match on
+    [Barcode] NVARCHAR(14) NULL,         -- retail barcode, normalized to EAN-13 (or EAN-8) by the API before it's stored or looked up
+    [Name] NVARCHAR(64) NOT NULL,
+    [Finish] NVARCHAR(64) NULL,
+    [RgbR] SMALLINT NOT NULL,
+    [RgbG] SMALLINT NOT NULL,
+    [RgbB] SMALLINT NOT NULL,
+    [LabL] DECIMAL(5,2) NOT NULL,
+    [LabA] DECIMAL(5,2) NOT NULL,
+    [LabB] DECIMAL(5,2) NOT NULL,
+    [HexCode] NVARCHAR(8) NOT NULL,
+    [ReleasedYear] SMALLINT NULL,
+    [IsDiscontinued] BIT DEFAULT 0,
+    [Position] INT NULL,
+    [CreatedBy] NVARCHAR(450) NULL,
+    [CreatedAt] DATETIME DEFAULT GETUTCDATE(),
+    [UpdatedBy] NVARCHAR(450) NULL,
+    [UpdatedAt] DATETIME NULL,
+    [IsDeleted] BIT NOT NULL DEFAULT 0,
+    CONSTRAINT [FK_PaintBrand] FOREIGN KEY ([BrandId]) REFERENCES [Brands]([Id]),
+    CONSTRAINT [FK_PaintCreatedBy] FOREIGN KEY ([CreatedBy]) REFERENCES [Users]([Id]),
+    CONSTRAINT [FK_PaintUpdatedBy] FOREIGN KEY ([UpdatedBy]) REFERENCES [Users]([Id]),
+    INDEX [idx_brand_code] ([BrandCodeNormalized], [BrandId]),
+    INDEX [idx_brand_name] ([BrandId], [Name]),
+    INDEX [idx_rgb] ([RgbR], [RgbG], [RgbB])
+    -- No FULLTEXT INDEX here anymore — paint text search moved to Meilisearch entirely
+    -- (see docs/architecture/search-strategy.md); SQL Server no longer serves any text-search query.
+);
+
+-- Paint Equivalencies (Pre-computed for fast lookup)
+CREATE TABLE [dbo].[PaintEquivalencies] (
+    [Id] INT PRIMARY KEY IDENTITY(1,1),
+    [SourcePaintId] INT NOT NULL,
+    [EquivalentPaintId] INT NOT NULL,
+    [DeltaE] DECIMAL(5,2) NOT NULL,         -- CIEDE2000 (ΔE2000), computed by dbo.fn_DeltaE2000 — see "Color difference" below
+    [ConversionNotes] NVARCHAR(512) NULL,
+    [CreatedAt] DATETIME DEFAULT GETUTCDATE(),
+    CONSTRAINT [UK_SourceEquivalent] UNIQUE ([SourcePaintId], [EquivalentPaintId]),
+    CONSTRAINT [FK_SourcePaint] FOREIGN KEY ([SourcePaintId]) REFERENCES [Paints]([Id]),
+    CONSTRAINT [FK_EquivalentPaint] FOREIGN KEY ([EquivalentPaintId]) REFERENCES [Paints]([Id]),
+    INDEX [idx_source] ([SourcePaintId], [DeltaE])
+);
+
+-- User Paint Recipes — always private to their owner (see "Recipe visibility" below)
+CREATE TABLE [dbo].[PaintRecipes] (
+    [Id] INT PRIMARY KEY IDENTITY(1,1),
+    [UserId] NVARCHAR(450) NOT NULL,
+    [Name] NVARCHAR(64) NOT NULL,
+    [Description] NVARCHAR(512) NULL,
+    [CreatedAt] DATETIME DEFAULT GETUTCDATE(),
+    [UpdatedAt] DATETIME NULL,
+    [IsDeleted] BIT NOT NULL DEFAULT 0,  -- Owner-initiated soft delete (DeleteRecipe) or GDPR erasure — see "Soft-delete audit" below
+    CONSTRAINT [FK_RecipeUser] FOREIGN KEY ([UserId]) REFERENCES [Users]([Id]) ON DELETE CASCADE,
+    INDEX [idx_user_recipes] ([UserId], [CreatedAt] DESC)   -- matches sp_ListUserRecipes' filter + sort exactly
+);
+
+-- Recipe Ingredients (many-to-many with ordering)
+CREATE TABLE [dbo].[RecipeIngredients] (
+    [Id] INT PRIMARY KEY IDENTITY(1,1),
+    [RecipeId] INT NOT NULL,
+    [PaintId] INT NOT NULL,
+    [Ratio] DECIMAL(3,2) NOT NULL,
+    [Order] SMALLINT NOT NULL,
+    CONSTRAINT [FK_Recipe] FOREIGN KEY ([RecipeId]) REFERENCES [PaintRecipes]([Id]) ON DELETE CASCADE,
+    CONSTRAINT [FK_Paint] FOREIGN KEY ([PaintId]) REFERENCES [Paints]([Id]),
+    INDEX [idx_recipe_order] ([RecipeId], [Order])
+);
+
+-- User Favorites — favorite PAINTS (not recipes); see "Favorite paints" below
+CREATE TABLE [dbo].[UserFavorites] (
+    [UserId] NVARCHAR(450) NOT NULL,
+    [PaintId] INT NOT NULL,
+    [SavedAt] DATETIME DEFAULT GETUTCDATE(),
+    PRIMARY KEY ([UserId], [PaintId]),         -- also serves "list my favorites" (leading UserId)
+    CONSTRAINT [FK_FavoriteUser] FOREIGN KEY ([UserId]) REFERENCES [Users]([Id]) ON DELETE CASCADE,
+    CONSTRAINT [FK_FavoritePaint] FOREIGN KEY ([PaintId]) REFERENCES [Paints]([Id])
+    -- No ON DELETE CASCADE from Paints: paints are only ever soft-deleted, and a soft-deleted
+    -- paint drops out of the favorites list through vw_ActivePaints instead.
+);
+
+-- Existences: the paints a user owns — see "Existences" below and docs/architecture/existences.md
+CREATE TABLE [dbo].[UserPaintInventory] (
+    [UserId] NVARCHAR(450) NOT NULL,
+    [PaintId] INT NOT NULL,
+    [AddedAt] DATETIME DEFAULT GETUTCDATE(),
+    PRIMARY KEY ([UserId], [PaintId]),         -- one row per owned paint; also serves "list my Existences"
+    CONSTRAINT [FK_InventoryUser] FOREIGN KEY ([UserId]) REFERENCES [Users]([Id]) ON DELETE CASCADE,
+    CONSTRAINT [FK_InventoryPaint] FOREIGN KEY ([PaintId]) REFERENCES [Paints]([Id])
+);
+
+-- A barcode or a brand code identifies at most one paint. Filtered, so paints without one don't collide.
+-- (Filtered-index predicates can't reference computed columns, hence BrandCode IS NOT NULL.)
+CREATE UNIQUE INDEX [ux_paint_barcode] ON [dbo].[Paints] ([Barcode]) WHERE [Barcode] IS NOT NULL;
+CREATE UNIQUE INDEX [ux_paint_brand_code] ON [dbo].[Paints] ([BrandId], [BrandCodeNormalized]) WHERE [BrandCode] IS NOT NULL;
+
+-- Spatial-locality index for ΔE nearest-neighbor lookups — see docs/observability/database-telemetry.md
+CREATE CLUSTERED INDEX [idx_lab_space]
+ON [dbo].[Paints] ([LabL], [LabA], [LabB]);
+
+-- Least-privilege role for the app's own Managed Identity connection — EXECUTE only,
+-- no table grants; see docs/infrastructure/terraform-strategy.md for how the App
+-- Service's identity gets added as a member of this role post-deploy.
+CREATE ROLE [db_executor];
+GRANT EXECUTE ON SCHEMA::[dbo] TO [db_executor];
+```
+
+> **Note on `Users`:** since auth moves to Microsoft Entra External ID (see [../auth/authentication-strategy.md](../auth/authentication-strategy.md)), there's no local ASP.NET Identity store (`AspNetUsers`, as the original doc assumed). `Users` here is a thin shadow table keyed by the Entra `oid` claim, holding the app-specific profile fields (`Username`, `PreferredLocale`, `AvatarPath`) plus one read-only identity copy, `Email`, refreshed from the token at sign-in. See [../i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md) for how `PreferredLocale` is set and used, and [../auth/authentication-strategy.md](../auth/authentication-strategy.md#what-this-app-owns-about-a-user-vs-what-entra-owns) for the fuller rule this list follows — Entra stays the system of record for email, and name and password are never stored here. A `PreferredBrand` column that used to live here was removed for being unused, and `IsCommentBanned` went with the comments feature. There is deliberately no `Role` column: the `Painter`/`Admin` role is an Entra External ID app role carried as a token claim, not app-owned data — see [../auth/authentication-strategy.md](../auth/authentication-strategy.md).
+
+## First sign-in: `sp_UpsertUser`
+
+Called by the API's `UserProvisioningMiddleware` at most once an hour per signed-in user (see [authentication-strategy.md](../auth/authentication-strategy.md#first-sign-in-creating-the-users-row)). It creates the row on first sign-in and afterwards only refreshes the `Email` copy:
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_UpsertUser.sql
+CREATE OR ALTER PROCEDURE [dbo].[sp_UpsertUser]
+    @UserId NVARCHAR(450),        -- the token's oid claim
+    @Email NVARCHAR(254) = NULL,  -- the token's email claim; NULL if absent
+    @DisplayName NVARCHAR(256) = NULL -- the token's name claim; used only for a new row
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    -- Never let an email become the username: some flows put the email in the name claim,
+    -- and the username is shown in places (the nav, Admin lists) where the email shouldn't be.
+    DECLARE @Username NVARCHAR(32) =
+        CASE WHEN NULLIF(LTRIM(RTRIM(@DisplayName)), '') IS NULL OR @DisplayName LIKE '%@%'
+             THEN CONCAT('painter-', LEFT(@UserId, 8))
+             ELSE LEFT(LTRIM(RTRIM(@DisplayName)), 32) END;
+
+    UPDATE [dbo].[Users]
+    SET [Email] = @Email, [UpdatedAt] = GETUTCDATE()
+    WHERE [Id] = @UserId AND ([Email] IS NULL OR [Email] <> @Email) AND @Email IS NOT NULL;
+
+    IF NOT EXISTS (SELECT 1 FROM [dbo].[Users] WHERE [Id] = @UserId)
+    BEGIN
+        BEGIN TRY
+            INSERT INTO [dbo].[Users] ([Id], [Username], [Email]) VALUES (@UserId, @Username, @Email);
+        END TRY
+        BEGIN CATCH
+            IF ERROR_NUMBER() <> 2627 THROW; -- a concurrent first request already inserted the row: fine
+        END CATCH
+    END
+END
+```
+
+- Reads `Users`, not `vw_ActiveUsers`, on purpose: it must see suspended rows so it doesn't try to insert a duplicate, and it never touches `IsDeleted`, so a suspended user signing in stays suspended.
+- An erased user (GDPR) can't sign in again, because erasure also deletes the Entra account, so the anonymized `Email` is never overwritten.
+- Never passes a C# timestamp, per the UTC rule below.
+
+## Timestamps: always UTC, never local server time
+
+Every `DATETIME` column in this schema — `CreatedAt`, `UpdatedAt`, `SavedAt` — stores UTC, no exceptions. This is already what every default above does (`GETUTCDATE()`, never `GETDATE()`), so this section names an existing, consistent pattern as an explicit rule rather than describing a change:
+
+- **Defaults use `GETUTCDATE()`.** Every `CreatedAt DATETIME DEFAULT GETUTCDATE()` above is UTC at the moment the row is inserted — SQL Server's own clock, not the app server's, and not affected by either machine's local timezone/DST setting.
+- **Explicit updates inside a stored procedure also use `GETUTCDATE()`**, never a value passed in from C# — `sp_SuspendUser`'s and `sp_UpsertUser`'s `UpdatedAt = GETUTCDATE()` are the pattern: one clock (the database's own) decides every timestamp it writes, so there's no clock-skew question between an app server and the DB server, and no C# `DateTime`/`DateTimeOffset` value ever needs to cross the wire just to become an audit column.
+- **The API layer reflects this back honestly** — every `date-time`-formatted field in [api-contract.md](../api/api-contract.md) (`createdAt`, etc.) is a UTC ISO-8601 string (`2026-01-15T14:30:00Z`), never localized server-side. Converting to the viewer's local time for display is a frontend concern (the browser already knows the viewer's timezone; the backend doesn't need to and shouldn't guess it) — see [localization-strategy.md](../frontend/i18n/localization-strategy.md) for the same "format at the edge, store/transmit neutrally" principle already applied to locale.
+- **The one place C# constructs a timestamp itself** (rather than letting `GETUTCDATE()` handle it) is a message payload, not a database row — e.g. the idempotency timestamp on an async message in [messaging.md](../architecture/messaging.md#topology). That value comes from `TimeProvider.GetUtcNow()`, never `DateTime.Now`/`DateTime.UtcNow` directly — see [backend-architecture.md](../architecture/backend-architecture.md#time-inject-timeprovider-never-call-datetimenowdatetimeutcnow-directly) for why, and for why this doesn't extend to the DB-timestamp columns above (they're already correctly DB-generated and `TimeProvider` doesn't need to get involved).
+
+## Why a `Brands` table, not a free-text column
+
+`Paints.Brand` used to be a plain `NVARCHAR` — fine as long as nothing needed a clean, canonical list of brands to pick from. Two things now do: a **brand filter/dropdown when building a recipe's ingredient list** (see [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#5-create-recipe--localerecipesnew-authenticated)) and the **recipe-conversion `targetBrand` selector**, which was a hardcoded YAML enum in [api-contract.md](../api/api-contract.md) — itself already flagged as brittle back when the brand list was first corrected (see [pendings.md](../general/pendings.md), item #23). A free-text column can't back either cleanly: nothing stops `"Citadel"` and `"citadel"` (or a trailing space) from being two different values a `SELECT DISTINCT` would show as separate dropdown entries, and a hardcoded enum needs an API deploy every time a brand is added or renamed. (`Users.PreferredBrand` used to be the same free-text shape too, but it's since been removed entirely rather than normalized — see [authentication-strategy.md](../auth/authentication-strategy.md#what-this-app-owns-about-a-user-vs-what-entra-owns) — so `Brands` is justified by the two reasons above alone.)
+
+`Brands` fixes both: one canonical row per manufacturer, `Slug` gives the recipe-conversion selector and any URL-facing reference a stable, enum-safe key without a hardcoded list in the API layer, and `IsActive` lets a brand be retired from new pickers (stop offering it when creating a paint or converting a recipe) without breaking the FK on paints that already reference it — a different lifecycle than `IsDeleted`, which is the "this row shouldn't exist at all" flag every other table in this schema already uses.
+
+**This is a pre-launch schema correction, not a live migration.** Per [migration-strategy.md](migration-strategy.md), nothing has been scaffolded or deployed yet ("docs-only phase") — so `Paints.Brand` is corrected directly in this doc's DDL, the same way the brand list itself was corrected in place back in pendings #23, rather than writing a `V2__normalize_brands.sql` migration against a schema that has never actually run anywhere. Once this schema is deployed for real, a future change of this shape would need an actual versioned migration (backfill `Brands` from `DISTINCT Brand`, add `BrandId`, drop `Brand`) — that's a "when this project has a real database to migrate" concern, not a "how do we write it correctly today" one. The same applies to the community-feature removal (pendings #49): the tables are simply deleted from this DDL, not dropped by a migration.
+
+**Seeding** (`V4__seed_brands.sql`, below): the five brands the MVP scope now commits to — **Vallejo, AK, Monument, Citadel, Green Stuff World** (corrected again from the earlier four-brand list; see [pendings.md](../general/pendings.md), item #37) — are seeded by a versioned migration, so they exist before the 500+ paints are imported (see [database-seeding.md](../workflows/database-seeding.md)) and every seeded `Paints.BrandId` has somewhere to point.
+
+## Top paint equivalencies: a view, capped at 3
+
+The paint detail view (screen 1's `Sidebar`/`Dialog` in [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#1-home--paint-browse--locale-public)) shows a paint's closest matches in *other* brands — "similar in other brands," not the full `PaintEquivalencies` table for that paint, which can have many rows. Capped at the **top 3 by confidence** (lowest `DeltaE`), with the equivalent paint's name and brand — exactly what the UI needs, computed once as a view rather than reimplemented per caller:
+
+```sql
+-- database/repeatable/Views/R__vw_TopPaintEquivalencies.sql
+CREATE OR ALTER VIEW [dbo].[vw_TopPaintEquivalencies] AS
+SELECT
+    pe.[SourcePaintId],
+    ep.[Id]   AS [EquivalentPaintId],
+    ep.[Name] AS [EquivalentPaintName],
+    b.[Name]  AS [EquivalentPaintBrand],
+    pe.[DeltaE],
+    -- Same linear ΔE→confidence mapping MatchColor.cs uses for camera color-match results
+    -- (see backend-architecture.md) — one formula, not two, so "94% match" means the same
+    -- thing whether it came from a camera capture or an equivalencies lookup.
+    CAST(ROUND(100 - (pe.[DeltaE] * 10.0), 0) AS INT) AS [ConfidencePercent],
+    ROW_NUMBER() OVER (PARTITION BY pe.[SourcePaintId] ORDER BY pe.[DeltaE] ASC) AS [Rank]
+FROM [dbo].[PaintEquivalencies] pe
+JOIN [dbo].[vw_ActivePaints] ep ON ep.[Id] = pe.[EquivalentPaintId]
+JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = ep.[BrandId];
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_GetTopEquivalencies.sql
+CREATE OR ALTER PROCEDURE [dbo].[sp_GetTopEquivalencies]
+    @PaintId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT [EquivalentPaintId], [EquivalentPaintName], [EquivalentPaintBrand], [DeltaE], [ConfidencePercent]
+    FROM [dbo].[vw_TopPaintEquivalencies]
+    WHERE [SourcePaintId] = @PaintId AND [Rank] <= 3
+    ORDER BY [Rank];
+END
+```
+
+`ConfidencePercent` is clamped implicitly by the ΔE values this table actually contains (recompute only ever stores plausible matches — see [messaging.md](../architecture/messaging.md)'s equivalency-recompute job); if a future data quality issue ever produced a `DeltaE` over 10, this formula would need an explicit `CASE`/`GREATEST(0, ...)` clamp — worth a note for whoever wires up `sp_FindEquivalentPaints`'s own confidence calculation, since it's the same formula and should stay identical in both places, not drift into two slightly-different mappings.
+
+## Color difference: ΔE2000
+
+Every color comparison in Colorly — live camera matches (`sp_FindEquivalentPaints`) and the precomputed brand equivalents in `PaintEquivalencies` — uses **CIEDE2000**, one function for both, so a "94% match" means the same thing everywhere. ΔE2000 replaced the earlier ΔE76 (straight-line Lab distance), which ranks blues, near-greys and saturated colors less like the eye does (see [camera-color-extraction.md](../frontend/camera-color-extraction.md#how-closest-is-measured-δe2000)).
+
+```sql
+-- database/repeatable/Functions/R__fn_DeltaE2000.sql — CIEDE2000 (Sharma, Wu & Dalal 2005), kL = kC = kH = 1
+CREATE OR ALTER FUNCTION [dbo].[fn_DeltaE2000]
+    (@L1 FLOAT, @a1 FLOAT, @b1 FLOAT, @L2 FLOAT, @a2 FLOAT, @b2 FLOAT)
+RETURNS FLOAT
+WITH SCHEMABINDING
+AS
+BEGIN
+    DECLARE @p25 FLOAT = POWER(CAST(25 AS FLOAT), 7);
+    DECLARE @Cbar FLOAT = (SQRT(@a1 * @a1 + @b1 * @b1) + SQRT(@a2 * @a2 + @b2 * @b2)) / 2;
+    DECLARE @G FLOAT = 0.5 * (1 - SQRT(POWER(@Cbar, 7) / (POWER(@Cbar, 7) + @p25)));
+    DECLARE @a1p FLOAT = (1 + @G) * @a1, @a2p FLOAT = (1 + @G) * @a2;
+    DECLARE @C1p FLOAT = SQRT(@a1p * @a1p + @b1 * @b1), @C2p FLOAT = SQRT(@a2p * @a2p + @b2 * @b2);
+    DECLARE @h1p FLOAT = CASE WHEN @a1p = 0 AND @b1 = 0 THEN 0 ELSE DEGREES(ATN2(@b1, @a1p)) END;
+    DECLARE @h2p FLOAT = CASE WHEN @a2p = 0 AND @b2 = 0 THEN 0 ELSE DEGREES(ATN2(@b2, @a2p)) END;
+    IF @h1p < 0 SET @h1p += 360;
+    IF @h2p < 0 SET @h2p += 360;
+
+    DECLARE @dLp FLOAT = @L2 - @L1, @dCp FLOAT = @C2p - @C1p, @dhDeg FLOAT = 0;
+    IF @C1p * @C2p <> 0
+        SET @dhDeg = CASE WHEN ABS(@h2p - @h1p) <= 180 THEN @h2p - @h1p
+                        WHEN @h2p - @h1p > 180 THEN @h2p - @h1p - 360
+                        ELSE @h2p - @h1p + 360 END;
+    DECLARE @dHp FLOAT = 2 * SQRT(@C1p * @C2p) * SIN(RADIANS(@dhDeg / 2));
+
+    DECLARE @Lbp FLOAT = (@L1 + @L2) / 2, @Cbp FLOAT = (@C1p + @C2p) / 2, @hbp FLOAT;
+    SET @hbp = CASE WHEN @C1p * @C2p = 0 THEN @h1p + @h2p
+                    WHEN ABS(@h1p - @h2p) <= 180 THEN (@h1p + @h2p) / 2
+                    WHEN @h1p + @h2p < 360 THEN (@h1p + @h2p + 360) / 2
+                    ELSE (@h1p + @h2p - 360) / 2 END;
+
+    DECLARE @T FLOAT = 1 - 0.17 * COS(RADIANS(@hbp - 30)) + 0.24 * COS(RADIANS(2 * @hbp))
+                         + 0.32 * COS(RADIANS(3 * @hbp + 6)) - 0.20 * COS(RADIANS(4 * @hbp - 63));
+    DECLARE @dTheta FLOAT = 30 * EXP(-POWER((@hbp - 275) / 25, 2));
+    DECLARE @RC FLOAT = 2 * SQRT(POWER(@Cbp, 7) / (POWER(@Cbp, 7) + @p25));
+    DECLARE @SL FLOAT = 1 + (0.015 * POWER(@Lbp - 50, 2)) / SQRT(20 + POWER(@Lbp - 50, 2));
+    DECLARE @SC FLOAT = 1 + 0.045 * @Cbp;
+    DECLARE @SH FLOAT = 1 + 0.015 * @Cbp * @T;
+    DECLARE @RT FLOAT = -SIN(RADIANS(2 * @dTheta)) * @RC;
+
+    RETURN SQRT(POWER(@dLp / @SL, 2) + POWER(@dCp / @SC, 2) + POWER(@dHp / @SH, 2)
+                + @RT * (@dCp / @SC) * (@dHp / @SH));
+END
+```
+
+```sql
+-- database/repeatable/Functions/R__fn_RGBtoLAB.sql — sRGB (0-255) to CIELAB, D65 white point
+CREATE OR ALTER FUNCTION [dbo].[fn_RGBtoLAB] (@R INT, @G INT, @B INT)
+RETURNS TABLE
+WITH SCHEMABINDING
+AS
+RETURN
+    WITH lin AS (       -- undo the sRGB gamma curve
+        SELECT
+            CASE WHEN @R / 255.0E0 <= 0.04045 THEN @R / 255.0E0 / 12.92E0 ELSE POWER((@R / 255.0E0 + 0.055E0) / 1.055E0, 2.4E0) END AS r,
+            CASE WHEN @G / 255.0E0 <= 0.04045 THEN @G / 255.0E0 / 12.92E0 ELSE POWER((@G / 255.0E0 + 0.055E0) / 1.055E0, 2.4E0) END AS g,
+            CASE WHEN @B / 255.0E0 <= 0.04045 THEN @B / 255.0E0 / 12.92E0 ELSE POWER((@B / 255.0E0 + 0.055E0) / 1.055E0, 2.4E0) END AS b
+    ),
+    xyz AS (            -- linear RGB to XYZ, divided by the D65 white point
+        SELECT
+            (0.4124564E0 * r + 0.3575761E0 * g + 0.1804375E0 * b) / 0.95047E0 AS x,
+            (0.2126729E0 * r + 0.7151522E0 * g + 0.0721750E0 * b)             AS y,
+            (0.0193339E0 * r + 0.1191920E0 * g + 0.9503041E0 * b) / 1.08883E0 AS z
+        FROM lin
+    ),
+    f AS (
+        SELECT
+            CASE WHEN x > 0.008856E0 THEN POWER(x, 1.0E0 / 3) ELSE 7.787E0 * x + 16.0E0 / 116 END AS fx,
+            CASE WHEN y > 0.008856E0 THEN POWER(y, 1.0E0 / 3) ELSE 7.787E0 * y + 16.0E0 / 116 END AS fy,
+            CASE WHEN z > 0.008856E0 THEN POWER(z, 1.0E0 / 3) ELSE 7.787E0 * z + 16.0E0 / 116 END AS fz
+        FROM xyz
+    )
+    SELECT 116 * fy - 16 AS [L], 500 * (fx - fy) AS [A], 200 * (fy - fz) AS [B]
+    FROM f;
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_FindEquivalentPaints.sql — camera color match
+CREATE OR ALTER PROCEDURE [dbo].[sp_FindEquivalentPaints]
+    @RgbR INT, @RgbG INT, @RgbB INT,
+    @DeltaEThreshold FLOAT = 5.0,
+    @TargetBrandId INT = NULL          -- recipe conversion: only paints of this brand
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @L FLOAT, @A FLOAT, @B FLOAT;
+    SELECT @L = [L], @A = [A], @B = [B] FROM [dbo].[fn_RGBtoLAB](@RgbR, @RgbG, @RgbB);  -- inline table-valued function, sRGB D65
+
+    SELECT TOP (10) m.[PaintId], m.[Brand], m.[Name], m.[DeltaE],
+           CAST(ROUND(100 - (m.[DeltaE] * 10.0), 0) AS INT) AS [Confidence],    -- same formula as vw_TopPaintEquivalencies
+           CASE WHEN m.[DeltaE] <= 1 THEN 'Imperceptible'                         -- enum keys, never display text
+                WHEN m.[DeltaE] <= 2 THEN 'ExcellentMatch'                        -- (see localization-strategy.md)
+                WHEN m.[DeltaE] <= 5 THEN 'GoodMatch'
+                ELSE 'PoorMatch' END AS [MatchQuality]
+    FROM (
+        SELECT p.[Id] AS [PaintId], b.[Name] AS [Brand], p.[Name],
+               [dbo].[fn_DeltaE2000](@L, @A, @B, p.[LabL], p.[LabA], p.[LabB]) AS [DeltaE]
+        FROM [dbo].[vw_ActivePaints] p
+        JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+        WHERE @TargetBrandId IS NULL OR p.[BrandId] = @TargetBrandId
+    ) m
+    WHERE m.[DeltaE] <= @DeltaEThreshold
+    ORDER BY m.[DeltaE];
+END
+```
+
+- **Cost**: ΔE2000 is computed for every active paint on each call: about 500 rows of arithmetic, well within the < 200 ms target, and results are cached in Redis for an hour ([caching-strategy.md](../architecture/caching-strategy.md)). Azure SQL can inline scalar functions like this one *(confirm in the plan)*; if the catalog grows into many thousands of paints, add a cheap pre-filter on the indexed Lab columns before computing ΔE2000.
+- **Thresholds**: the existing scale still fits ΔE2000 (about 1 = barely noticeable, 2 = very close, 5 = a visible but acceptable substitute), so `DeltaEThreshold = 5` and the `MatchQuality` buckets are unchanged. Re-check them against real captures in the setup spike, because ΔE2000 values are generally smaller than ΔE76 values for the same pair of colors.
+- **Equivalents**: the equivalency-recompute job ([messaging.md](../architecture/messaging.md)) uses the same function to fill `PaintEquivalencies.DeltaE`. Because nothing is deployed yet, no recompute of existing data is needed; once data exists, a formula change means re-running the job for the whole catalog.
+- **Tests**: `fn_DeltaE2000` is checked in `Colorly.Api.IntegrationTests` against the 34 published reference pairs from Sharma et al. (2005), to 4 decimal places ([testing-strategy.md](../testing/testing-strategy.md)).
+
+## Recipe visibility: owner only
+
+Every recipe is private to the user who created it. There is no public flag, no public view and no search index of recipes, so there is exactly one rule to enforce, in one place:
+
+- **Every recipe read is scoped to the caller inside the stored procedure** — `sp_ListUserRecipes` and `sp_GetRecipeById` both take `@UserId` and filter `WHERE [UserId] = @UserId` against `vw_ActiveRecipes`. The handler passes the caller's `oid` from the token, never a user id from the request.
+- **One exception: an Admin** can read any recipe by id (support, and investigating a report about an account). `sp_GetRecipeById` takes `@IsAdmin BIT` and skips the owner filter when it's set; the handler sets it from the token's role claim.
+- **Not found, not forbidden.** A recipe id that exists but belongs to someone else returns **404**, exactly like an id that never existed, so ids can't be enumerated to learn which exist. The procedure simply returns no row; there is no separate ownership branch that could leak a 403.
+- **Writes are scoped the same way**: `sp_UpdateRecipe` and `sp_DeleteRecipe` include `AND [UserId] = @UserId` in their `WHERE` clause and report zero affected rows as not found.
+
+`ConvertRecipe` reads the recipe through the same owner-scoped `sp_GetRecipeById`, so a user can only convert their own recipes.
+
+### Reading, updating and deleting a recipe
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_GetRecipeById.sql — two result sets: the recipe, then its ingredients
+CREATE OR ALTER PROCEDURE [dbo].[sp_GetRecipeById]
+    @RecipeId INT,
+    @UserId NVARCHAR(450),
+    @IsAdmin BIT = 0
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT r.[Id], r.[UserId], r.[Name], r.[Description], r.[CreatedAt], r.[UpdatedAt]
+    FROM [dbo].[vw_ActiveRecipes] r
+    WHERE r.[Id] = @RecipeId AND (r.[UserId] = @UserId OR @IsAdmin = 1);
+
+    -- Reads the Paints base table on purpose: a paint later removed from the catalog must stay in
+    -- the recipes that use it, or their ratios no longer add up to 1.
+    SELECT i.[PaintId], i.[Ratio], i.[Order], p.*, b.[Name] AS [Brand]
+    FROM [dbo].[RecipeIngredients] i
+    JOIN [dbo].[vw_ActiveRecipes] r ON r.[Id] = i.[RecipeId]
+    JOIN [dbo].[Paints] p ON p.[Id] = i.[PaintId]
+    JOIN [dbo].[Brands] b ON b.[Id] = p.[BrandId]
+    WHERE r.[Id] = @RecipeId AND (r.[UserId] = @UserId OR @IsAdmin = 1)
+    ORDER BY i.[Order];
+END
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_UpdateRecipe.sql — returns AffectedRows; 0 means "not found" (404)
+CREATE OR ALTER PROCEDURE [dbo].[sp_UpdateRecipe]
+    @RecipeId INT,
+    @UserId NVARCHAR(450),
+    @Name NVARCHAR(64),
+    @Description NVARCHAR(512) = NULL,
+    @Ingredients [dbo].[RecipeIngredientTableType] READONLY
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Rows INT;
+    BEGIN TRANSACTION;
+
+    BEGIN TRY
+        UPDATE [dbo].[PaintRecipes]
+        SET [Name] = @Name, [Description] = @Description, [UpdatedAt] = GETUTCDATE()
+        WHERE [Id] = @RecipeId AND [UserId] = @UserId AND [IsDeleted] = 0;
+        SET @Rows = @@ROWCOUNT;
+
+        IF @Rows = 1
+        BEGIN
+            DELETE FROM [dbo].[RecipeIngredients] WHERE [RecipeId] = @RecipeId;
+            INSERT INTO [dbo].[RecipeIngredients] ([RecipeId], [PaintId], [Ratio], [Order])
+            SELECT @RecipeId, [PaintId], [Ratio], [Order] FROM @Ingredients;
+        END
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+
+    SELECT @Rows AS [AffectedRows];
+END
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_DeleteRecipe.sql — soft delete, owner only; returns AffectedRows
+CREATE OR ALTER PROCEDURE [dbo].[sp_DeleteRecipe] @RecipeId INT, @UserId NVARCHAR(450)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE [dbo].[PaintRecipes]
+    SET [IsDeleted] = 1, [UpdatedAt] = GETUTCDATE()
+    WHERE [Id] = @RecipeId AND [UserId] = @UserId AND [IsDeleted] = 0;
+    SELECT @@ROWCOUNT AS [AffectedRows];
+END
+```
+
+## Favorite paints
+
+`UserFavorites` is a list of **paints** a user has starred (the heart on a paint card), not recipes. Three small procedures:
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_AddFavoritePaint.sql — idempotent: favoriting twice is not an error
+CREATE OR ALTER PROCEDURE [dbo].[sp_AddFavoritePaint] @UserId NVARCHAR(450), @PaintId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM [dbo].[UserFavorites] WHERE [UserId] = @UserId AND [PaintId] = @PaintId)
+       AND EXISTS (SELECT 1 FROM [dbo].[vw_ActivePaints] WHERE [Id] = @PaintId)
+        INSERT INTO [dbo].[UserFavorites] ([UserId], [PaintId]) VALUES (@UserId, @PaintId);
+END
+
+-- database/repeatable/StoredProcedures/R__sp_RemoveFavoritePaint.sql — a hard delete, see "Soft-delete audit"
+CREATE OR ALTER PROCEDURE [dbo].[sp_RemoveFavoritePaint] @UserId NVARCHAR(450), @PaintId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DELETE FROM [dbo].[UserFavorites] WHERE [UserId] = @UserId AND [PaintId] = @PaintId;
+END
+
+-- database/repeatable/StoredProcedures/R__sp_ListFavoritePaints.sql
+CREATE OR ALTER PROCEDURE [dbo].[sp_ListFavoritePaints] @UserId NVARCHAR(450), @Skip INT = 0, @Take INT = 20
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT p.*, b.[Name] AS [Brand], f.[SavedAt]
+    FROM [dbo].[UserFavorites] f
+    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = f.[PaintId]
+    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    WHERE f.[UserId] = @UserId
+    ORDER BY f.[SavedAt] DESC
+    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
+END
+```
+
+- A paint an Admin later **removes** from the catalog (`IsDeleted = 1`) silently drops out of every favorites list through the `vw_ActivePaints` join; nothing needs to clean up `UserFavorites`.
+- A **discontinued** paint (`IsDiscontinued = 1`) stays in the list and shows its "Discontinued" tag, which is exactly when a painter wants to find its equivalents.
+
+## Existences: the user's paint stock
+
+`UserPaintInventory` holds the paints a user owns, filled mostly by the phone scanner (design: [existences.md](../architecture/existences.md)). Like favorites it's private to its user and every procedure takes the caller's `@UserId`.
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_FindPaintByBarcode.sql — @Barcode arrives already normalized by the API
+CREATE OR ALTER PROCEDURE [dbo].[sp_FindPaintByBarcode] @Barcode NVARCHAR(14), @UserId NVARCHAR(450) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT p.*, b.[Name] AS [Brand],
+           CAST(CASE WHEN i.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsInInventory]
+    FROM [dbo].[vw_ActivePaints] p
+    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    LEFT JOIN [dbo].[UserPaintInventory] i ON i.[PaintId] = p.[Id] AND i.[UserId] = @UserId
+    WHERE p.[Barcode] = @Barcode;
+END
+
+-- database/migrations/V2__add_code_list_type.sql
+CREATE TYPE [dbo].[CodeListTableType] AS TABLE ([Code] NVARCHAR(32) NOT NULL);
+
+-- database/repeatable/StoredProcedures/R__sp_FindPaintsByBrandCode.sql — used by OCR (every candidate token, up to 50) and manual entry (one).
+-- No per-brand rules: tokens that aren't product codes (volumes, lot numbers) simply match nothing.
+CREATE OR ALTER PROCEDURE [dbo].[sp_FindPaintsByBrandCode]
+    @Codes [dbo].[CodeListTableType] READONLY,   -- normalized: upper case, no spaces/dots/dashes
+    @BrandId INT = NULL,                         -- manual entry: the chosen brand; OCR: NULL
+    @PreferredBrandId INT = NULL,                -- OCR: a brand whose name appeared in the text ranks first
+    @UserId NVARCHAR(450) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT TOP (10) p.*, b.[Name] AS [Brand],
+           CAST(CASE WHEN i.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsInInventory]
+    FROM [dbo].[vw_ActivePaints] p
+    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    JOIN @Codes c ON c.[Code] = p.[BrandCodeNormalized]
+    LEFT JOIN [dbo].[UserPaintInventory] i ON i.[PaintId] = p.[Id] AND i.[UserId] = @UserId
+    WHERE @BrandId IS NULL OR p.[BrandId] = @BrandId
+    ORDER BY CASE WHEN p.[BrandId] = @PreferredBrandId THEN 0 ELSE 1 END, b.[Name], p.[Name];
+END
+
+-- database/repeatable/StoredProcedures/R__sp_AddToInventory.sql — idempotent: adding an owned paint again is a no-op
+CREATE OR ALTER PROCEDURE [dbo].[sp_AddToInventory] @UserId NVARCHAR(450), @PaintId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM [dbo].[UserPaintInventory] WHERE [UserId] = @UserId AND [PaintId] = @PaintId)
+       AND EXISTS (SELECT 1 FROM [dbo].[vw_ActivePaints] WHERE [Id] = @PaintId)
+        INSERT INTO [dbo].[UserPaintInventory] ([UserId], [PaintId]) VALUES (@UserId, @PaintId);
+END
+
+-- database/repeatable/StoredProcedures/R__sp_RemoveFromInventory.sql — a hard delete, see "Soft-delete audit"
+CREATE OR ALTER PROCEDURE [dbo].[sp_RemoveFromInventory] @UserId NVARCHAR(450), @PaintId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DELETE FROM [dbo].[UserPaintInventory] WHERE [UserId] = @UserId AND [PaintId] = @PaintId;
+END
+
+-- database/repeatable/StoredProcedures/R__sp_ListInventory.sql — everything one Existences row shows, in one query
+CREATE OR ALTER PROCEDURE [dbo].[sp_ListInventory] @UserId NVARCHAR(450), @Skip INT = 0, @Take INT = 50
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT p.[Id] AS [PaintId], p.[Name], p.[HexCode], p.[BrandCode], p.[IsDiscontinued],
+           b.[Name] AS [Brand], i.[AddedAt],
+           CAST(CASE WHEN f.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsFavorite],
+           COUNT(*) OVER () AS [Total]
+    FROM [dbo].[UserPaintInventory] i
+    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = i.[PaintId]
+    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    LEFT JOIN [dbo].[UserFavorites] f ON f.[UserId] = i.[UserId] AND f.[PaintId] = i.[PaintId]
+    WHERE i.[UserId] = @UserId
+    ORDER BY i.[AddedAt] DESC
+    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
+END
+```
+
+- **Favorite and owned are independent.** A paint can be owned, favorited, both or neither; the heart on an Existences row writes to `UserFavorites` through the normal favorite-paint procedures.
+- A paint **removed from the catalog** drops out of everyone's Existences through `vw_ActivePaints` (the row stays, invisible, like favorites). A **discontinued** paint stays and shows its tag.
+- `Paints.Barcode` and `Paints.BrandCode` are only useful if the catalog import fills them; see [database-seeding.md](../workflows/database-seeding.md) and the open item in [existences.md](../architecture/existences.md#data).
+- The unique indexes also apply to soft-deleted paints, so re-importing a paint that was removed must restore the old row (`sp_UpsertPaint` does, by matching on brand + brand code) rather than insert a second one.
+
+## Soft-delete filtering: query the views, not the tables
+
+Dapper has no EF-style global query filter — a raw `SELECT * FROM Paints` doesn't know to exclude `IsDeleted = 1` rows, and nothing stops a new stored procedure from forgetting the `WHERE` clause. Rather than relying on every author remembering it, the filter is baked into a view once:
+
+```sql
+-- database/repeatable/Views/R__vw_ActivePaints.sql
+CREATE OR ALTER VIEW [dbo].[vw_ActivePaints] AS
+SELECT * FROM [dbo].[Paints] WHERE [IsDeleted] = 0;
+
+-- database/repeatable/Views/R__vw_ActiveUsers.sql
+CREATE OR ALTER VIEW [dbo].[vw_ActiveUsers] AS
+SELECT * FROM [dbo].[Users] WHERE [IsDeleted] = 0;
+
+-- database/repeatable/Views/R__vw_ActiveRecipes.sql
+CREATE OR ALTER VIEW [dbo].[vw_ActiveRecipes] AS
+SELECT * FROM [dbo].[PaintRecipes] WHERE [IsDeleted] = 0;
+
+-- database/repeatable/Views/R__vw_ActiveBrands.sql
+CREATE OR ALTER VIEW [dbo].[vw_ActiveBrands] AS
+SELECT * FROM [dbo].[Brands] WHERE [IsDeleted] = 0;
+```
+
+**Convention: every read-only stored procedure selects from `vw_ActivePaints`/`vw_ActiveUsers`/`vw_ActiveRecipes`/`vw_ActiveBrands`, never the base tables directly.** Writes (`INSERT`/`UPDATE`, including the soft-delete itself) still target the base table — a view over a single table with no `WITH CHECK OPTION` complexity is updatable, but going through the base table for writes keeps intent obvious. This is a one-line change per new read procedure (`FROM Paints` → `FROM vw_ActivePaints`) instead of a `WHERE IsDeleted = 0` that's easy to omit, and it's the enforcement point a `cqrs-reviewer` agent pass (see [../claude-code/claude-code-setup.md](../claude-code/claude-code-setup.md)) can check for mechanically: any repeatable stored procedure selecting directly from `Paints`, `Users`, `PaintRecipes`, or `Brands` is the review flag. (`sp_UpsertUser` is the one documented exception, see above.)
+
+`PaintEquivalencies`/`RecipeIngredients`/`UserFavorites`/`UserPaintInventory` are the tables with no soft-delete column, and deliberately so: they're child/join rows with no independent existence (an ingredient row is meaningless without its recipe, a favorite or an owned paint is a list toggle, not user-generated content someone might want restored or need an audit trail for) — see "Soft-delete audit: what gets one, what doesn't" below for the full reasoning. A `PaintRecipes` row belonging to a suspended user is still in the table; the user just can't use the app while suspended.
+
+## Soft-delete audit: what gets one, what doesn't
+
+Every removal a user or Admin can trigger in this app, and how it's actually implemented — added here because "make sure deletions are soft-delete" is easy to state and easy to apply inconsistently:
+
+| Action | Mechanism | Table/column |
+|---|---|---|
+| Admin suspends a user | Soft delete | `Users.IsDeleted = 1`, via `sp_SuspendUser` (below). Their recipes, favorites and Existences are untouched, so restoring the account restores everything |
+| User self-erasure (GDPR) | Soft delete + anonymize | `Users.IsDeleted = 1` + PII columns overwritten, their recipes soft-deleted and their favorites and Existences hard-deleted, via `sp_EraseUser` — see [../auth/authentication-strategy.md](../auth/authentication-strategy.md#gdpr-erasure-anonymize-dont-just-suspend) |
+| Admin discontinues a paint | Soft delete (business-meaning flag, not removal) | `Paints.IsDiscontinued = 1` |
+| Admin removes a paint from the catalog | Soft delete | `Paints.IsDeleted = 1` |
+| Admin retires a brand from new-item pickers | Neither — a business-meaning flag, not a delete | `Brands.IsActive = 0` (mirrors `Paints.IsDiscontinued`'s reasoning — a retired brand's existing paints/recipes keep their FK, it just stops appearing as an option going forward) |
+| Admin removes a brand entirely (mis-entered, duplicate) | Soft delete | `Brands.IsDeleted = 1` |
+| Owner deletes their own recipe | Soft delete | `PaintRecipes.IsDeleted = 1`, via `sp_DeleteRecipe` (owner-scoped, see "Recipe visibility" above) |
+| User un-favorites a paint | **Hard delete** (deliberate exception) | `DELETE FROM UserFavorites`, via `sp_RemoveFavoritePaint` |
+| User removes a paint from Existences | **Hard delete** (deliberate exception) | `DELETE FROM UserPaintInventory`, via `sp_RemoveFromInventory` |
+| A recipe's ingredient rows, when the recipe itself is soft-deleted | **Left as-is, not separately soft-deleted** | `RecipeIngredients` — invisible anyway once `vw_ActiveRecipes` excludes the parent |
+
+**Why `UserFavorites` and `UserPaintInventory` stay hard-deletable**: neither is user-generated content — a favorite is a preference toggle (♥ / not ♥) and an owned paint is a checklist entry, with no audit or "what did this used to say" value in keeping a row around. The line this project draws: **soft-delete applies to content someone authored** (a recipe) and to **account-level state** (a user), not to a relationship toggle.
+
+**Why `RecipeIngredients` needs nothing of its own**: it has no independent visibility — every read path reaches it through its parent `PaintRecipes` row, and `vw_ActiveRecipes` already hides a soft-deleted recipe's ingredients as a side effect. Giving it its own `IsDeleted` would be a flag nothing ever checks.
+
+**GDPR and soft-deleted recipe text** *(open item)*: erasure soft-deletes the user's recipes, so their names and descriptions remain in the table. Nobody else can see them, and `UserId` points at an anonymized row, but free-text recipe content could itself contain personal data. Decide before launch whether erasure should also blank `Name`/`Description` or hard-delete the recipes (the soft-delete rule exists for recoverability, which an erasure request explicitly doesn't want).
+
+### Suspending a user
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_SuspendUser.sql
+CREATE OR ALTER PROCEDURE [dbo].[sp_SuspendUser]
+    @UserId NVARCHAR(450),
+    @SuspendedBy NVARCHAR(450)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE [dbo].[Users]
+    SET [IsDeleted] = 1, [UpdatedBy] = @SuspendedBy, [UpdatedAt] = GETUTCDATE()
+    WHERE [Id] = @UserId;
+END
+```
+
+A single update, no cascade. The earlier version also soft-deleted the user's comments in the same transaction; with comments gone there's nothing else visible to other users that a suspension needs to hide, since recipes are already private.
+
+### Erasing an account (GDPR)
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_EraseUser.sql — see docs/auth/authentication-strategy.md
+CREATE OR ALTER PROCEDURE [dbo].[sp_EraseUser] @UserId NVARCHAR(450)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+
+    BEGIN TRY
+        UPDATE [dbo].[Users]
+        SET [Email] = CONCAT('erased-', LEFT(@UserId, 200), '@deleted.local'),
+            [Username] = 'Deleted User',
+            [AvatarPath] = NULL,
+            [IsDeleted] = 1,
+            [UpdatedBy] = @UserId,
+            [UpdatedAt] = GETUTCDATE()
+        WHERE [Id] = @UserId;
+
+        UPDATE [dbo].[PaintRecipes]
+        SET [IsDeleted] = 1, [UpdatedAt] = GETUTCDATE()
+        WHERE [UserId] = @UserId AND [IsDeleted] = 0;
+
+        DELETE FROM [dbo].[UserFavorites] WHERE [UserId] = @UserId;
+        DELETE FROM [dbo].[UserPaintInventory] WHERE [UserId] = @UserId;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END
+```
+
+### Profile photo
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_UpdateUserAvatar.sql
+CREATE OR ALTER PROCEDURE [dbo].[sp_UpdateUserAvatar] @UserId NVARCHAR(450), @AvatarPath NVARCHAR(200)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE [dbo].[Users]
+    SET [AvatarPath] = @AvatarPath, [UpdatedBy] = @UserId, [UpdatedAt] = GETUTCDATE()
+    WHERE [Id] = @UserId AND [IsDeleted] = 0;
+END
+```
+
+## Catalog: brands, paint reads and import
+
+The app's database role can only `EXECUTE` (see the role at the end of the DDL), so every read needs a procedure too: a plain `SELECT` from a view fails in the deployed app, even though it works locally when connected as `sa`.
+
+```sql
+-- database/migrations/V4__seed_brands.sql — reference data, so it ships as a migration
+INSERT INTO [dbo].[Brands] ([Name], [Slug]) VALUES
+    (N'Vallejo', N'vallejo'),
+    (N'AK', N'ak'),
+    (N'Monument', N'monument'),
+    (N'Citadel', N'citadel'),
+    (N'Green Stuff World', N'green-stuff-world');
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_ListBrands.sql — the brand pickers and the catalog import
+CREATE OR ALTER PROCEDURE [dbo].[sp_ListBrands] @ActiveOnly BIT = 1
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT [Id], [Name], [Slug], [LogoUrl], [IsActive]
+    FROM [dbo].[vw_ActiveBrands]
+    WHERE @ActiveOnly = 0 OR [IsActive] = 1
+    ORDER BY [Name];
+END
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_GetPaintById.sql — paint detail
+CREATE OR ALTER PROCEDURE [dbo].[sp_GetPaintById] @PaintId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT p.*, b.[Name] AS [Brand]
+    FROM [dbo].[vw_ActivePaints] p
+    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    WHERE p.[Id] = @PaintId;
+END
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_ListPaints.sql — paged read of the whole catalog, for the search reindex
+CREATE OR ALTER PROCEDURE [dbo].[sp_ListPaints] @Skip INT = 0, @Take INT = 500
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT p.*, b.[Name] AS [Brand]
+    FROM [dbo].[vw_ActivePaints] p
+    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    ORDER BY p.[Id]
+    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
+END
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_UpsertPaint.sql — catalog import; returns the paint's Id.
+-- Matches on brand + normalized brand code when there is a code, else brand + name.
+CREATE OR ALTER PROCEDURE [dbo].[sp_UpsertPaint]
+    @BrandId INT,
+    @Name NVARCHAR(64),
+    @RgbR SMALLINT, @RgbG SMALLINT, @RgbB SMALLINT,
+    @L DECIMAL(5,2), @A DECIMAL(5,2), @B DECIMAL(5,2),
+    @HexCode NVARCHAR(8),
+    @BrandCode NVARCHAR(32) = NULL,
+    @Barcode NVARCHAR(14) = NULL,
+    @Finish NVARCHAR(64) = NULL,
+    @ReleasedYear SMALLINT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    DECLARE @Id INT;
+    DECLARE @Code NVARCHAR(32) = UPPER(REPLACE(REPLACE(REPLACE(@BrandCode, ' ', ''), '.', ''), '-', ''));
+    BEGIN TRANSACTION;
+
+    BEGIN TRY
+        IF @Code IS NOT NULL
+            SELECT @Id = [Id] FROM [dbo].[Paints] WITH (UPDLOCK, HOLDLOCK)
+            WHERE [BrandId] = @BrandId AND [BrandCodeNormalized] = @Code;
+        ELSE
+            SELECT TOP (1) @Id = [Id] FROM [dbo].[Paints] WITH (UPDLOCK, HOLDLOCK)
+            WHERE [BrandId] = @BrandId AND [Name] = @Name
+            ORDER BY [IsDeleted], [Id];
+
+        IF @Id IS NULL
+        BEGIN
+            INSERT INTO [dbo].[Paints] ([BrandId], [Name], [RgbR], [RgbG], [RgbB], [LabL], [LabA], [LabB],
+                                        [HexCode], [BrandCode], [Barcode], [Finish], [ReleasedYear])
+            VALUES (@BrandId, @Name, @RgbR, @RgbG, @RgbB, @L, @A, @B,
+                    @HexCode, @BrandCode, @Barcode, @Finish, @ReleasedYear);
+            SET @Id = SCOPE_IDENTITY();
+        END
+        ELSE
+            -- IsDeleted = 0 restores a removed paint. A blank CSV cell never erases a stored value.
+            UPDATE [dbo].[Paints]
+            SET [Name] = @Name, [RgbR] = @RgbR, [RgbG] = @RgbG, [RgbB] = @RgbB,
+                [LabL] = @L, [LabA] = @A, [LabB] = @B, [HexCode] = @HexCode,
+                [BrandCode] = COALESCE(@BrandCode, [BrandCode]),
+                [Barcode] = COALESCE(@Barcode, [Barcode]),
+                [Finish] = COALESCE(@Finish, [Finish]),
+                [ReleasedYear] = COALESCE(@ReleasedYear, [ReleasedYear]),
+                [IsDeleted] = 0, [UpdatedAt] = GETUTCDATE()
+            WHERE [Id] = @Id;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+
+    SELECT @Id AS [PaintId];
+END
+```
+
+## Catalog import results
+
+One row per CSV line that has been processed, with the reason when it failed. A retried batch overwrites its own rows, so counts stay right. See [database-seeding.md](../workflows/database-seeding.md).
+
+```sql
+-- database/migrations/V5__catalog_import.sql
+CREATE TABLE [dbo].[CatalogImports] (
+    [Id] INT IDENTITY(1,1) PRIMARY KEY,
+    [FileName] NVARCHAR(260) NOT NULL,
+    [TotalRows] INT NOT NULL,
+    [CreatedBy] NVARCHAR(450) NOT NULL,
+    [CreatedAt] DATETIME DEFAULT GETUTCDATE(),
+    CONSTRAINT [FK_ImportUser] FOREIGN KEY ([CreatedBy]) REFERENCES [Users]([Id])
+);
+
+CREATE TABLE [dbo].[CatalogImportRows] (
+    [ImportId] INT NOT NULL,
+    [RowNumber] INT NOT NULL,               -- line number in the CSV file; the header is line 1
+    [BrandName] NVARCHAR(200) NULL,         -- as written in the file
+    [PaintName] NVARCHAR(200) NULL,
+    [Error] NVARCHAR(500) NULL,             -- NULL = imported
+    PRIMARY KEY ([ImportId], [RowNumber]),
+    CONSTRAINT [FK_ImportRow] FOREIGN KEY ([ImportId]) REFERENCES [CatalogImports]([Id])
+);
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_CreateCatalogImport.sql
+CREATE OR ALTER PROCEDURE [dbo].[sp_CreateCatalogImport]
+    @FileName NVARCHAR(260), @TotalRows INT, @UserId NVARCHAR(450)
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO [dbo].[CatalogImports] ([FileName], [TotalRows], [CreatedBy]) VALUES (@FileName, @TotalRows, @UserId);
+    SELECT CAST(SCOPE_IDENTITY() AS INT) AS [ImportId];
+END
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_SaveCatalogImportRow.sql — @Error NULL means the row was imported
+CREATE OR ALTER PROCEDURE [dbo].[sp_SaveCatalogImportRow]
+    @ImportId INT, @RowNumber INT,
+    @BrandName NVARCHAR(200) = NULL, @PaintName NVARCHAR(200) = NULL,
+    @Error NVARCHAR(500) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+    UPDATE [dbo].[CatalogImportRows]
+    SET [BrandName] = @BrandName, [PaintName] = @PaintName, [Error] = @Error
+    WHERE [ImportId] = @ImportId AND [RowNumber] = @RowNumber;
+
+    IF @@ROWCOUNT = 0
+        INSERT INTO [dbo].[CatalogImportRows] ([ImportId], [RowNumber], [BrandName], [PaintName], [Error])
+        VALUES (@ImportId, @RowNumber, @BrandName, @PaintName, @Error);
+END
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_GetCatalogImport.sql — two result sets: the summary, then the failed rows
+CREATE OR ALTER PROCEDURE [dbo].[sp_GetCatalogImport] @ImportId INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT i.[Id], i.[FileName], i.[CreatedAt], i.[TotalRows],
+           COUNT(CASE WHEN r.[RowNumber] IS NOT NULL AND r.[Error] IS NULL THEN 1 END) AS [Succeeded],
+           COUNT(CASE WHEN r.[Error] IS NOT NULL THEN 1 END) AS [Failed]
+    FROM [dbo].[CatalogImports] i
+    LEFT JOIN [dbo].[CatalogImportRows] r ON r.[ImportId] = i.[Id]
+    WHERE i.[Id] = @ImportId
+    GROUP BY i.[Id], i.[FileName], i.[CreatedAt], i.[TotalRows];
+
+    SELECT [RowNumber], [BrandName], [PaintName], [Error]
+    FROM [dbo].[CatalogImportRows]
+    WHERE [ImportId] = @ImportId AND [Error] IS NOT NULL
+    ORDER BY [RowNumber];
+END
+```
+
+## Pagination: implemented at the database level, the API is a thin passthrough
+
+Every list endpoint (own recipes, favorite paints, Existences, Admin user search, paint search) accepts `skip`/`take` at the API layer (see [../api/api-contract.md](../api/api-contract.md)), but the actual paging work — the part that determines whether this scales — happens inside the stored procedure via `OFFSET`/`FETCH`, backed by an index that already matches the sort order. The API layer never fetches a full result set and slices it in C#:
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_ListUserRecipes.sql
+CREATE OR ALTER PROCEDURE [dbo].[sp_ListUserRecipes]
+    @UserId NVARCHAR(450),
+    @Skip INT = 0,
+    @Take INT = 20
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT r.[Id], r.[Name], r.[Description], r.[CreatedAt], r.[UpdatedAt],
+           COUNT(*) OVER () AS [Total]
+    FROM [dbo].[vw_ActiveRecipes] r
+    WHERE r.[UserId] = @UserId
+    ORDER BY r.[CreatedAt] DESC          -- matches idx_user_recipes exactly, so this is an index-ordered scan, not a sort
+    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
+END
+```
+
+**Why DB-level `OFFSET`/`FETCH`, not app-level slicing**: the alternative — `SELECT *` into Dapper and taking `.Skip(skip).Take(take)` in C# — pulls the *entire* result across the wire on every page request, which defeats the point of paginating at all once a user's recipe count or the paint catalog grows. `OFFSET`/`FETCH` lets SQL Server stop scanning as soon as it has enough rows, and `idx_user_recipes` (`UserId`, `CreatedAt DESC`) already matches the query's `WHERE` and `ORDER BY`, so this is a cheap, index-ordered read, not a sort-then-skip.
+
+**Why plain offset paging is fine for MVP, not keyset/cursor pagination**: keyset pagination (`WHERE CreatedAt < @lastSeenCreatedAt`) avoids the classic "`OFFSET 100000`" performance cliff on very deep pages, but that cliff only matters at a row count this app doesn't have — one painter's recipes, their favorites and the ~500-paint catalog are all small enough that `OFFSET`/`FETCH` against an already-matching index stays fast at any page depth a real user would ever click to. Revisit only if the catalog size grows by an order of magnitude and `OFFSET`/`FETCH` starts showing up in [database-telemetry.md](../observability/database-telemetry.md)'s regression detection — don't build cursor pagination pre-emptively for volumes that don't exist yet.
+
+**Paint search itself runs entirely on Meilisearch, not this pattern**: Meilisearch's own `/search` endpoint takes the equivalent `offset`/`limit` parameters and does the same index-ordered paging internally, so the API layer's `skip`/`take` passthrough doesn't change — only which system executes the paging. See [../architecture/search-strategy.md](../architecture/search-strategy.md) for the full decision; the `OFFSET`/`FETCH` pattern above applies to every other paginated list in this app (own recipes, favorite paints, Existences, Admin users), which stay on SQL Server.
+
+## Multi-statement consistency: transactional stored procedures
+
+`CreateRecipe` writes to two tables (`PaintRecipes`, then `RecipeIngredients`) — if that happened as two separate Dapper calls from the handler, a failure between them leaves an orphaned recipe with no ingredients. Rather than managing an `IDbTransaction` across multiple round-trips in C#, the two inserts happen inside **one stored procedure**, wrapped in a single T-SQL transaction, using a **table-valued parameter** to pass the whole ingredient list in one call:
+
+```sql
+-- database/migrations/V3__add_recipe_ingredient_type.sql
+CREATE TYPE [dbo].[RecipeIngredientTableType] AS TABLE (
+    [PaintId] INT NOT NULL,
+    [Ratio] DECIMAL(3,2) NOT NULL,
+    [Order] SMALLINT NOT NULL
+);
+```
+
+```sql
+-- database/repeatable/StoredProcedures/R__sp_CreatePaintRecipe.sql
+CREATE OR ALTER PROCEDURE [dbo].[sp_CreatePaintRecipe]
+    @UserId NVARCHAR(450),
+    @Name NVARCHAR(256),
+    @Description NVARCHAR(1024) = NULL,
+    @Ingredients [dbo].[RecipeIngredientTableType] READONLY,
+    @RecipeId INT OUTPUT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    BEGIN TRANSACTION;
+
+    BEGIN TRY
+        INSERT INTO [dbo].[PaintRecipes] ([UserId], [Name], [Description])
+        VALUES (@UserId, @Name, @Description);
+
+        SET @RecipeId = SCOPE_IDENTITY();
+
+        INSERT INTO [dbo].[RecipeIngredients] ([RecipeId], [PaintId], [Ratio], [Order])
+        SELECT @RecipeId, [PaintId], [Ratio], [Order] FROM @Ingredients;
+
+        COMMIT TRANSACTION;
+    END TRY
+    BEGIN CATCH
+        ROLLBACK TRANSACTION;
+        THROW;
+    END CATCH
+END
+```
+
+`sp_UpdateRecipe` follows the same shape (update the recipe row, delete and re-insert its ingredient rows from the TVP, one transaction), and so does `sp_EraseUser` (anonymize the user, soft-delete their recipes, delete their favorites and Existences).
+
+This is the general pattern for any future multi-table write, not a one-off for recipes: push the transaction into the stored procedure via a TVP rather than opening `IDbConnection`/`IDbTransaction` in the handler. It fits the project's stored-procedure-first design (all writes already go through a proc), keeps the atomic unit where the database can guarantee it (`ROLLBACK` is unconditional on any error inside the `TRY` block), and avoids a whole class of C#-side transaction-lifetime bugs (forgetting to pass the same `IDbTransaction` to a second `Execute` call, disposing the connection before commit, etc.). Reserve a C#-side `IDbTransaction` for the rare case where the statements genuinely can't be expressed as one stored procedure call — nothing in the current schema needs that.
+
+Dapper passes the TVP as a `DataTable` via `SqlMapper`'s `AsTableValuedParameter()` — see the updated `CreateRecipeHandler` in ["Example: a complete slice" in backend-architecture.md](../architecture/backend-architecture.md#example-a-complete-slice--featuresrecipescreaterecipecs) for the C# side.
