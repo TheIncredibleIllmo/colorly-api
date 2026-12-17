@@ -61,7 +61,7 @@ colorly-web/
 │   │   │   │   └── useToggleInventory.ts        # PUT/DELETE, optimistic (+ Undo)
 │   │   │   └── components/
 │   │   │       ├── ScanPanel.tsx                # top of the list: opens the scanner (desktop: QR + manual entry)
-│   │   │       └── ExistenceRow.tsx             # swatch, name, brand · brand code, favorite + remove icons
+│   │   │       └── ExistenceRow.tsx             # swatch, name, brand · category · brand code, favorite + remove icons
 │   │   ├── scanner/                             # identify a pot — shared by inventory (Existences) and camera-match (Scan pot mode)
 │   │   │   ├── api/
 │   │   │   │   ├── useLookupPaint.ts            # GET /paints/lookup (barcode or brand + code)

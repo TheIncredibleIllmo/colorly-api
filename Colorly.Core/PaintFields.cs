@@ -13,6 +13,7 @@ public abstract record PaintFields
     public required string HexCode { get; init; }
     public string? BrandCode { get; init; }
     public string? Barcode { get; init; }
+    public string? Category { get; init; }
     public string? Finish { get; init; }
     public int? ReleasedYear { get; init; }
 
@@ -27,6 +28,7 @@ public abstract record PaintFields
         HexCode = HexCode.ToUpperInvariant(),
         BrandCode = Blank(BrandCode),
         Barcode = Blank(Barcode) is { } barcode ? Gtin.Normalize(barcode) : null,
+        Category = Blank(Category),
         Finish = Blank(Finish),
         ReleasedYear
     };
@@ -53,6 +55,7 @@ public abstract class PaintFieldsValidator<T> : AbstractValidator<T> where T : P
         RuleFor(paint => paint.Barcode)
             .Must(barcode => string.IsNullOrWhiteSpace(barcode) || Gtin.Normalize(barcode.Trim()) is not null)
             .WithMessage("Barcode must be a valid EAN-13, EAN-8, UPC-A or UPC-E code.");
+        RuleFor(paint => paint.Category).MaximumLength(64);
         RuleFor(paint => paint.Finish).MaximumLength(64);
         RuleFor(paint => paint.ReleasedYear)
             .Must(year => year is null || (year >= 1900 && year <= time.GetUtcNow().Year + 1))

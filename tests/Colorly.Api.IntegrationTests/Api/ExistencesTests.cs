@@ -39,6 +39,19 @@ public sealed class ExistencesTests(DatabaseFixture database) : DatabaseTest(dat
         client.GetFromJsonAsync<PaginatedInventory>(Route + query, Ct);
 
     [Fact]
+    public async Task A_row_shows_the_paints_category()
+    {
+        var white = UpsertPaint(BrandId("vallejo"), "White", (255, 255, 255), "70.951", category: "Model Color");
+        await SendAsync(_alice, HttpMethod.Put, $"{Route}/{white}");
+        await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_blue}");
+
+        var items = (await ListAsync(_alice))!.Items;
+
+        Assert.Equal("Model Color", items.Single(item => item.PaintId == white).Category);
+        Assert.Null(items.Single(item => item.PaintId == _blue).Category);
+    }
+
+    [Fact]
     public async Task A_paint_can_be_added_listed_with_what_a_row_shows_and_removed()
     {
         Assert.Equal(HttpStatusCode.NoContent, await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_red}"));

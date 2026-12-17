@@ -41,6 +41,55 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
         Assert.Equal((4, 0), (past!.Total, past.Items.Count));
     }
 
+    [Fact]
+    public async Task Filters_by_category_within_a_brand_and_shows_it_on_every_paint()
+    {
+        var vallejo = BrandId("vallejo");
+        var model = UpsertPaint(vallejo, "White", (255, 255, 255), "70.951", category: "Model Color");
+        UpsertPaint(vallejo, "Black", (0, 0, 0), "70.950", category: "Model Color");
+        var game = UpsertPaint(vallejo, "White", (250, 250, 250), "72.001", category: "Game Color");
+        UpsertPaint(BrandId("citadel"), "Base white", (240, 240, 240), "21-01", category: "Base");
+        UpsertPaint(BrandId("ak"), "Uncategorized", (1, 2, 3));
+
+        var models = await _client.GetFromJsonAsync<PaginatedPaints>("/api/v1/paints?brand=vallejo&category=Model%20Color", Ct);
+        var games = await _client.GetFromJsonAsync<PaginatedPaints>("/api/v1/paints?category=game%20color", Ct);
+        var none = await _client.GetFromJsonAsync<PaginatedPaints>("/api/v1/paints?category=Inks", Ct);
+        var blank = await _client.GetFromJsonAsync<PaginatedPaints>("/api/v1/paints?category=%20%20", Ct);
+        var wrongBrand = await _client.GetFromJsonAsync<PaginatedPaints>("/api/v1/paints?brand=citadel&category=Model%20Color", Ct);
+
+        Assert.Equal(2, models!.Total);
+        Assert.All(models.Items, paint => Assert.Equal("Model Color", paint.Category));
+        Assert.Equal((1, game), (games!.Total, Assert.Single(games.Items).Id));
+        Assert.Equal(0, none!.Total);
+        Assert.Equal(5, blank!.Total); // a blank filter is no filter
+        Assert.Equal(0, wrongBrand!.Total);
+        Assert.Equal(model, (await _client.GetFromJsonAsync<PaintDetailDto>($"/api/v1/paints/{model}", Ct))!.Id);
+        Assert.Equal("Model Color", (await _client.GetFromJsonAsync<PaintDetailDto>($"/api/v1/paints/{model}", Ct))!.Category);
+    }
+
+    [Fact]
+    public async Task Rejects_a_category_longer_than_the_column()
+    {
+        using var response = await _client.GetAsync($"/api/v1/paints?category={new string('c', 65)}", Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Equivalents_and_color_matches_name_the_category_so_two_whites_can_be_told_apart()
+    {
+        var red = UpsertPaint(BrandId("citadel"), "Red", (154, 17, 21));
+        UpsertPaint(BrandId("vallejo"), "Red", (150, 20, 25), "70.947", category: "Model Color");
+
+        var detail = await _client.GetFromJsonAsync<PaintDetailDto>($"/api/v1/paints/{red}", Ct);
+        using var response = await _client.PostAsJsonAsync("/api/v1/paints/match-color", new { r = 150, g = 20, b = 25 }, Ct);
+        var matches = await response.Content.ReadFromJsonAsync<List<PaintMatchDto>>(Ct);
+
+        Assert.Equal("Model Color", Assert.Single(detail!.TopEquivalencies).Category);
+        Assert.Equal("Model Color", matches![0].Category);
+        Assert.Null(matches.Single(match => match.Brand == "Citadel").Category);
+    }
+
     [Theory]
     [InlineData("take=0")]
     [InlineData("take=101")]

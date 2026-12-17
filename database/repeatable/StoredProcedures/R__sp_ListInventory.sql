@@ -3,7 +3,7 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_ListInventory] @UserId NVARCHAR(450), @Skip 
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT p.[Id] AS [PaintId], p.[Name], p.[HexCode], p.[BrandCode], p.[IsDiscontinued],
+    SELECT p.[Id] AS [PaintId], p.[Name], p.[HexCode], p.[BrandCode], p.[Category], p.[IsDiscontinued],
            b.[Name] AS [Brand], i.[AddedAt],
            CAST(CASE WHEN f.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsFavorite]
     FROM [dbo].[UserPaintInventory] i

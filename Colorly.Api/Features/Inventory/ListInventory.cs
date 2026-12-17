@@ -19,6 +19,7 @@ public sealed record InventoryItemDto
     public required string Name { get; init; }
     public required string Brand { get; init; }
     public string? BrandCode { get; init; }
+    public string? Category { get; init; }
     public required string HexCode { get; init; }
     public required bool IsDiscontinued { get; init; }
     public required bool IsFavorite { get; init; }

@@ -67,6 +67,7 @@ public sealed class PaintsTests(DatabaseFixture database) : DatabaseTest(databas
     [InlineData("hexCode", "#000000", "HexCode")]
     [InlineData("barcode", "036000291453", "Barcode")]
     [InlineData("releasedYear", 1500, "ReleasedYear")]
+    [InlineData("category", "123456789012345678901234567890123456789012345678901234567890-----", "Category")] // 65 characters
     [InlineData("brandId", 999999, "BrandId")]
     public async Task Create_rejects_an_invalid_field(string field, object value, string error)
     {
@@ -123,6 +124,56 @@ public sealed class PaintsTests(DatabaseFixture database) : DatabaseTest(databas
         edit["isDiscontinued"] = false;
         await SendAsync(HttpMethod.Put, $"/api/v1/paints/{created.Id}", edit);
         Assert.Equal(1, Count($"Paints WHERE Id = {created.Id} AND IsDiscontinued = 0"));
+    }
+
+    [Fact]
+    public async Task Create_stores_the_category_trimmed_and_a_blank_one_as_none()
+    {
+        var model = Paint(name: "White", brandCode: "70.951");
+        model["category"] = "  Model Color ";
+        var none = Paint(name: "Black", brandCode: "70.950");
+        none["category"] = "   ";
+
+        var created = await CreateAsync(model);
+
+        Assert.Equal("Model Color", created.Category);
+        Assert.Null((await CreateAsync(none)).Category);
+        Assert.Equal(1, Count("Paints WHERE Category = 'Model Color'"));
+    }
+
+    [Fact]
+    public async Task Edit_replaces_the_category_and_leaving_it_out_clears_it()
+    {
+        var withCategory = Paint();
+        withCategory["category"] = "Base";
+        var created = await CreateAsync(withCategory);
+        Assert.Equal("Base", created.Category);
+
+        var edit = Paint();
+        edit["isDiscontinued"] = false;
+        edit["category"] = "Layer";
+        var (_, changed) = await SendAsync(HttpMethod.Put, $"/api/v1/paints/{created.Id}", edit);
+        Assert.Equal("Layer", JsonSerializer.Deserialize<PaintDto>(changed, JsonSerializerOptions.Web)!.Category);
+
+        edit.Remove("category");
+        var (_, cleared) = await SendAsync(HttpMethod.Put, $"/api/v1/paints/{created.Id}", edit);
+        Assert.Null(JsonSerializer.Deserialize<PaintDto>(cleared, JsonSerializerOptions.Web)!.Category);
+    }
+
+    [Fact]
+    public async Task Without_a_code_the_same_name_is_a_conflict_only_in_the_same_category()
+    {
+        Dictionary<string, object?> NoCode(string? category)
+        {
+            var paint = Paint(brandCode: null);
+            paint["category"] = category;
+            return paint;
+        }
+        await CreateAsync(NoCode("Base"));
+
+        Assert.Equal(HttpStatusCode.Created, (await SendAsync(HttpMethod.Post, "/api/v1/paints", NoCode("Layer"))).Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await SendAsync(HttpMethod.Post, "/api/v1/paints", NoCode("Base"))).Status);
+        Assert.Equal(2, Count("Paints WHERE Name = 'Mephiston Red'"));
     }
 
     [Fact]

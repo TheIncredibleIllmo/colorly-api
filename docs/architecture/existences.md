@@ -17,9 +17,9 @@ The list shows one row per owned paint:
 ├──────────────────────────────────────┤
 │ 37 paints you own                     │
 │ ●  Mephiston Red               [♥][🗑]│   ● = color swatch from HexCode
-│    Citadel · 21-03                    │   brand · brand code
+│    Citadel · Base · 21-03             │   brand · category · brand code
 │ ●  White                       [♡][🗑]│
-│    Vallejo · 70.951                   │
+│    Vallejo · Model Color · 70.951     │
 └──────────────────────────────────────┘
 ```
 

@@ -59,6 +59,8 @@ database/
     V3__add_recipe_ingredient_type.sql
     V4__seed_brands.sql
     V5__catalog_import.sql
+    V6__recipe_lengths.sql
+    V7__add_paint_category.sql
     rollback/
       U1__initial_schema.sql
   repeatable/

@@ -36,6 +36,45 @@ public class CatalogTests(DatabaseFixture database) : DatabaseTest(database)
     }
 
     [Fact]
+    public void Upsert_stores_the_category_and_a_blank_one_does_not_erase_it()
+    {
+        var vallejo = BrandId("vallejo");
+        var id = UpsertPaint(vallejo, "White", (255, 255, 255), "70.951", category: "Model Color");
+        Assert.Equal(id, UpsertPaint(vallejo, "White", (255, 255, 255), "70.951"));
+
+        Assert.Equal(1, Count("Paints WHERE Category = 'Model Color'"));
+        Assert.Equal(id, UpsertPaint(vallejo, "White", (255, 255, 255), "70.951", category: "Game Color"));
+        Assert.Equal(1, Count("Paints WHERE Category = 'Game Color'"));
+    }
+
+    [Fact]
+    public void Paints_with_the_same_name_and_different_codes_live_in_different_categories()
+    {
+        var vallejo = BrandId("vallejo");
+
+        var model = UpsertPaint(vallejo, "White", (255, 255, 255), "70.951", category: "Model Color");
+        var game = UpsertPaint(vallejo, "White", (250, 250, 250), "72.001", category: "Game Color");
+
+        Assert.NotEqual(model, game);
+        Assert.Equal(2, Count("Paints WHERE Name = 'White'"));
+    }
+
+    [Fact]
+    public void Without_a_code_a_paint_is_found_by_brand_category_and_name()
+    {
+        var vallejo = BrandId("vallejo");
+
+        var model = UpsertPaint(vallejo, "Black", (0, 0, 0), category: "Model Color");
+        var game = UpsertPaint(vallejo, "Black", (5, 5, 5), category: "Game Color");
+        var none = UpsertPaint(vallejo, "Black", (9, 9, 9));
+
+        Assert.Equal(3, new[] { model, game, none }.Distinct().Count());
+        Assert.Equal(model, UpsertPaint(vallejo, "Black", (1, 1, 1), category: "model color")); // the collation ignores case
+        Assert.Equal(none, UpsertPaint(vallejo, "Black", (8, 8, 8)));                          // blank only meets blank
+        Assert.Equal(3, Count("Paints"));
+    }
+
+    [Fact]
     public void Upsert_does_not_erase_stored_values_with_blanks()
     {
         var vallejo = BrandId("vallejo");

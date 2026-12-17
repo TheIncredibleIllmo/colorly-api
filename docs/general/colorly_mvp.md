@@ -138,7 +138,7 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 #### 1. **Paint Database & Browse**
 - Display 500+ paints (Vallejo, AK, Monument, Citadel, Green Stuff World — now normalized `Brands` rows, not free text; see docs/database/schema.md#why-a-brands-table-not-a-free-text-column)
 - Typo-tolerant search by brand, name, color family (Meilisearch — see docs/architecture/search-strategy.md)
-- Display paint details: RGB hex, finish type, release year, discontinued status, and its **top 3 equivalencies in other brands** with a confidence % (see docs/database/schema.md#top-paint-equivalencies-a-view-capped-at-3)
+- Display paint details: RGB hex, the brand's category (range, such as Model Color or Base), finish type, release year, discontinued status, and its **top 3 equivalencies in other brands** with a confidence % (see docs/database/schema.md#top-paint-equivalencies-a-view-capped-at-3)
 - Paginated, DB/index-level (not app-level slicing) — see docs/database/schema.md#pagination
 - **Tech:** GET `/api/paints` → `SearchPaintsQueryHandler` → Meilisearch index; GET `/api/paints/{id}` → `GetPaintDetailQueryHandler` → `sp_GetTopEquivalencies`
 

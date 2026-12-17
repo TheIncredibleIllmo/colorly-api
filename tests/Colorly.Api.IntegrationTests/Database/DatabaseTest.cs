@@ -51,7 +51,7 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
         Execute("sp_UpsertUser", new { UserId = id, Email = email, DisplayName = name ?? id });
 
     protected int UpsertPaint(int brandId, string name, (int R, int G, int B) rgb,
-        string? code = null, string? barcode = null, string? finish = null)
+        string? code = null, string? barcode = null, string? finish = null, string? category = null)
     {
         var lab = Admin.QuerySingle("SELECT * FROM dbo.fn_RGBtoLAB(@R, @G, @B)", new { rgb.R, rgb.G, rgb.B });
         return (int)Query("sp_UpsertPaint", new
@@ -67,7 +67,8 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
             HexCode = $"#{rgb.R:X2}{rgb.G:X2}{rgb.B:X2}",
             BrandCode = code,
             Barcode = barcode,
-            Finish = finish
+            Finish = finish,
+            Category = category
         }).Single().PaintId;
     }
 

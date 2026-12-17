@@ -12,6 +12,9 @@ public static class CatalogCsv
     private static readonly string[] Columns =
         ["brand", "name", "brandCode", "barcode", "rgbR", "rgbG", "rgbB", "finish", "releasedYear"];
 
+    // Not required, so a file made before categories existed still imports.
+    private const string CategoryColumn = "category";
+
     // Longer than any valid value, so a cut field still fails validation, and one row always fits in a message.
     private const int MaxFieldLength = 200;
 
@@ -64,6 +67,7 @@ public static class CatalogCsv
             if (missing.Count > 0)
                 return ([], $"Missing columns: {string.Join(", ", missing)}.");
 
+            var hasCategory = header.Contains(CategoryColumn);
             var rows = new List<CatalogRow>();
             while (csv.Read())
             {
@@ -73,7 +77,8 @@ public static class CatalogCsv
                     return value.Length > MaxFieldLength ? value[..MaxFieldLength] : value;
                 }
                 rows.Add(new CatalogRow(csv.Parser.RawRow, Field("brand"), Field("name"), Field("brandCode"),
-                    Field("barcode"), Field("rgbR"), Field("rgbG"), Field("rgbB"), Field("finish"), Field("releasedYear")));
+                    Field("barcode"), Field("rgbR"), Field("rgbG"), Field("rgbB"), Field("finish"), Field("releasedYear"),
+                    hasCategory ? Field(CategoryColumn) : ""));
             }
             return (rows, null);
         }

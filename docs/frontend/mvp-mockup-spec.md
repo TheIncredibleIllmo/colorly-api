@@ -112,12 +112,13 @@ Mobile content (< 576px)                 Desktop content (≥ 992px)
 │ ┌───────────────────┐   │              │ ┌─────────────────────────────┐  [Brand ▾] │
 │ │🔍 Search paints... │   │              │ │🔍 Search paints...           │            │
 │ └───────────────────┘   │              │ └─────────────────────────────┘            │
-│ [Brand ▾] [Finish ▾]    │              ├───────────────────────────────────────────┤
+│ [Brand ▾] [Category ▾]  │              │                                           │
+│ [Finish ▾]              │              ├───────────────────────────────────────────┤
 ├─────────────────────────┤              │ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐│
 │ ┌───────────────────┐   │              │ │PaintCard│ │PaintCard│ │PaintCard│ │PaintCard││
 │ │  PaintCard         │   │              │ └────────┘ └────────┘ └────────┘ └────────┘│
 │ │  ●swatch  Name      │   │              │ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐│
-│ │  Brand · Finish     │   │              │ │   ...   │ │   ...   │ │   ...   │ │   ...   ││
+│ │  Brand · Category   │   │              │ │   ...   │ │   ...   │ │   ...   │ │   ...   ││
 │ └───────────────────┘   │              │ └────────┘ └────────┘ └────────┘ └────────┘│
 │ ┌───────────────────┐   │              └───────────────────────────────────────────┘
 │ │  PaintCard  (x N)   │   │
@@ -125,8 +126,8 @@ Mobile content (< 576px)                 Desktop content (≥ 992px)
 └─────────────────────────┘
 ```
 
-- **Components**: `InputText` (search, id `paint-search` for the onboarding tour selector), `Dropdown`×2 (brand/finish filter — brand options sourced from `GET /api/brands`, not a hardcoded list, see [schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column)), `PaintCard` (grid item — swatch circle from `RgbR/G/B`, `Name`, `Brand`, `Finish`, a `Tag` if `IsDiscontinued`, and a `pi-heart` favorite toggle in the corner: filled if the paint is in the user's favorites, hidden for signed-out visitors), `Skeleton` grid while `useSearchPaints` is pending.
-- **Data**: `GET /api/paints` (`q`, `brand`, `skip`/`take` — paginated via Meilisearch, "load more" or infinite scroll, not numbered pagination, since it's a browse-not-hunt surface — see [search-strategy.md](../architecture/search-strategy.md)).
+- **Components**: `InputText` (search, id `paint-search` for the onboarding tour selector), `Dropdown`×3 (brand, category and finish filters — brand options sourced from `GET /api/brands`, not a hardcoded list; category options are the chosen brand's ranges, such as Vallejo's Model Color, Game Color, Xpress Color and Inks, and the category list is hidden until a brand is chosen, see [schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column)), `PaintCard` (grid item — swatch circle from `RgbR/G/B`, `Name`, `Brand`, `Category`, `Finish`, a `Tag` if `IsDiscontinued`, and a `pi-heart` favorite toggle in the corner: filled if the paint is in the user's favorites, hidden for signed-out visitors), `Skeleton` grid while `useSearchPaints` is pending.
+- **Data**: `GET /api/paints` (`q`, `brand`, `category`, `skip`/`take` — paginated via Meilisearch, "load more" or infinite scroll, not numbered pagination, since it's a browse-not-hunt surface — see [search-strategy.md](../architecture/search-strategy.md)).
 - **States**: default (first 20 results, no filter), searching (debounced, `Skeleton` grid), empty (no match — "No paints found for '{query}'" + a clear-filters action), error (toast via [error-handling-strategy.md](error-handling-strategy.md), grid stays showing last good results if any).
 - **Favorite toggle**: tapping the heart adds/removes the paint via `PUT`/`DELETE /api/v1/users/me/favorite-paints/{paintId}`, optimistic (the heart flips at once, flips back with an error toast on failure). Which hearts are filled comes from the user's favorite-paints list, loaded once per session — the search results themselves stay anonymous and cacheable.
 - **Interaction**: tapping a `PaintCard` opens a `Sidebar` (mobile) / `Dialog` (desktop) with full paint detail (brand code, barcode, RGB/hex swatch large, release year, discontinued status) — no separate route, since [folder-structure.md](folder-structure.md) doesn't list a `paints/[id]` page. Fetches `GET /api/paints/{id}` on open (not just reusing the grid's already-loaded `PaintDto` — the grid's list response doesn't carry `topEquivalencies`, only the detail endpoint does, see below).
@@ -214,7 +215,7 @@ check in camera-color-match.md) — hand-off screen, not a capture UI
 
 - **Two modes** (a `SelectButton` at the top — see [camera-color-extraction.md](camera-color-extraction.md#improvement-1-scan-the-pot-instead-identify-dont-measure)):
   - **Measure color** (default): the capture flow drawn above, with optional **Calibrate**.
-  - **Scan pot**: the same scanner as screen 12 (barcode, Read code, Type it). The result shows the identified paint with an "Exact — identified from the pot" `Tag`, its swatch, name, brand and brand code, its top 3 equivalents in other brands, and **Add to Existences** for signed-in users. Use it whenever the user has the pot in hand; Measure is for swatches, painted models and pots with no readable code.
+  - **Scan pot**: the same scanner as screen 12 (barcode, Read code, Type it). The result shows the identified paint with an "Exact — identified from the pot" `Tag`, its swatch, name, brand, category and brand code, its top 3 equivalents in other brands, and **Add to Existences** for signed-in users. Use it whenever the user has the pot in hand; Measure is for swatches, painted models and pots with no readable code.
 - **Calibrate** (Measure mode, optional — see [camera-color-extraction.md](camera-color-extraction.md#improvement-2-white-reference-calibration)): tapping it changes the guide text to "Point at white paper in the same light" and the capture button to **Set white**. Errors appear inline under the guide: "Too bright — move away from the light", "Too dark", "That doesn't look white". Success shows a "Calibrated" `Tag` (expires after 10 minutes, or on leaving Match) with **Recalibrate**. Without calibration, the results show a small tip: "Calibrate with white paper for better matches".
 - **Components (mobile capture)**: `<video>` element (native `getUserMedia`, not a PrimeReact component), a custom ROI overlay (`CameraCapture` component per [folder-structure.md](folder-structure.md)), `Button` (capture — large, high-contrast, positioned for one-thumb reach at the bottom third of the screen), result list reusing `PaintCard` with an added confidence-score `Tag`.
 - **States (mobile capture)**: camera-permission-pending (native browser prompt), permission-denied (fallback message + a link to browser settings, since there's no in-app workaround), capturing (about half a second while 5 frames are averaged — the guide shows "Hold still…"; if the camera moved, "Hold still and try again", see [camera-color-extraction.md](camera-color-extraction.md)), matching (network call to `MatchColorQuery` — `Skeleton` list, this *does* show a loading state), no-close-match (rare, but design a "closest matches shown, none under ΔE 5" caveat state), error (toast).
@@ -384,7 +385,7 @@ check in camera-color-match.md) — hand-off screen, not a capture UI
 ```
 
 - **Components**: `TabView`, `DataTable` (built-in sorting/pagination — no separate `Paginator` needed here), `UserTable` (per [folder-structure.md](folder-structure.md)'s `features/admin/`), `Dropdown` (role assignment; the add/edit paint form's Brand field — sourced from `GET /api/brands`, replacing what used to be a free-text input, see [schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column), `Dialog` (add/edit paint form — reuses the paint fields from screen 1's detail `Sidebar`, but editable), confirmation `Dialog` for suspend actions (soft-delete and reversible, but it locks the person out, so it's worth a confirm step).
-- **Paint form: brand code and barcode** — the add/edit paint `Dialog` has `BrandCode` and `Barcode` fields (both needed by the Existences scanner); on a phone, the Barcode field has a `pi-barcode` button that opens the same scanner as screen 12 in "fill this field" mode, so an Admin can fill barcodes by scanning pots.
+- **Paint form: category, brand code and barcode** — the add/edit paint `Dialog` has a `Category` field (free text with the brand's existing categories as suggestions, so one spelling is kept) and `BrandCode` and `Barcode` fields (both needed by the Existences scanner); on a phone, the Barcode field has a `pi-barcode` button that opens the same scanner as screen 12 in "fill this field" mode, so an Admin can fill barcodes by scanning pots.
 - **Data**: `GET /api/brands` (populates the add/edit paint form's Brand dropdown), `POST`/`PUT /api/paints`, `GET /api/admin/users`, `PATCH /api/admin/users/{id}/role`, `DELETE /api/v1/admin/users/{id}` (suspend).
 - **Access control note for the mockup**: this route renders nothing (or redirects) for a `Painter` role — don't mock a "you don't have access" page as if it's a real destination non-admins land on; the nav itself never shows an Admin link to a non-admin user in the first place.
 
@@ -440,7 +441,7 @@ Mobile (< 576px)
 │ 37 paints you own              │
 ├──────────────────────────────┤
 │ ●  Mephiston Red        [♥][🗑]│  ExistenceRow: swatch (HexCode),
-│    Citadel · 21-03             │  name, brand · brand code;
+│    Citadel · Base · 21-03      │  name, brand · category · brand code;
 ├──────────────────────────────┤  right: favorite, then remove
 │ ●  White                [♡][🗑]│
 │    Vallejo · 70.951            │
@@ -456,7 +457,7 @@ Mobile (< 576px)
 - **Remove**: immediate and optimistic — the row disappears and a toast with **Undo** appears for 5 seconds (re-adding is one `PUT`), rather than a confirmation `Dialog`: removing an owned paint is low-stakes and easy to reverse, unlike deleting a recipe.
 - **Favorite**: toggles the paint in Favorites (screen 6) — the same favorite as everywhere else, optimistic.
 - **Data**: `GET /api/v1/users/me/inventory` (`skip`/`take`, newest first; each item has `hexCode`, `name`, `brand`, `brandCode`, `isFavorite`), `DELETE`/`PUT /api/v1/users/me/inventory/{paintId}`, `PUT`/`DELETE /api/v1/users/me/favorite-paints/{paintId}`.
-- **States**: loading (`Skeleton` rows), empty ("No paints in your Existences yet — scan a pot to add it", under the `ScanPanel`), remove (optimistic + Undo toast; on error the row comes back with an error toast), a paint missing its brand code shows only the brand on the second line, error loading (toast).
+- **States**: loading (`Skeleton` rows), empty ("No paints in your Existences yet — scan a pot to add it", under the `ScanPanel`), remove (optimistic + Undo toast; on error the row comes back with an error toast), a paint missing its category or brand code leaves that part out of the second line (only the brand if it has neither), error loading (toast).
 - **Desktop / no camera**: the `ScanPanel` reads "Scan with your phone" and holds two buttons: "Show QR code" (outlined; a QR code to `/[locale]/existences/scan`, the same hand-off pattern as screen 2) and "Add a paint" (primary; opens the **manual entry** `Dialog`: brand `Dropdown` + code `InputText`, or search by name).
 
 ### 12. Scanner — `/[locale]/existences/scan` (authenticated, phone only)
@@ -478,12 +479,12 @@ Mobile (< 576px)
 ├──────────────────────────────┤
 │ Found:                         │  result card (after a read)
 │ ●  Mephiston Red               │
-│    Citadel · 21-03             │
+│    Citadel · Base · 21-03      │
 │ [Add to Existences]            │  primary
 └──────────────────────────────┘
 ```
 
-- **Components**: `<video>` (shared rear-camera hook from `features/camera/`), a barcode-shaped guide overlay, `ScanResultCard` (swatch, name, brand · brand code, primary `Button` "Add to Existences" or a disabled "Already in your Existences"), `Button`s "Read code" (takes one photo for OCR) and "Type it" (manual entry `Dialog`), a candidate list (`ScanResultCard`×n) when OCR finds several matches.
+- **Components**: `<video>` (shared rear-camera hook from `features/camera/`), a barcode-shaped guide overlay, `ScanResultCard` (swatch, name, brand · category · brand code, primary `Button` "Add to Existences" or a disabled "Already in your Existences"), `Button`s "Read code" (takes one photo for OCR) and "Type it" (manual entry `Dialog`), a candidate list (`ScanResultCard`×n) when OCR finds several matches.
 - **Flow**: barcode decoding runs continuously; a successful read pauses the camera, vibrates, and shows the result card. After **Add**, the card collapses into a small confirmation and scanning resumes, so a user can scan a whole shelf of pots in a row.
 - **States**: camera permission pending / denied (same copy and fallback as screen 2, plus "Type it"), scanning (guide box pulses), barcode found (result card), **unknown barcode** ("We don't know this barcode yet — try Read code"), reading code (photo taken, `Skeleton` card while the OCR call runs, ~1-2 s), several candidates (pick one), **nothing recognized** (shows the text that was read and opens "Type it"), already owned (card with disabled button), offline (barcode decoding still works on the device, but lookup needs the network: "You're offline — scanning needs a connection"), rate-limited (error toast "Too many reads, try again in a minute").
 

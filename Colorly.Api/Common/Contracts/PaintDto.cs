@@ -8,6 +8,8 @@ public record PaintDto
     public required string Name { get; init; }
     public string? BrandCode { get; init; }
     public string? Barcode { get; init; }
+    /// <summary>The brand's range, such as Model Color or Base. Not the finish.</summary>
+    public string? Category { get; init; }
     public string? Finish { get; init; }
     public required string HexCode { get; init; }
     public required short RgbR { get; init; }

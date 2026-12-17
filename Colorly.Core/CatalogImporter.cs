@@ -77,6 +77,7 @@ public static class CatalogImporter
             HexCode = $"#{r:X2}{g:X2}{b:X2}",
             BrandCode = row.BrandCode,
             Barcode = row.Barcode,
+            Category = row.Category,
             Finish = row.Finish,
             ReleasedYear = year
         };

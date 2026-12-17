@@ -11,14 +11,14 @@ BEGIN
     DECLARE @L FLOAT, @A FLOAT, @B FLOAT;
     SELECT @L = [L], @A = [A], @B = [B] FROM [dbo].[fn_RGBtoLAB](@RgbR, @RgbG, @RgbB);  -- inline table-valued function, sRGB D65
 
-    SELECT TOP (@Take) m.[PaintId], m.[Brand], m.[Name], m.[HexCode], m.[IsDiscontinued], m.[DeltaE],
+    SELECT TOP (@Take) m.[PaintId], m.[Brand], m.[Category], m.[Name], m.[HexCode], m.[IsDiscontinued], m.[DeltaE],
            CAST(CASE WHEN m.[DeltaE] >= 10 THEN 0 ELSE ROUND(100 - (m.[DeltaE] * 10.0), 0) END AS INT) AS [Confidence],
            CASE WHEN m.[DeltaE] <= 1 THEN 'Imperceptible'                         -- enum keys, never display text
                 WHEN m.[DeltaE] <= 2 THEN 'ExcellentMatch'                        -- (see localization-strategy.md)
                 WHEN m.[DeltaE] <= 5 THEN 'GoodMatch'
                 ELSE 'PoorMatch' END AS [MatchQuality]
     FROM (
-        SELECT p.[Id] AS [PaintId], b.[Name] AS [Brand], p.[Name], p.[HexCode], p.[IsDiscontinued],
+        SELECT p.[Id] AS [PaintId], b.[Name] AS [Brand], p.[Category], p.[Name], p.[HexCode], p.[IsDiscontinued],
                [dbo].[fn_DeltaE2000](@L, @A, @B, p.[LabL], p.[LabA], p.[LabB]) AS [DeltaE]
         FROM [dbo].[vw_ActivePaints] p
         JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]

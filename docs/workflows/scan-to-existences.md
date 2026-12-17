@@ -27,7 +27,7 @@ sequenceDiagram
     alt Known barcode
         DB-->>API: Paint
         API-->>App: PaintDto (+ isInInventory)
-        App->>User: Confirmation card: swatch · name · brand · brand code [Add]
+        App->>User: Confirmation card: swatch · name · brand · category · brand code [Add]
         User->>App: Add
         App->>API: PUT /api/v1/users/me/inventory/{paintId}
         API->>DB: EXEC sp_AddToInventory (idempotent)

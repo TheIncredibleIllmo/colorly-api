@@ -41,6 +41,11 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
         description: Filter by brand name (Citadel, Vallejo, etc — matches Brands.Name; see docs/database/schema.md). Kept as a name, not brandId, since this is a Meilisearch filter value, not a foreign key lookup — see docs/architecture/search-strategy.md.
         schema:
           type: string
+      - name: category
+        in: query
+        description: Filter by the brand's range (Paints.Category, such as Model Color or Base). Exact match, case ignored; combines with brand; a blank value is no filter. Up to 64 characters.
+        schema:
+          type: string
       - name: skip
         in: query
         schema:
@@ -78,7 +83,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       400:
         description: Invalid field, unknown brand, or unreadable body
       409:
-        description: The brand code, barcode, or (without a brand code) name is already taken
+        description: The brand code, barcode, or (without a brand code) name in the same category is already taken
 
 /api/v1/paints/{id}:
   get:
@@ -764,6 +769,10 @@ components:
           description: Denormalized Brands.Name at read time (Paints.BrandId is the real FK — see docs/database/schema.md). Kept as a flat string here, same as before Brands was introduced, so this is not a breaking change to the read shape.
         name:
           type: string
+        category:
+          type: string
+          nullable: true
+          description: The brand's range, such as Model Color, Game Color, Inks or Base. Not the finish.
         finish:
           type: string
         hexCode:
@@ -809,6 +818,9 @@ components:
           type: integer
         brand:
           type: string
+        category:
+          type: string
+          nullable: true
         name:
           type: string
         hexCode:
@@ -1009,6 +1021,9 @@ components:
         brandCode:
           type: string
           nullable: true
+        category:
+          type: string
+          nullable: true
         hexCode:
           type: string
         isDiscontinued:
@@ -1046,6 +1061,11 @@ components:
           description: A Brands.Id from GET /api/v1/brands — replaces the previous free-text brand string now that Brands is a normalized table. This is an Admin-only, not-yet-shipped endpoint, so the field is corrected in place rather than versioned; see docs/database/schema.md ("Why a Brands table").
         name:
           type: string
+        category:
+          type: string
+          maxLength: 64
+          nullable: true
+          description: The brand's range (Paints.Category). Optional; blank is stored as none, and on edit leaving it out clears it. Without a brand code, a paint is unique by brand, category and name.
         finish:
           type: string
         rgbR:

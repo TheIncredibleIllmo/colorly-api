@@ -69,6 +69,17 @@ public sealed class IdentifyTests(DatabaseFixture database) : DatabaseTest(datab
     }
 
     [Fact]
+    public async Task Candidates_carry_the_category()
+    {
+        var model = UpsertPaint(BrandId("vallejo"), "Black", (0, 0, 0), code: "70.950", category: "Model Color");
+
+        var result = await ReadAsync(await Client(new FakeTextReader("70.950")).PostAsync(Route, Photo(TestImages.Jpeg(800, 600)), Ct));
+
+        var candidate = Assert.Single(result.Candidates);
+        Assert.Equal((model, "Model Color"), (candidate.Id, candidate.Category));
+    }
+
+    [Fact]
     public async Task A_brand_named_in_the_text_ranks_its_paints_first()
     {
         var vallejo = await ReadAsync(await Client(new FakeTextReader("Vallejo", "70.951")).PostAsync(Route, Photo(TestImages.Jpeg(800, 600)), Ct));

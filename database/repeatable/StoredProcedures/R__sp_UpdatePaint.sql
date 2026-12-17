@@ -9,6 +9,7 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_UpdatePaint]
     @IsDiscontinued BIT,
     @BrandCode NVARCHAR(32) = NULL,
     @Barcode NVARCHAR(14) = NULL,
+    @Category NVARCHAR(64) = NULL,
     @Finish NVARCHAR(64) = NULL,
     @ReleasedYear SMALLINT = NULL
 AS
@@ -30,13 +31,13 @@ BEGIN
                 WHERE [Barcode] = @Barcode AND [Id] <> @PaintId)
             SET @Outcome = N'DuplicateBarcode';
         ELSE IF @Code IS NULL AND EXISTS (SELECT 1 FROM [dbo].[Paints] WITH (UPDLOCK, HOLDLOCK)
-                WHERE [BrandId] = @BrandId AND [Name] = @Name AND [IsDeleted] = 0 AND [Id] <> @PaintId)
+                WHERE [BrandId] = @BrandId AND [Name] = @Name AND ISNULL([Category], N'') = ISNULL(@Category, N'') AND [IsDeleted] = 0 AND [Id] <> @PaintId)
             SET @Outcome = N'DuplicateName';
         ELSE
             UPDATE p
             SET [BrandId] = @BrandId, [Name] = @Name, [RgbR] = @RgbR, [RgbG] = @RgbG, [RgbB] = @RgbB,
                 [LabL] = lab.[L], [LabA] = lab.[A], [LabB] = lab.[B], [HexCode] = @HexCode,
-                [BrandCode] = @BrandCode, [Barcode] = @Barcode, [Finish] = @Finish, [ReleasedYear] = @ReleasedYear,
+                [BrandCode] = @BrandCode, [Barcode] = @Barcode, [Category] = @Category, [Finish] = @Finish, [ReleasedYear] = @ReleasedYear,
                 [IsDiscontinued] = @IsDiscontinued, [UpdatedAt] = GETUTCDATE()
             FROM [dbo].[Paints] AS p
             CROSS APPLY [dbo].[fn_RGBtoLAB](@RgbR, @RgbG, @RgbB) AS lab
