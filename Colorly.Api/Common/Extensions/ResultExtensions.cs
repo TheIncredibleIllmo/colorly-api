@@ -21,6 +21,7 @@ public static class ResultExtensions
             ErrorType.NotFound => TypedResults.Problem(error.Message, statusCode: StatusCodes.Status404NotFound),
             ErrorType.Conflict => TypedResults.Problem(error.Message, statusCode: StatusCodes.Status409Conflict),
             ErrorType.Unauthorized => TypedResults.Problem(error.Message, statusCode: StatusCodes.Status403Forbidden),
+            ErrorType.Unavailable => TypedResults.Problem(error.Message, statusCode: StatusCodes.Status503ServiceUnavailable),
             _ => TypedResults.Problem("An unexpected error occurred.", statusCode: StatusCodes.Status500InternalServerError)
         };
     }

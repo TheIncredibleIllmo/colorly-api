@@ -172,7 +172,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
               items:
                 $ref: '#/components/schemas/PaintScanResultDto'
       400:
-        description: Neither or both modes given, or an invalid barcode (bad check digit)
+        description: Neither or both modes given, a brand code without a brand (or the reverse), a code with no letters or digits, or an invalid barcode (bad check digit)
       404:
         description: Unknown barcode
 
@@ -201,9 +201,13 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
             schema:
               $ref: '#/components/schemas/PaintIdentifyResponse'
       400:
-        description: Not an image, too large, or below the minimum size
+        description: Not a JPEG or PNG, over 1 MB, or not between 50 and 10,000 pixels on each side
+      401:
+        description: Not signed in
       429:
-        description: Rate limit reached
+        description: Rate limit reached (10 a minute per user)
+      503:
+        description: Reading is not available (no Document Intelligence resource configured, or it could not be reached). Barcode and manual lookup still work
 
 /api/v1/paints/match-color:
   post:
