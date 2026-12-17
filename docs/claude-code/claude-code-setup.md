@@ -10,8 +10,8 @@ Scanned state of the planning folder (`color/`), as of 2026-10-09:
 
 | Path | Contents | Verdict |
 |---|---|---|
-| `color/.claude/settings.local.json` | Personal, auto-accumulated permission allowlist from ad-hoc doc work (Figma MCP port probing with `curl`/`lsof`, `npx shadcn` commands, `WebSearch`, `grep` over `docs/`) | Machine-specific and gitignored by nature. Applies **only** when Claude is launched from `color/`; it is never read from inside `colorly-api` or `-web`. Prune the stale shadcn/Figma-probe entries, don't copy it into either app repo |
-| `color/.vscode/mcp.json` | Figma MCP (`https://mcp.figma.com/mcp`) | Editor-level, belongs with the planning folder. If `-web` needs Figma access for design-to-code, register it there (`claude mcp add` at project scope, or its own `.mcp.json`) |
+| `color/.claude/settings.local.json` | Personal, auto-accumulated permission allowlist from ad-hoc doc work (Figma MCP port probing with `curl`/`lsof`, `npx shadcn` commands, `WebSearch`, `grep` over `docs/`) | Machine-specific and gitignored by nature. Applies **only** when Claude is launched from `color/`; it is never read from inside `colorly-api` or `-web`. Stale entries pruned on 2026-12-16; don't copy it into either app repo |
+| `color/.vscode/mcp.json` | Figma MCP (`https://mcp.figma.com/mcp`) | Editor-level, belongs with the planning folder. `colorly-web/.vscode/mcp.json` also registers it for VS Code; Claude Code needs its own `.mcp.json` or `claude mcp add` |
 | `color/.mcp.json` | **Not present** | The shadcn MCP row below refers to a `.mcp.json` this scan did not find at the planning-folder root; treat it as already gone or living elsewhere, and don't rely on it |
 | `color/.claude/settings.json`, `rules/`, `skills/`, `agents/`, `commands/`, `CLAUDE.md` | **None exist** | Nothing in the parent folder to migrate or remove; everything in this doc is still to be created, in the right repo |
 

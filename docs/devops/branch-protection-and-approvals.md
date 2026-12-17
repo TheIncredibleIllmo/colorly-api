@@ -4,6 +4,8 @@ Goal: **nothing reaches `main` except through a reviewed, green pull request, an
 
 ## 1. GitHub: protect `main` in both repos
 
+> **Status (2026-12-16): not enforced.** Both repos are private on a GitHub plan that returns 403 for branch protection ("Upgrade to GitHub Pro or make this repository public"). Until that changes, `main` is guarded only locally, by `.githooks/pre-push` (enable per clone with `git config core.hooksPath .githooks`) and the Claude Code hook in `.claude/hooks/protect-main.sh`. Both can be bypassed, and neither applies to merges or edits made on github.com.
+
 Use a **ruleset** (Settings → Rules → Rulesets → New branch ruleset) or classic branch protection (Settings → Branches), applied to `main`. Rulesets are the newer mechanism and what I'd use; both can express the same rules *(verify the current UI labels)*.
 
 | Rule | Setting | Why |
