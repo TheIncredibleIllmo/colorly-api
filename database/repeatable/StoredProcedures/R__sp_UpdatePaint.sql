@@ -1,5 +1,8 @@
 -- Admin "edit paint": replaces every field, so a blank optional field clears the stored value, and @Packages
--- replaces the paint's bottles (an Admin saving a barcode confirms it: it is no longer "derived").
+-- replaces the paint's bottles. A barcode the catalog import worked out (BarcodeDerived = 1) stays marked as worked out
+-- when the edit sends it back unchanged, since re-saving a paint is not reading its bottle; a new or changed barcode is
+-- one the Admin typed or scanned, so it is confirmed. @ConfirmBarcodes = 1 confirms every barcode saved (the Admin
+-- checked the bottles).
 -- Returns one row: Outcome (Ok, PaintNotFound, BrandNotFound, DuplicateBrandCode, DuplicateBarcode, DuplicateName) and PaintId.
 CREATE OR ALTER PROCEDURE [dbo].[sp_UpdatePaint]
     @PaintId INT,
@@ -13,7 +16,8 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_UpdatePaint]
     @Packages [dbo].[PaintPackageTableType] READONLY,
     @Category NVARCHAR(64) = NULL,
     @Finish NVARCHAR(64) = NULL,
-    @ReleasedYear SMALLINT = NULL
+    @ReleasedYear SMALLINT = NULL,
+    @ConfirmBarcodes BIT = 0
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -48,9 +52,17 @@ BEGIN
 
         IF @Outcome = N'Ok'
         BEGIN
+            DECLARE @WorkedOut TABLE ([Barcode] NVARCHAR(14) PRIMARY KEY);
+            INSERT INTO @WorkedOut ([Barcode])
+            SELECT [Barcode] FROM [dbo].[PaintPackages]
+            WHERE [PaintId] = @PaintId AND [BarcodeDerived] = 1 AND [Barcode] IS NOT NULL;
+
             DELETE FROM [dbo].[PaintPackages] WHERE [PaintId] = @PaintId;
-            INSERT INTO [dbo].[PaintPackages] ([PaintId], [VolumeMl], [PackageCode], [Barcode])
-            SELECT @PaintId, [VolumeMl], [PackageCode], [Barcode] FROM @Packages;
+            INSERT INTO [dbo].[PaintPackages] ([PaintId], [VolumeMl], [PackageCode], [Barcode], [BarcodeDerived])
+            SELECT @PaintId, t.[VolumeMl], t.[PackageCode], t.[Barcode],
+                   CASE WHEN @ConfirmBarcodes = 0 AND EXISTS (SELECT 1 FROM @WorkedOut w WHERE w.[Barcode] = t.[Barcode])
+                        THEN 1 ELSE 0 END
+            FROM @Packages t;
         END
 
         COMMIT TRANSACTION;

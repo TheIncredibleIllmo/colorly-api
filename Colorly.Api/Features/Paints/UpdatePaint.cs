@@ -20,6 +20,12 @@ public sealed record UpdatePaintCommand : PaintFields, ICommand
 
     // Required, so an edit that leaves it out cannot silently restore a discontinued paint.
     public required bool IsDiscontinued { get; init; }
+
+    /// <summary>
+    /// The Admin checked the bottles: every barcode saved is confirmed, including one the catalog import worked out.
+    /// Without it, a worked-out barcode sent back unchanged stays marked as worked out.
+    /// </summary>
+    public bool ConfirmBarcodes { get; init; }
 }
 
 public sealed class UpdatePaintValidator : PaintFieldsValidator<UpdatePaintCommand>
@@ -36,6 +42,7 @@ public static class UpdatePaintHandler
         parameters.Add("Packages", command.PackagesTable());
         parameters.Add("PaintId", command.Id);
         parameters.Add("IsDiscontinued", command.IsDiscontinued);
+        parameters.Add("ConfirmBarcodes", command.ConfirmBarcodes);
         return PaintWrites.SaveAsync(db, cache, search, "sp_UpdatePaint", parameters, ct);
     }
 }

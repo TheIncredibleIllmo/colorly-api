@@ -178,6 +178,51 @@ public sealed class PaintsTests(DatabaseFixture database) : DatabaseTest(databas
     }
 
     [Fact]
+    public async Task Re_saving_a_paint_keeps_a_worked_out_barcode_marked_as_worked_out()
+    {
+        // What the catalog import stores for Vallejo: a barcode computed from the code, nobody read it from a bottle.
+        var white = UpsertPaint(BrandId("vallejo"), "White", (255, 255, 255), "70.951", "8429551709514", volumeMl: 17, barcodeDerived: true);
+        var edit = new Dictionary<string, object?>
+        {
+            ["brandId"] = BrandId("vallejo"),
+            ["name"] = "White (fixed)",
+            ["brandCode"] = "70.951",
+            ["hexCode"] = "#FFFFFF",
+            ["isDiscontinued"] = false,
+            ["packages"] = new object[] { new { volumeMl = 17, barcode = "8429551709514" } }
+        };
+
+        var (status, body) = await SendAsync(HttpMethod.Put, $"/api/v1/paints/{white}", edit);
+
+        Assert.Equal(HttpStatusCode.OK, status);
+        var bottle = Assert.Single(JsonSerializer.Deserialize<PaintWithPackagesDto>(body, JsonSerializerOptions.Web)!.Packages);
+        Assert.Equal(("8429551709514", true), (bottle.Barcode, bottle.BarcodeDerived));
+    }
+
+    [Fact]
+    public async Task A_changed_barcode_or_confirmBarcodes_marks_the_barcode_as_confirmed()
+    {
+        var white = UpsertPaint(BrandId("vallejo"), "White", (255, 255, 255), "70.951", "8429551709514", volumeMl: 17, barcodeDerived: true);
+        var black = UpsertPaint(BrandId("vallejo"), "Black", (0, 0, 0), "70.950", "8429551709507", volumeMl: 17, barcodeDerived: true);
+        Dictionary<string, object?> Edit(string name, string code, string barcode, bool confirm) => new()
+        {
+            ["brandId"] = BrandId("vallejo"),
+            ["name"] = name,
+            ["brandCode"] = code,
+            ["isDiscontinued"] = false,
+            ["confirmBarcodes"] = confirm,
+            ["packages"] = new object[] { new { volumeMl = 17, barcode } }
+        };
+
+        var (changedStatus, _) = await SendAsync(HttpMethod.Put, $"/api/v1/paints/{white}", Edit("White", "70.951", "036000291452", confirm: false));
+        var (confirmedStatus, _) = await SendAsync(HttpMethod.Put, $"/api/v1/paints/{black}", Edit("Black", "70.950", "8429551709507", confirm: true));
+
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.OK], [changedStatus, confirmedStatus]);
+        Assert.Equal(1, Count($"PaintPackages WHERE PaintId = {white} AND Barcode = '0036000291452' AND BarcodeDerived = 0"));
+        Assert.Equal(1, Count($"PaintPackages WHERE PaintId = {black} AND Barcode = '8429551709507' AND BarcodeDerived = 0"));
+    }
+
+    [Fact]
     public async Task Edit_replaces_the_bottles_and_an_edit_without_any_removes_them()
     {
         var created = await CreateAsync(Paint(barcode: "036000291452"));

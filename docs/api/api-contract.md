@@ -1621,6 +1621,13 @@ components:
           properties:
             isDiscontinued:
               type: boolean
+            confirmBarcodes:
+              type: boolean
+              default: false
+              description: >-
+                The Admin checked the bottles: every barcode saved is stored as confirmed (barcodeDerived false), including
+                one the catalog import worked out. Without it, a worked-out barcode sent back unchanged stays worked out;
+                a new or changed barcode is always confirmed.
 
     UserDto:
       type: object
