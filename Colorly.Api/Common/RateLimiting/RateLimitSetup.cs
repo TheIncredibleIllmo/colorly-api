@@ -8,6 +8,7 @@ public static class RateLimitSetup
 {
     public const string IdentifyPaint = "identify-paint";
     public const string ReindexSearch = "reindex";
+    public const string AvatarUpload = "avatar-upload";
 
     public static void AddColorlyRateLimiting(this IServiceCollection services) =>
         services.AddRateLimiter(options =>
@@ -21,6 +22,17 @@ public static class RateLimitSetup
                     _ => new SlidingWindowRateLimiterOptions
                     {
                         PermitLimit = 10,
+                        Window = TimeSpan.FromMinutes(1),
+                        SegmentsPerWindow = 4,
+                    }));
+
+            // Each upload resizes a photo and writes two blobs, so a low limit bounds the work of someone retrying in a loop.
+            options.AddPolicy(AvatarUpload, context =>
+                RateLimitPartition.GetSlidingWindowLimiter(
+                    context.User.IsSignedInUser() ? context.User.UserId() : "anonymous",
+                    _ => new SlidingWindowRateLimiterOptions
+                    {
+                        PermitLimit = 5,
                         Window = TimeSpan.FromMinutes(1),
                         SegmentsPerWindow = 4,
                     }));

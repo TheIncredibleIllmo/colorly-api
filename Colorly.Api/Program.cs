@@ -1,4 +1,5 @@
 using System.Data;
+using Colorly.Api.Common.Avatars;
 using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.ErrorHandling;
@@ -50,6 +51,8 @@ builder.Services.AddProblemDetails();
 builder.AddColorlyAuthentication();
 builder.Services.AddColorlyRateLimiting();
 builder.Services.AddCatalogCache(builder.Configuration); // see docs/architecture/caching-strategy.md
+builder.Services.AddAvatarStore(builder.Configuration);   // profile photos, see docs/architecture/user-avatar-storage.md
+builder.Services.AddIdentityAdmin(builder.Configuration); // roles and account deletion through Microsoft Graph
 
 // Flags come from the FeatureManagement section of appsettings.json; see docs/architecture/feature-flags.md.
 builder.Services.AddFeatureManagement();

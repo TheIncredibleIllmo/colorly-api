@@ -18,6 +18,8 @@ var flyway = builder.AddContainer("flyway", "flyway/flyway", "13.15.0")
 var serviceBus = builder.AddAzureServiceBus("servicebus").RunAsEmulator();
 serviceBus.AddServiceBusQueue("catalog-import").WithProperties(queue => queue.MaxDeliveryCount = 10);
 var storage = builder.AddAzureStorage("storage").RunAsEmulator();
+// Profile photos. The API creates the "avatars" container on the first upload.
+var avatars = storage.AddBlobs("avatars");
 
 // Typo-tolerant paint search. SQL Server stays the source of truth: if this container is down or empty the API
 // falls back to its SQL text filter, and `POST /api/v1/admin/search/reindex` (or the API's start-up) refills it.
@@ -45,6 +47,8 @@ builder.AddAzureFunctionsProject<Projects.Colorly_Functions>("functions")
 // The API starts after the migrations; the dashboard shows it healthy once it reaches the database.
 builder.AddProject<Projects.Colorly_Api>("api")
     .WithReference(db)
+    .WithReference(avatars)
+    .WaitFor(storage)
     .WithReference(serviceBus)
     .WithEnvironment("Meilisearch__Url", search.GetEndpoint("http"))
     .WithEnvironment("Meilisearch__MasterKey", searchKey)

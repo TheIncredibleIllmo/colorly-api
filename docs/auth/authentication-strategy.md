@@ -190,7 +190,7 @@ So the row appears on the user's first API call, and `Email` follows Entra on th
 ### Reconciling "Admin creates Users" with Entra External ID
 
 Identity is fully delegated to Entra External ID — end users self-register via the OIDC flow above, so the app never collects or stores a password. "Admin creates/manages Users" therefore means two narrower things, not raw account creation:
-1. **Role assignment** — promoting an existing (already self-registered) user to `Admin`, via `PATCH /api/admin/users/{id}/role`, which calls the Microsoft Graph API on the admin's behalf to set the Entra App Role. That endpoint is not built; in dev, use `./scripts/grant-admin.sh`.
+1. **Role assignment** — promoting an existing (already self-registered) user to `Admin`, via `PATCH /api/admin/users/{id}/role`, which calls the Microsoft Graph API on the admin's behalf to set the Entra App Role. Built: `PATCH /api/v1/admin/users/{id}/role` (`Features/Admin/AssignRole.cs`) assigns or removes the Admin app role through Microsoft Graph, and `GET /api/v1/admin/users` shows each user's role. Graph needs an app registration with the application permissions `AppRoleAssignment.ReadWrite.All` and `User.ReadWrite.All` (admin consent), and these settings, kept in user secrets (never in git): `Graph:TenantId`, `Graph:ClientId`, `Graph:ClientSecret`, `Graph:ApiServicePrincipalId` (the object id of the API's enterprise application) and `Graph:AdminAppRoleId` (the id of its Admin role). Without them a role change answers 503, the user list shows no roles (`role` is null) and `./scripts/grant-admin.sh` still works in dev. The change reaches the user's token when it is renewed. An Admin cannot take the role from themselves or suspend themselves. Not tested against a real tenant yet.
 2. **Inviting a staff member who has no account yet** — Entra External ID's B2B invite flow (an email invite the recipient completes via self-registration), not a form that collects a password server-side. A "create user with password" endpoint would directly contradict the zero-local-credentials decision above.
 
 ### GDPR erasure: anonymize, don't just suspend
@@ -217,6 +217,8 @@ public static class EraseOwnAccountHandler
 ```
 
 Exposed as `DELETE /api/users/me` (self-service, any authenticated user erasing their own account) — distinct from the Admin's `DELETE /api/admin/users/{id}` (suspend, reversible, no anonymization) already in [../api/api-contract.md](../api/api-contract.md). This is deliberately the same anonymize-in-place shape for both, though: an Admin handling a GDPR request on a user's behalf (e.g. a support email instead of the user finding the self-service option) should call the same `sp_EraseUser`, not the suspend endpoint.
+
+**Built:** `DELETE /api/v1/users/me` (`Features/Users/EraseOwnAccount.cs`) runs `sp_EraseUser`, deletes the profile photos and then deletes the Entra account through Graph. The app's data is erased first and stays erased: if the photos or Graph fail, or Graph is not configured, the request still answers 204 and the log says which account to finish by hand.
 
 **This covers the app's own data only.** Entra External ID still holds the actual login identity (email, sign-in history) — full erasure also requires deleting the Entra account via the Microsoft Graph API (`DELETE /users/{id}`), which `EraseOwnAccountHandler` should call after the anonymization succeeds. Both steps together satisfy a GDPR Article 17 request; anonymizing the shadow table alone does not.
 
