@@ -21,7 +21,7 @@ Every `skip`/`take` pair below is a thin passthrough to database-level (or Meili
 
 ## Caching of catalog reads
 
-`GET /api/v1/paints`, `GET /api/v1/explore/brands` and `GET /api/v1/explore/brands/{id}` are the same for everyone, so the server keeps them in a cache and sends `ETag` and `Cache-Control` ([caching-strategy.md](../architecture/caching-strategy.md)). An anonymous response is `public, max-age=60, stale-while-revalidate=300`; a signed-in response to `/paints` (it carries that user's `isFavorite` / `inExistences` marks) is `private, no-cache`. Both vary on `Authorization`. Send `If-None-Match` with the last ETag to get `304 Not Modified` and no body. The user's own lists (`/users/me/...`) are never cached. A catalog edit through the API shows at once on the server; a browser or CDN copy can be up to a minute old.
+`GET /api/v1/paints`, `GET /api/v1/explore/brands` and `GET /api/v1/explore/brands/{id}` are the same for everyone, so they are sent with `ETag` and `Cache-Control`, and the server also keeps the browse pages of `/paints` (no free-text `q`, `take=20`, `skip` a multiple of 20, at least one paint) in memory ([caching-strategy.md](../architecture/caching-strategy.md)). An anonymous response is `public, max-age=60, stale-while-revalidate=300`; a signed-in response to `/paints` (it carries that user's `isFavorite` / `inExistences` marks) is `private, no-cache`. Both vary on `Authorization`. Send `If-None-Match` with the last ETag to get `304 Not Modified` and no body. The user's own lists (`/users/me/...`) are never cached. A catalog edit through the API shows at once on the server; a browser or CDN copy can be up to a minute old.
 
 ## Timestamps
 
@@ -35,7 +35,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: Explore the catalog (also the third level of Explore: the paints of a brand's category)
     description: >-
       Anonymous. One page of active paints, filtered and sorted. All filters combine. The page is the same for everyone, so the server
-      caches it (docs/architecture/caching-strategy.md) and a signed-in caller's isFavorite / inExistences marks are added on top;
+      may cache it (browse pages only, see docs/architecture/caching-strategy.md) and a signed-in caller's isFavorite / inExistences marks are added on top;
       anonymous callers get null marks. An anonymous response carries an ETag and a short public Cache-Control; a signed-in one is
       private and always revalidated; send If-None-Match to get 304. The personal filters `owned` and `favorite` need a token (401 without one)
       and make the page personal, so it is not cached.
@@ -215,7 +215,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/explore/brands:
   get:
     summary: Every brand with its paint and category counts (Explore, first level)
-    description: Anonymous, cached on the server and by browsers (ETag, short public Cache-Control). Includes brands that have no paints yet (counts 0). See docs/workflows/explore.md.
+    description: Anonymous, reused by browsers and a CDN (ETag, short public Cache-Control); read from the database each time it reaches the server (about 2 ms). Includes brands that have no paints yet (counts 0). See docs/workflows/explore.md.
     responses:
       200:
         description: Brands by name

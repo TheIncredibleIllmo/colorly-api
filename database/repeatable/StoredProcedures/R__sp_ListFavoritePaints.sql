@@ -7,32 +7,29 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_ListFavoritePaints] @UserId NVARCHAR(450), @
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT p.*, b.[Name] AS [Brand], f.[SavedAt]
+    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[BrandCode], x.[Barcode], x.[Category], x.[Finish], x.[ColorFamily],
+           x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued], f.[SavedAt]
     FROM [dbo].[UserFavorites] f
     JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = f.[PaintId]
-    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = f.[PaintId]
-    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
     LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = f.[UserId] AND i.[PaintId] = f.[PaintId]
     WHERE f.[UserId] = @UserId
       AND (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL))
     ORDER BY
-        CASE WHEN @Sort = 1 THEN p.[Name] END,
-        CASE WHEN @Sort = 2 THEN p.[BrandCodeNormalized] END,
-        CASE WHEN @Sort = 3 THEN CASE p.[ColorFamily]
+        CASE WHEN @Sort = 1 THEN x.[Name] END,
+        CASE WHEN @Sort = 2 THEN x.[BrandCodeNormalized] END,
+        CASE WHEN @Sort = 3 THEN CASE x.[ColorFamily]
             WHEN N'Red' THEN 1 WHEN N'Orange' THEN 2 WHEN N'Yellow' THEN 3 WHEN N'Green' THEN 4 WHEN N'Blue' THEN 5
             WHEN N'Purple' THEN 6 WHEN N'Pink' THEN 7 WHEN N'Brown' THEN 8 WHEN N'White' THEN 9 WHEN N'Grey' THEN 10
             ELSE 11 END END,
-        CASE WHEN @Sort = 3 THEN p.[LabL] END DESC,
+        CASE WHEN @Sort = 3 THEN x.[LabL] END DESC,
         CASE WHEN @Sort = 0 THEN f.[SavedAt] END DESC,
-        p.[Name], p.[Id] DESC
-    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY
-    OPTION (RECOMPILE);
+        x.[Name], x.[Id] DESC
+    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
 
     SELECT COUNT(*) AS [Total]
     FROM [dbo].[UserFavorites] f
     JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = f.[PaintId]
     LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = f.[UserId] AND i.[PaintId] = f.[PaintId]
     WHERE f.[UserId] = @UserId
-      AND (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL))
-    OPTION (RECOMPILE);
+      AND (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL));
 END

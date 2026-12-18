@@ -1,78 +1,88 @@
 # Caching
 
-How the backend keeps the catalog fast: what is cached, where, for how long, and what clears it. The main MVP doc's Performance section lists the goals; this is the implementation decision.
+How the backend keeps the catalog fast: what is cached, where, for how long, what clears it, and, as important, what is deliberately **not** cached and why.
 
-> **Current implementation:** built in `Colorly.Api/Common/Caching/`. The server cache is `HybridCache` (`Microsoft.Extensions.Caching.Hybrid`), in memory per API instance. Redis as a shared second level is **not** wired: `HybridCache` uses an `IDistributedCache` automatically once one is registered, so adding Redis later is a registration, not a rewrite (see "Later: Redis"). Color-match results are not cached yet.
+> **Current implementation:** built in `Colorly.Api/Common/Caching/`. Two layers: HTTP caching (`ETag`, `Cache-Control`) on the three catalog reads, and a small server cache (`HybridCache`, in memory per API instance) for **browse pages of `GET /paints`** only. Redis as a shared second level is **not** wired (see "Later: Redis"). Color-match results are not cached.
 
-## What is cached
+## The rule used to decide
 
-Only reads that are **the same for everyone**: the catalog. Nothing per-user is ever in the server cache.
+A cache is added only where all three hold: the data is **the same for everyone**, it **rarely changes**, and the uncached read is **measurably slow** (measured warm, not on the first call). Anything that fails one stays uncached. The measurements, in a SQL Server container on a laptop, warm, per call:
 
-| Data | Key | Cleared by |
-|---|---|---|
-| Every brand with paint and category counts (`GET /explore/brands`) | `explore:brands` | catalog edit, TTL |
-| A brand's categories with counts and preview colors (`GET /explore/brands/{id}`) | `explore:brand:{id}` | catalog edit, TTL |
-| A page of paints (`GET /paints`) | `paints:list:b={brandId}&bn={brand}&q=…&c=…&f=…&cf=…&d=…&s=…&skip=…&take=…` (filters trimmed and lowercased, so `Matt` and `matt` share an entry) | catalog edit, TTL |
+| Read | At 3,000 paints (a generous catalog) | At 30,000 | Verdict |
+|---|---|---|---|
+| `GET /explore/brands` (`sp_ListExploreBrands`) | 2 ms | 9 ms | Not worth a server cache |
+| `GET /explore/brands/{id}` (`sp_ListExploreCategories`) | 2 ms | 10 ms | Not worth a server cache |
+| `GET /paints`, a filtered browse page | 3 to 10 ms | 9 to 54 ms | Cached (browse pages only) |
+| `GET /paints`, the unfiltered first page | 18 ms | 117 ms | Cached |
+| `GET /paints?q=…`, free text | 10 ms | 80 ms | Not cached: a key per search term |
+| Existences and Favorites lists | 5 to 10 ms | not measured | Not cached: per user, changes with every heart |
 
-Not cached, on purpose:
+An earlier version of this feature cached all three reads and counted the first request through the API (which includes plan compilation and JIT, 44 to 126 ms) as the uncached cost. Measured warm, two of the three reads cost about 2 ms, so those caches were removed. Separately, the paint-list procedure had `OPTION (RECOMPILE)`, which cost about 10 ms per call; see [schema.md](../database/schema.md#explore-one-filter-function-three-lists).
 
-- **The user's own lists** (`/users/me/inventory`, `/users/me/favorite-paints`) and **any `/paints` request with `owned` or `favorite`**: they depend on one user and change on every heart or add. They are fast without a cache because every query starts from that user's rows (indexed by user id).
-- **A brand id that does not exist**: the brand page checks the id against the cached brand list first, so a made-up id is a 404 without a database call and without creating a cache entry (no way to fill the cache with junk keys).
-- **Errors** (400, 404): never cached, no `ETag`.
+## 1. HTTP caching: the layer that matters most
 
-### A signed-in caller on a cached page
+The three catalog reads (`/explore/brands`, `/explore/brands/{id}`, `/paints`) are sent as JSON with:
 
-The page is cached once, for anonymous and signed-in callers alike. For a signed-in caller the handler then asks the database one cheap question, `sp_GetPaintFlags(userId, the page's paint ids)`, and marks each item `isFavorite` / `inExistences` on a copy. The cached page itself is never changed, so one user's marks cannot reach another. An anonymous caller gets `null` marks. The browse screen therefore needs no separate "load all my favorites" call to know which hearts to fill.
-
-## How: `ICatalogCache` over `HybridCache`
-
-```csharp
-// Features/Explore/ListExploreBrands.cs
-cache.GetOrCreateAsync("explore:brands", async innerCt => (await db.QueryAsync<ExploreBrandDto>(...)).ToArray(), ct);
-```
-
-- `ICatalogCache` (one interface, `GetOrCreateAsync` and `InvalidateAsync`) wraps `HybridCache`, so handlers do not depend on the library and tests can swap it.
-- `HybridCache` gives **stampede protection**: when an entry is missing and 50 requests ask for it at once, one reads the database and the other 49 wait for that result.
-- Every entry is tagged `catalog`. `InvalidateAsync` removes the tag, which drops all of them at once.
-- The cached page types are `sealed` records marked `[ImmutableObject(true)]`, so `HybridCache` hands the same instance to every request instead of copying it.
-- Values are `System.Text.Json`-serializable, which is what a Redis second level would need.
-
-### Time to live
+- `ETag` (weak, a hash of the body). A client that sends `If-None-Match` with it gets `304 Not Modified` and no body while nothing changed. The server still runs the handler to compute the tag, so a 304 saves bandwidth and client work, not the database read.
+- `Cache-Control: public, max-age=60, stale-while-revalidate=300` for anonymous callers: browsers and a CDN reuse the response for a minute **without calling the server at all**, and may show a stale copy for 5 more minutes while they fetch a fresh one. This is the cheapest cache there is and it fits data that rarely changes.
+- `Cache-Control: private, no-cache` for signed-in callers of `/paints`, because the body carries that user's marks; they always revalidate.
+- `Vary: Authorization`, so a shared cache keeps the anonymous and the signed-in copy apart.
+- Errors (400, 404) carry no `ETag` and no `Cache-Control`.
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `Caching:CatalogTtlSeconds` | 300 | How long the server keeps an entry. |
-| `Caching:BrowserSeconds` | 60 | `max-age` sent to browsers and CDNs for anonymous responses. |
+| `Caching:BrowserSeconds` | 60 | `max-age` for anonymous responses. |
+
+How the web app uses this (TanStack Query `staleTime`, `keepPreviousData`, prefetch) is in [../frontend/state-management-strategy.md](../frontend/state-management-strategy.md) and [../workflows/explore.md](../workflows/explore.md).
+
+## 2. The server cache: browse pages of `GET /paints`
+
+`ICatalogCache` wraps `HybridCache` (`Microsoft.Extensions.Caching.Hybrid`), so handlers do not depend on the library and tests can swap it. `HybridCache` also gives **stampede protection**: when an entry is missing and many requests ask for it at once, one reads the database and the rest wait for that result. Every entry is tagged `catalog`, so one call drops them all.
+
+A page of paints is kept only when **all** of these hold (`SearchPaintsQuery.IsCacheable`):
+
+- It does not depend on the user: no `owned` or `favorite` filter.
+- No free-text `q`. Every search term would be its own key with almost no repeats.
+- `take` is 20 (the app's page size) and `skip` is a multiple of 20, so the keys are the pages a person scrolls through, not every offset.
+- The page has at least one paint. An empty page (a made-up `category`) is returned but never kept, so requests for names that do not exist cannot add keys. (`ICatalogCache` takes a `shouldCache` predicate for this.)
+
+Key: `paints:list:b={brandId}&bn={brand}&q=&c={category}&f={finish}&cf={colorFamily}&d={discontinued}&s={sort}&skip=…&take=…`, with the text filters trimmed and lowercased so `Matt` and `matt` share an entry. The number of keys is bounded by the filter combinations that really have paints, times the pages. There is no explicit memory limit; at a few thousand paints a page is a few kilobytes.
+
+### A signed-in caller on a cached page
+
+The page is cached once, for anonymous and signed-in callers alike. For a signed-in caller the handler then asks the database one cheap question, `sp_GetPaintFlags(userId, the page's paint ids)`, and marks each item `isFavorite` / `inExistences` on a copy. The cached page itself is never changed, so one user's marks cannot reach another (tested). An anonymous caller gets `null` marks. The browse screen therefore needs no separate "load all my favorites" call.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Caching:CatalogTtlSeconds` | 300 | How long the server keeps a page. |
+
+The cached page types are `sealed` records marked `[ImmutableObject(true)]`, so `HybridCache` hands the same instance to every request instead of copying it.
 
 ### Invalidation
 
-- **Created or edited through the API** (`POST /paints`, `PUT /paints/{id}`, which includes discontinuing and restoring): the handler calls `InvalidateAsync` after the database write. The next read of anything in the catalog reads the database again.
-- **Imported by the catalog import**: the import runs in `Colorly.Functions`, a different process, which cannot clear the API's memory. Imported paints show up when the entries expire (at most `CatalogTtlSeconds`, 5 minutes by default). This is accepted for now; the import is an Admin task, not a live edit. With Redis as a shared second level the Functions app could clear it too.
-- **Per-instance**: with several API instances each has its own memory, so an edit clears the instance that handled it at once and the others at expiry. Redis removes that gap (below).
-- **A change made directly in the database** (a hand-run script) is not seen until expiry. The integration tests rely on this to prove a read really comes from the cache.
+- **Created or edited through the API** (`POST /paints`, `PUT /paints/{id}`, which includes discontinuing and restoring): the handler calls `InvalidateAsync` after the database write. The next browse read goes to the database.
+- **Imported by the catalog import**: the import runs in `Colorly.Functions`, a different process, which cannot clear the API's memory. Imported paints show up when entries expire (at most `CatalogTtlSeconds`). Accepted: the import is an Admin task, not a live edit.
+- **Per instance**: with several API instances each has its own memory, so an edit clears the instance that handled it at once and the others at expiry. Redis removes that gap.
+- **A change made directly in the database** is not seen until expiry. The integration tests rely on this to prove a read really comes from the cache.
 
-If clearing fails the error is logged and entries simply expire on their own. If the cache itself fails (say Redis is down), the read goes straight to the database instead of failing; see [resiliency.md](resiliency.md).
+If clearing fails the error is logged and entries expire on their own. If the cache itself fails (say Redis is down), the read goes straight to the database instead of failing; see [resiliency.md](resiliency.md).
 
-## HTTP caching: the browser and the CDN
+## What is not cached, on purpose
 
-The server cache saves database work; HTTP caching saves the request. Every cacheable response is sent as JSON with:
-
-- `ETag` (weak, a hash of the body). A client that sends `If-None-Match` with it gets `304 Not Modified` and no body while nothing changed.
-- `Cache-Control: public, max-age=60, stale-while-revalidate=300` for anonymous callers: browsers and a CDN reuse the response for a minute without asking, and may show a stale copy for 5 more minutes while they fetch a fresh one.
-- `Cache-Control: private, no-cache` for signed-in callers of `/paints`, because the body carries that user's marks; they always revalidate (still cheap: a 304).
-- `Vary: Authorization`, so a shared cache keeps the anonymous and the signed-in copy apart.
-
-How the web app uses this (TanStack Query `staleTime`, prefetch, keeping the previous page while the next loads) is in [../frontend/state-management-strategy.md](../frontend/state-management-strategy.md) and [../workflows/explore.md](../workflows/explore.md).
+- **Brands and a brand's categories** (`/explore/brands`, `/explore/brands/{id}`): about 2 ms, and the HTTP cache already stops most repeat calls. A server cache here added a layer and an invalidation path for no visible gain. A made-up brand id is a 404 from one cheap query and creates no cache entry.
+- **Free-text search, other page sizes, unaligned offsets, empty pages**: see the rules above.
+- **The user's own lists** (`/users/me/inventory`, `/users/me/favorite-paints`) and **`/paints` with `owned` or `favorite`**: per user, changed by every heart or add. They start from the user's own rows, so they are fast (5 to 10 ms) without a cache.
+- **Paint detail, the feature flags, the brand dropdown, lookup, identify, recipes**: not measured as slow, or not shared.
 
 ## Why not the alternatives
 
-- **ASP.NET Core output caching**: it would cache whole responses by URL, but then the signed-in marks (per user) would have to bypass it or be cached per user. Caching the data and marking it on top is simpler and safe.
+- **ASP.NET Core output caching**: it caches whole responses by URL, so the signed-in marks (per user) would have to bypass it or be cached per user. Caching the data and marking it on top is simpler and safe.
 - **Per-user caching of the personal lists**: they change on every add, remove and heart, so most entries would be invalidated before being read twice.
-- **Caching in front of a search engine**: not applicable; text search is a SQL `LIKE` over an indexed catalog today (see [search-strategy.md](search-strategy.md)). If Meilisearch is added it answers in milliseconds and this cache can be dropped for search.
+- **Caching in front of a search engine**: not applicable; text search is a SQL `LIKE` today (see [search-strategy.md](search-strategy.md)).
 
-## Measured
+## Measured, and the limits of the numbers
 
-A throwaway test against a local SQL Server container with **30,000 paints** (far more than the real catalog, which is a few thousand) and the in-process test server: a first, uncached read took 44 to 126 ms for filtered pages and explore reads (the very first call, with start-up work, 815 ms), and a cached read averaged **0.1 to 0.5 ms**. This measures the server, not the network; a real request adds the network and TLS. It is not a load test.
+The table at the top comes from throwaway tests (not committed) that call the stored procedures directly, warm (five calls discarded, then 30 to 50 timed), on SQL Server in a Docker container on a Mac, which makes absolute milliseconds higher than a real server. A cached read through the in-process test server averaged 0.1 to 0.5 ms. These are single-user timings, not a load test, and they leave out the network and TLS. Revisit if the catalog grows toward 30,000 paints: at that size the unfiltered list and text search are the slow reads, and the plan notes in [schema.md](../database/schema.md#explore-one-filter-function-three-lists) apply.
 
 ## Later: Redis
 

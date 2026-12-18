@@ -28,6 +28,14 @@ public sealed record SearchPaintsQuery : PaintFilter
 
     public bool IsPersonal => Owned is not null || Favorite is not null;
 
+    /// <summary>
+    /// Only the pages a browsing user asks for again and again are kept: the same for everyone, no free text, and the
+    /// app's own page size, aligned to it. Anything else is a few milliseconds from the database and would only add keys.
+    /// </summary>
+    public bool IsCacheable => !IsPersonal && string.IsNullOrWhiteSpace(Q) && Take == BrowsePageSize && Skip % BrowsePageSize == 0;
+
+    public const int BrowsePageSize = 20;
+
     public string CacheKey => $"paints:list:b={BrandId}&bn={Clean(Brand)?.ToLowerInvariant()}&{FilterKey()}";
 
     public DynamicParameters ToParameters(bool withUser)
@@ -73,8 +81,12 @@ public static class SearchPaintsHandler
         if (query.IsPersonal)
             return Result<PaintListPage>.Success(await LoadAsync(db, query, withUser: true, ct));
 
-        // Everyone gets the same page, so it is cached once; the signed-in caller's marks are added on top.
-        var page = await cache.GetOrCreateAsync(query.CacheKey, async innerCt => await LoadAsync(db, query, withUser: false, innerCt), ct);
+        // Everyone gets the same page, so a browse page is cached once (and only when it has paints, so a made-up
+        // category cannot add keys); the signed-in caller's marks are added on top.
+        var page = query.IsCacheable
+            ? await cache.GetOrCreateAsync(query.CacheKey, async innerCt => await LoadAsync(db, query, withUser: false, innerCt),
+                loaded => loaded.Items.Count > 0, ct)
+            : await LoadAsync(db, query, withUser: false, ct);
         if (query.UserId is null)
             return Result<PaintListPage>.Success(page);
 

@@ -2,37 +2,30 @@
 
 The public landing page and the way into the catalog (`/[locale]/explore`). Three levels, each one tap from the last: **brands**, then a brand's **categories** (its ranges: Vallejo's Model Color, Game Color, Xpress Color and Inks; Citadel's Base, Layer and Shade), then the **paints** of one category, as a filterable list like the Existences list. Opening a paint shows its detail and its closest paints in other brands. No sign-in needed; signed-in users also see which paints they favorited or own. Screen details: [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#1-explore--localeexplore-public).
 
-> **Current implementation:** the API is built: `GET /api/v1/explore/brands`, `GET /api/v1/explore/brands/{id}`, `GET /api/v1/paints` (the filters below), `GET /api/v1/paints/{id}`, with a server cache and `ETag`/`Cache-Control` ([caching-strategy.md](../architecture/caching-strategy.md)). The Favorites and Existences lists take the same filters. The web screens are not built.
+> **Current implementation:** the API is built: `GET /api/v1/explore/brands`, `GET /api/v1/explore/brands/{id}`, `GET /api/v1/paints` (the filters below), `GET /api/v1/paints/{id}`, with `ETag`/`Cache-Control` and a small server cache for browse pages ([caching-strategy.md](../architecture/caching-strategy.md)). The Favorites and Existences lists take the same filters. The web screens are not built.
 
 ```mermaid
 sequenceDiagram
     participant User
     participant App as Next.js App
     participant API as .NET Backend
-    participant Cache as Server cache
+    participant Cache as Server cache (browse pages only)
     participant DB as SQL Server
 
     User->>App: Opens Explore
     App->>API: GET /api/v1/explore/brands
-    API->>Cache: explore:brands
-    alt Cached
-        Cache-->>API: Brands with counts
-    else Not cached
-        API->>DB: EXEC sp_ListExploreBrands
-        API->>Cache: Keep it (5 minutes)
-    end
-    API-->>App: Brand tiles (ETag, max-age 60)
+    API->>DB: EXEC sp_ListExploreBrands
+    API-->>App: Brand tiles (ETag, max-age 60: the browser reuses them)
 
     User->>App: Taps Vallejo
     App->>API: GET /api/v1/explore/brands/{id}
-    API->>Cache: explore:brand:{id}
-    API->>DB: EXEC sp_ListExploreCategories (only on a miss)
-    API-->>App: Brand + categories with counts and preview colors
+    API->>DB: EXEC sp_ListExploreCategories
+    API-->>App: Brand + categories with counts and preview colors (404 if no such brand)
 
     User->>App: Taps Model Color
     App->>API: GET /api/v1/paints?brandId=…&category=Model Color&skip=0&take=20
-    API->>Cache: paints:list:… (everyone shares this page)
-    API->>DB: EXEC sp_ListPaints (only on a miss)
+    API->>Cache: paints:list:… (a browse page: everyone shares it)
+    API->>DB: EXEC sp_ListPaints (on a miss, or for any page not kept: text search, other page sizes, personal filters)
     opt Signed in
         API->>DB: EXEC sp_GetPaintFlags (this page's ids)
         Note over API: Marks isFavorite and inExistences on a copy; the cached page is untouched
@@ -88,15 +81,15 @@ An invalid filter (a color family that is not on the list, an unknown `sort`, `t
 
 ## Speed
 
-- **The server keeps what everyone shares.** Brands, a brand's categories and each filtered page are cached in memory for 5 minutes, cleared at once when an Admin creates or edits a paint through the API. A catalog import (a different process) shows up when the entries expire. The user's marks are added on top for each request, so the shared page is never per-user.
-- **The browser and a CDN keep it too.** Anonymous responses carry `ETag` and `Cache-Control: public, max-age=60, stale-while-revalidate=300`. A revalidation with `If-None-Match` is a `304` with no body. Signed-in `/paints` responses are `private` and revalidated each time.
-- **The database does the paging.** `OFFSET`/`FETCH` plus a total, with `idx_brand_category` behind the Explore path ([schema.md](../database/schema.md#pagination-implemented-at-the-database-level-the-api-is-a-thin-passthrough)). Measured on 30,000 paints: uncached 44 to 126 ms, cached 0.1 to 0.5 ms (details and caveats in [caching-strategy.md](../architecture/caching-strategy.md#measured)).
+- **The browser is the main cache.** The three catalog reads are the same for everyone and change rarely, so they carry `ETag` and `Cache-Control: public, max-age=60, stale-while-revalidate=300`: most repeat visits never reach the server, and a revalidation with `If-None-Match` is a `304` with no body. Signed-in `/paints` responses are `private` and revalidated each time (the body has that user's marks).
+- **The server keeps only browse pages.** A page of `/paints` with no free-text `q`, the app's page size (20), an aligned `skip` and at least one paint is kept in memory for 5 minutes and cleared at once when an Admin creates or edits a paint through the API (a catalog import, a different process, shows up at expiry). Brands and a brand's categories are not kept: they cost about 2 ms. The user's marks are added to a copy on every request, so the shared page is never per-user.
+- **The database does the paging, from one read of each paint.** `OFFSET`/`FETCH` plus a total, with `idx_brand_category` behind the Explore path ([schema.md](../database/schema.md#pagination-implemented-at-the-database-level-the-api-is-a-thin-passthrough)). Uncached and warm, at 3,000 paints: 3 to 10 ms for a filtered page, about 18 ms for the unfiltered list; the user's own lists 5 to 10 ms ([schema.md](../database/schema.md#explore-one-filter-function-three-lists) has the table and the caveats).
 - **The app avoids waiting.** TanStack Query `staleTime` 60 s, `keepPreviousData` while filters change, infinite "load more" instead of numbered pages, and a brand's categories prefetched when its tile is hovered or visible.
 
 ## Rules
 
 - Removed paints and paints of removed brands never appear. Discontinued paints do, with a tag, unless `discontinued=false`.
-- The counts on a brand tile and a category tile are the active paints, and follow an edit within the cache time (immediately for an edit through the API).
+- The counts on a brand tile and a category tile are the active paints, and follow an edit within a minute (how long a browser may reuse the response).
 - "Similar in other brands" is worked out when the detail opens, like [camera match](camera-color-match.md) but starting from the paint's own color, and showing the 3 closest from other brands. If the first is a `PoorMatch`, the app shows a "no close match" note. The section is hidden only when no other brand has paints.
 - Signed-in users can [favorite a paint](favorites.md) or [add it to Existences](scan-to-existences.md#managing-the-list) from the row or from the detail panel; the toggles update the cached page in place.
 - The paint form's category suggestions come from `GET /api/v1/brands/{id}/categories` (names only), not from the Explore tiles.

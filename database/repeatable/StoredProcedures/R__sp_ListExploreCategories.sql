@@ -1,9 +1,16 @@
--- A brand's categories with each one's paint count and up to five colors to preview it: the second level of Explore.
--- Paints without a category are left out. An unknown brand has no rows; the API checks the brand itself.
+-- One active brand (first result, no row if there is none) and its categories (second result), with each category's
+-- paint count and up to five colors to preview it: the second level of Explore. Paints without a category are only
+-- in the brand's own count.
 CREATE OR ALTER PROCEDURE [dbo].[sp_ListExploreCategories] @BrandId INT
 AS
 BEGIN
     SET NOCOUNT ON;
+    SELECT b.[Id], b.[Name], b.[Slug], b.[LogoUrl],
+           (SELECT COUNT(*) FROM [dbo].[vw_ActivePaints] p WHERE p.[BrandId] = b.[Id]) AS [PaintCount],
+           (SELECT COUNT(DISTINCT p.[Category]) FROM [dbo].[vw_ActivePaints] p WHERE p.[BrandId] = b.[Id]) AS [CategoryCount]
+    FROM [dbo].[vw_ActiveBrands] b
+    WHERE b.[Id] = @BrandId AND b.[IsActive] = 1;
+
     WITH ranked AS (
         SELECT p.[Category], p.[HexCode],
                ROW_NUMBER() OVER (PARTITION BY p.[Category]

@@ -70,13 +70,19 @@ public class ExploreTests(DatabaseFixture database) : DatabaseTest(database)
         UpsertPaint(_vallejo, "Clear", (250, 250, 250), "72.002", category: "Inks");
         UpsertPaint(_vallejo, "Plain", (1, 2, 3));
 
-        var categories = Query("sp_ListExploreCategories", new { BrandId = _vallejo });
+        using var page = QueryMultiple("sp_ListExploreCategories", new { BrandId = _vallejo });
+        var brand = page.Read().Single();
+        var categories = page.Read().ToList();
 
+        Assert.Equal(("Vallejo", 9, 2), ((string)brand.Name, (int)brand.PaintCount, (int)brand.CategoryCount));
         Assert.Equal(["Inks", "Model Color"], categories.Select(c => (string)c.Name));
         var model = categories.Single(c => (string)c.Name == "Model Color");
         Assert.Equal(7, (int)model.PaintCount);
         Assert.Equal(5, ((string)model.SampleHexCodes).Split(',').Length);
-        Assert.Empty(Query("sp_ListExploreCategories", new { BrandId = 999999 }));
+
+        using var unknown = QueryMultiple("sp_ListExploreCategories", new { BrandId = 999999 });
+        Assert.Empty(unknown.Read());
+        Assert.Empty(unknown.Read());
     }
 
     [Fact]

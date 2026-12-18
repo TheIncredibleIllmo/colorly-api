@@ -363,32 +363,66 @@ public sealed class ExploreTests(DatabaseFixture database) : DatabaseTest(databa
     }
 
     [Fact]
-    public async Task A_repeat_read_comes_from_the_cache_until_the_catalog_is_edited_through_the_API()
+    public async Task A_browse_page_comes_from_the_cache_until_the_catalog_is_edited_through_the_API()
     {
         var white = UpsertPaint(_vallejo, "White", (255, 255, 255), "70.951", category: "Model Color");
-        var brands = await GetAsync<ExploreBrandDto[]>(_anonymous, "/api/v1/explore/brands");
-        var list = await ListAsync(_anonymous);
-        var brandPage = await GetAsync<ExploreBrandPageDto>(_anonymous, $"/api/v1/explore/brands/{_vallejo}");
+        var first = await ListAsync(_anonymous);
+        var filtered = await ListAsync(_anonymous, $"?brandId={_vallejo}&category=Model%20Color&colorFamily=white");
 
         // Changed behind the API's back: the cache has no way to know, so it still answers with what it has.
         Admin.Execute("UPDATE Paints SET Name = 'Renamed' WHERE Id = @white", new { white });
         UpsertPaint(_vallejo, "Black", (0, 0, 0), "70.950", category: "Inks");
 
         Assert.Equal(["White"], Names(await ListAsync(_anonymous)));
-        Assert.Equal(brands.Single(brand => brand.Id == _vallejo).PaintCount,
-            (await GetAsync<ExploreBrandDto[]>(_anonymous, "/api/v1/explore/brands")).Single(brand => brand.Id == _vallejo).PaintCount);
-        Assert.Single((await GetAsync<ExploreBrandPageDto>(_anonymous, $"/api/v1/explore/brands/{_vallejo}")).Categories);
-        Assert.Equal(1, list.Total);
-        Assert.Equal(1, brandPage.Brand.PaintCount);
+        Assert.Equal(["White"], Names(await ListAsync(_anonymous, $"?brandId={_vallejo}&category=Model%20Color&colorFamily=white")));
+        Assert.Equal((1, 1), (first.Total, filtered.Total));
 
         // An edit through the API clears it.
         await CreateAsync("Added", (10, 10, 10), "70.999", "Game Color");
 
-        var fresh = await ListAsync(_anonymous);
-        Assert.Equal(["Added", "Black", "Renamed"], Names(fresh).Order());
-        Assert.Equal(3, (await GetAsync<ExploreBrandDto[]>(_anonymous, "/api/v1/explore/brands")).Single(brand => brand.Id == _vallejo).PaintCount);
-        Assert.Equal(["Game Color", "Inks", "Model Color"],
+        Assert.Equal(["Added", "Black", "Renamed"], Names(await ListAsync(_anonymous)).Order());
+    }
+
+    [Fact]
+    public async Task The_brand_and_category_levels_are_read_fresh_because_they_cost_milliseconds_and_browsers_already_reuse_them()
+    {
+        UpsertPaint(_vallejo, "White", (255, 255, 255), "70.951", category: "Model Color");
+        Assert.Equal(1, (await GetAsync<ExploreBrandDto[]>(_anonymous, "/api/v1/explore/brands")).Single(brand => brand.Id == _vallejo).PaintCount);
+        Assert.Single((await GetAsync<ExploreBrandPageDto>(_anonymous, $"/api/v1/explore/brands/{_vallejo}")).Categories);
+
+        UpsertPaint(_vallejo, "Clear", (250, 250, 250), "72.002", category: "Inks");
+
+        Assert.Equal(2, (await GetAsync<ExploreBrandDto[]>(_anonymous, "/api/v1/explore/brands")).Single(brand => brand.Id == _vallejo).PaintCount);
+        Assert.Equal(["Inks", "Model Color"],
             (await GetAsync<ExploreBrandPageDto>(_anonymous, $"/api/v1/explore/brands/{_vallejo}")).Categories.Select(category => category.Name));
+    }
+
+    [Theory]
+    [InlineData("?q=white")]            // free text: a key per search term
+    [InlineData("?take=50")]            // not the app's page size
+    [InlineData("?skip=1&take=20")]     // not aligned to a page
+    [InlineData("?owned=false")]        // personal: depends on one user's list
+    public async Task Only_the_pages_a_browsing_user_repeats_are_cached(string query)
+    {
+        UpsertPaint(_vallejo, "White", (255, 255, 255), "70.951");
+        var second = UpsertPaint(_vallejo, "White two", (250, 250, 250), "70.952");
+        var client = query.StartsWith("?owned") ? _alice : _anonymous;
+        await ListAsync(client, query);
+
+        Admin.Execute("UPDATE Paints SET Name = 'Whiter' WHERE Id = @second", new { second });
+
+        Assert.Contains("Whiter", Names(await ListAsync(client, query)));
+    }
+
+    [Fact]
+    public async Task An_empty_page_is_not_kept_so_made_up_filters_cannot_add_cache_keys()
+    {
+        Assert.Empty((await ListAsync(_anonymous, "?category=Nothing%20here")).Items);
+
+        UpsertPaint(_vallejo, "White", (255, 255, 255), "70.951", category: "Nothing here");
+
+        // Had the empty page been cached, this would still be empty.
+        Assert.Equal(["White"], Names(await ListAsync(_anonymous, "?category=Nothing%20here")));
     }
 
     [Fact]

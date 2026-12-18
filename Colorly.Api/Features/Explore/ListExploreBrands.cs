@@ -13,15 +13,12 @@ public sealed record ListExploreBrandsQuery : IQuery;
 
 public static class ListExploreBrandsHandler
 {
+    // Not in the server cache: the procedure takes about 2 ms at 3,000 paints, and browsers and CDNs already reuse the
+    // response for a minute (ETag and Cache-Control). See docs/architecture/caching-strategy.md.
     public static async Task<Result<IReadOnlyList<ExploreBrandDto>>> Handle(
-        ListExploreBrandsQuery query, IDbConnection db, ICatalogCache cache, CancellationToken ct) =>
-        Result<IReadOnlyList<ExploreBrandDto>>.Success(await BrandsAsync(db, cache, ct));
-
-    /// <summary>All brands, from the cache when it has them. The brand page checks its id against this list.</summary>
-    internal static ValueTask<ExploreBrandDto[]> BrandsAsync(IDbConnection db, ICatalogCache cache, CancellationToken ct) =>
-        cache.GetOrCreateAsync("explore:brands", async innerCt =>
-            (await db.QueryAsync<ExploreBrandDto>(new CommandDefinition(
-                "sp_ListExploreBrands", commandType: CommandType.StoredProcedure, cancellationToken: innerCt))).ToArray(), ct);
+        ListExploreBrandsQuery query, IDbConnection db, CancellationToken ct) =>
+        Result<IReadOnlyList<ExploreBrandDto>>.Success([.. await db.QueryAsync<ExploreBrandDto>(new CommandDefinition(
+            "sp_ListExploreBrands", commandType: CommandType.StoredProcedure, cancellationToken: ct))]);
 }
 
 /// <summary>Anonymous: the catalog is the same for everyone.</summary>

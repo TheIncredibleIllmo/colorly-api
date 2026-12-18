@@ -20,7 +20,12 @@ public sealed class CatalogCacheOptions
 /// </summary>
 public interface ICatalogCache
 {
-    ValueTask<T> GetOrCreateAsync<T>(string key, Func<CancellationToken, ValueTask<T>> load, CancellationToken ct);
+    /// <summary>
+    /// The cached value for the key, or what <paramref name="load"/> returns. A loaded value that
+    /// <paramref name="shouldCache"/> rejects is returned but not kept, so keys that lead nowhere (an empty page for a
+    /// made-up category) cannot fill the cache.
+    /// </summary>
+    ValueTask<T> GetOrCreateAsync<T>(string key, Func<CancellationToken, ValueTask<T>> load, Func<T, bool> shouldCache, CancellationToken ct);
 
     /// <summary>Drops every cached catalog read; called after the catalog is edited.</summary>
     ValueTask InvalidateAsync(CancellationToken ct);
@@ -32,18 +37,40 @@ internal sealed class HybridCatalogCache(HybridCache cache, IOptions<CatalogCach
     private const string Tag = "catalog";
     private static readonly string[] Tags = [Tag];
 
-    public async ValueTask<T> GetOrCreateAsync<T>(string key, Func<CancellationToken, ValueTask<T>> load, CancellationToken ct)
+    private sealed class NotCached : Exception;
+
+    public async ValueTask<T> GetOrCreateAsync<T>(
+        string key, Func<CancellationToken, ValueTask<T>> load, Func<T, bool> shouldCache, CancellationToken ct)
     {
         var ttl = TimeSpan.FromSeconds(options.Value.CatalogTtlSeconds);
         var entry = new HybridCacheEntryOptions { Expiration = ttl, LocalCacheExpiration = ttl };
         Exception? loadFailed = null;
+        T? rejected = default;
+        var wasRejected = false;
         try
         {
             return await cache.GetOrCreateAsync(key, async innerCt =>
             {
-                try { return await load(innerCt); }
-                catch (Exception e) { loadFailed = e; throw; }
+                try
+                {
+                    var value = await load(innerCt);
+                    if (shouldCache(value))
+                        return value;
+
+                    // HybridCache keeps nothing when the factory throws; the value goes back to the caller below.
+                    (rejected, wasRejected) = (value, true);
+                    throw new NotCached();
+                }
+                catch (Exception e)
+                {
+                    loadFailed = e;
+                    throw;
+                }
             }, entry, Tags, cancellationToken: ct);
+        }
+        catch (NotCached) when (wasRejected)
+        {
+            return rejected!;
         }
         catch (Exception e) when (loadFailed is null && !ct.IsCancellationRequested)
         {

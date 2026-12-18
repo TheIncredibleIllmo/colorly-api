@@ -324,7 +324,7 @@ Full resource diagram: [diagrams/azure-infrastructure.md](../diagrams/azure-infr
 
 | Data | Cache Layer | TTL | Reason |
 |------|---|---|---|
-| Explore: brands, a brand's categories, pages of paints (`/explore/brands`, `/explore/brands/{id}`, `/paints`) | Server memory (`HybridCache`), then the browser and CDN via `ETag` | 5 minutes on the server (cleared at once by a catalog edit through the API), 60 seconds in the browser | Everyone sees the same catalog; it changes rarely; see [docs/architecture/caching-strategy.md](../architecture/caching-strategy.md) |
+| Explore: brands, a brand's categories, pages of paints (`/explore/brands`, `/explore/brands/{id}`, `/paints`) | The browser and CDN via `ETag` + `Cache-Control` (all three); server memory (`HybridCache`) only for browse pages of `/paints` | 60 seconds in the browser; 5 minutes on the server (cleared at once by a catalog edit through the API) | Everyone sees the same catalog and it changes rarely; the database part is only a few milliseconds, so the server cache is kept small; see [docs/architecture/caching-strategy.md](../architecture/caching-strategy.md) |
 | Color match results | Redis | 1 hour | User might repeat same color (not built yet) |
 | Recipe details | Browser (React Query) | 5 minutes | User viewing their own recipes |
 | User session | Browser (JWT) | 7 days | Minimize auth calls |

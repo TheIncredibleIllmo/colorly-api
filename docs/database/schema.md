@@ -380,20 +380,30 @@ A brand sells its paints in ranges: Vallejo has Model Color, Game Color, Xpress 
 
 ## Explore: one filter function, three lists
 
-The Explore paint list, the Existences list and the favorites list take the same filters: brand (`@BrandId`, and `@Brand` by name for Explore), `@Category`, `@Q` (part of a name or brand code), `@Finish`, `@ColorFamily`, `@Discontinued` (1 only discontinued, 0 only paints still sold). They are defined **once**, in the inline table-valued function `dbo.fn_FilteredPaints(...)`, which returns the matching paint ids; each list procedure joins to it:
+The Explore paint list, the Existences list and the favorites list take the same filters: brand (`@BrandId`, and `@Brand` by name for Explore), `@Category`, `@Q` (part of a name or brand code), `@Finish`, `@ColorFamily`, `@Discontinued` (1 only discontinued, 0 only paints still sold). They are defined **once**, in the inline table-valued function `dbo.fn_FilteredPaints(...)`, which returns the matching paints with every column the lists show and sort by (an explicit column list, so each paint is read once and no list joins back to `Paints`); each list procedure reads from it:
 
 ```sql
 FROM [dbo].[UserPaintInventory] i
 JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = i.[PaintId]
+-- then x.Name, x.HexCode, x.Brand ... are used directly
 ```
 
 - **It reads `Paints` and `Brands`, not the views.** Flyway creates functions before views (`fn_` sorts before `vw_`), and a function, unlike a procedure, cannot reference an object that does not exist yet. The two soft-delete rules (`IsDeleted = 0`) are repeated in it.
-- **`@Q` matching.** `LIKE '%q%'` over the name and the brand code, plus the normalized code (`BrandCodeNormalized`: upper case, no spaces, dots or dashes), so `70.951`, `70951` and `70 951` all find Vallejo's 70.951. `\`, `%`, `_` and `[` in the text are escaped, so they match themselves. It is a scan inside what the other filters leave, which is fast at a few thousand paints (measured on 30,000: 96 ms uncached); no typo tolerance (see [search-strategy.md](../architecture/search-strategy.md)).
-- **`OPTION (RECOMPILE)`** on the list queries, because the optional-filter pattern (`@X IS NULL OR col = @X`) otherwise reuses the plan of whichever filter combination ran first.
+- **`@Q` matching.** `LIKE '%q%'` over the name and the brand code, plus the normalized code (`BrandCodeNormalized`: upper case, no spaces, dots or dashes), so `70.951`, `70951` and `70 951` all find Vallejo's 70.951. `\`, `%`, `_` and `[` in the text are escaped, so they match themselves. It is a scan inside what the other filters leave, which is fast at a few thousand paints (10 ms warm at 3,000; 80 ms at 30,000); no typo tolerance (see [search-strategy.md](../architecture/search-strategy.md)).
+- **No `OPTION (RECOMPILE)`, and why.** The optional-filter pattern (`@X IS NULL OR col = @X`) is the case the hint is usually added for, so it was tried first, and then measured (SQL Server in a Docker container on a laptop, warm calls, milliseconds per call, 3,000 paints, which is more than the catalog's first few thousand):
+
+| `sp_ListPaints`, 20 rows | no filter | brand + category | brand only | text `q` | color + finish, sorted by color |
+|---|---|---|---|---|---|
+| with `RECOMPILE`, joined back to `Paints` (first version) | 26 | 15 | 17 | 26 | 22 |
+| no hint, same query | 21 | 5 | 8 | 11 | 10 |
+| **no hint, rows read once (what is built)** | **18** | **3** | **6** | **10** | **8** |
+
+  The hint compiled a plan on every call, about 10 ms here, for a plan that was no better; and which filter shape ran first after a plan-cache clear made no difference at this size. The Existences and Favorites lists (a user with 300 owned and 100 favorite paints) went from 17 to 25 ms down to 5 to 10 ms the same way. A compile per call also fills the plan cache and gives Query Store a new plan each time. Dynamic SQL (compile only the filters in use) was tried too and rejected: `sp_executesql` runs outside the procedure's ownership chain, so it needs `SELECT` on the tables, which the app login deliberately does not have.
+- **When to revisit.** At **30,000** paints (ten times the expected catalog) the picture changes: the unfiltered default list took 117 ms without the hint and 47 ms with it, and a few shapes depend on which plan was compiled first. If the catalog ever grows near that, put `OPTION (RECOMPILE)` back on `sp_ListPaints` only (the lists that start from one user's rows were fine either way), or give the unfiltered browse its own simpler statement. The first page of the unfiltered list is also the one the server cache holds.
 - **`@Sort`** is 0 default, 1 name, 2 brand code, 3 color. Default is each list's own order: the catalog by brand, `Position`, code and name; Existences newest added first; favorites newest saved first. Color order is rainbow (red, orange, yellow, green, blue, purple, pink, brown, white, grey, black), light to dark inside each family.
 - **Marks on the catalog list.** `sp_ListPaints` takes an optional `@UserId`: it then returns `IsFavorite` and `InExistences` for each paint, and `@Owned` and `@Favorite` (1 only those, 0 only the others) filter on them. The cached anonymous page is read with `@UserId = NULL` and marked afterwards by `sp_GetPaintFlags`, which takes the page's ids as a comma-separated list (`STRING_SPLIT`) and returns the marks of the user's rows only. See [caching-strategy.md](../architecture/caching-strategy.md).
 - **Existences also takes `@Favorite`, favorites also take `@Owned`**, so "the favorites I do not own yet" is a filter, not a second screen.
-- **The two Explore levels above the list** are `sp_ListExploreBrands` (every active brand with `PaintCount` and `CategoryCount`, a `LEFT JOIN` so a brand without paints is listed with 0) and `sp_ListExploreCategories` (a brand's categories with a count and up to five preview colors, from a `ROW_NUMBER` over the brand's own order and `STRING_AGG`). Paints without a category are in the brand's count and in the full list, not in a category tile.
+- **The two Explore levels above the list** are `sp_ListExploreBrands` (every active brand with `PaintCount` and `CategoryCount`, a `LEFT JOIN` so a brand without paints is listed with 0) and `sp_ListExploreCategories` (the brand, then its categories with a count and up to five preview colors, from a `ROW_NUMBER` over the brand's own order and `STRING_AGG`; no brand row means the brand does not exist). Both cost about 2 ms at 3,000 paints and are not in the server cache. Paints without a category are in the brand's count and in the full list, not in a category tile.
 
 ## Top paint equivalencies: a view, capped at 3
 
@@ -678,34 +688,31 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_ListFavoritePaints] @UserId NVARCHAR(450), @
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT p.*, b.[Name] AS [Brand], f.[SavedAt]
+    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[BrandCode], x.[Barcode], x.[Category], x.[Finish], x.[ColorFamily],
+           x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued], f.[SavedAt]
     FROM [dbo].[UserFavorites] f
     JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = f.[PaintId]
-    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = f.[PaintId]
-    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
     LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = f.[UserId] AND i.[PaintId] = f.[PaintId]
     WHERE f.[UserId] = @UserId
       AND (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL))
     ORDER BY
-        CASE WHEN @Sort = 1 THEN p.[Name] END,
-        CASE WHEN @Sort = 2 THEN p.[BrandCodeNormalized] END,
-        CASE WHEN @Sort = 3 THEN CASE p.[ColorFamily]
+        CASE WHEN @Sort = 1 THEN x.[Name] END,
+        CASE WHEN @Sort = 2 THEN x.[BrandCodeNormalized] END,
+        CASE WHEN @Sort = 3 THEN CASE x.[ColorFamily]
             WHEN N'Red' THEN 1 WHEN N'Orange' THEN 2 WHEN N'Yellow' THEN 3 WHEN N'Green' THEN 4 WHEN N'Blue' THEN 5
             WHEN N'Purple' THEN 6 WHEN N'Pink' THEN 7 WHEN N'Brown' THEN 8 WHEN N'White' THEN 9 WHEN N'Grey' THEN 10
             ELSE 11 END END,
-        CASE WHEN @Sort = 3 THEN p.[LabL] END DESC,
+        CASE WHEN @Sort = 3 THEN x.[LabL] END DESC,
         CASE WHEN @Sort = 0 THEN f.[SavedAt] END DESC,
-        p.[Name], p.[Id] DESC
-    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY
-    OPTION (RECOMPILE);
+        x.[Name], x.[Id] DESC
+    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
 
     SELECT COUNT(*) AS [Total]
     FROM [dbo].[UserFavorites] f
     JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = f.[PaintId]
     LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = f.[UserId] AND i.[PaintId] = f.[PaintId]
     WHERE f.[UserId] = @UserId
-      AND (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL))
-    OPTION (RECOMPILE);
+      AND (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL));
 END
 ```
 
@@ -785,36 +792,32 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_ListInventory] @UserId NVARCHAR(450), @Skip 
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT p.[Id] AS [PaintId], p.[Name], p.[HexCode], p.[BrandCode], p.[Category], p.[Finish], p.[ColorFamily],
-           p.[IsDiscontinued], b.[Name] AS [Brand], i.[AddedAt],
+    SELECT x.[Id] AS [PaintId], x.[Name], x.[HexCode], x.[BrandCode], x.[Category], x.[Finish], x.[ColorFamily],
+           x.[IsDiscontinued], x.[Brand], i.[AddedAt],
            CAST(CASE WHEN f.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsFavorite]
     FROM [dbo].[UserPaintInventory] i
     JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = i.[PaintId]
-    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = i.[PaintId]
-    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
     LEFT JOIN [dbo].[UserFavorites] f ON f.[UserId] = i.[UserId] AND f.[PaintId] = i.[PaintId]
     WHERE i.[UserId] = @UserId
       AND (@Favorite IS NULL OR (@Favorite = 1 AND f.[PaintId] IS NOT NULL) OR (@Favorite = 0 AND f.[PaintId] IS NULL))
     ORDER BY
-        CASE WHEN @Sort = 1 THEN p.[Name] END,
-        CASE WHEN @Sort = 2 THEN p.[BrandCodeNormalized] END,
-        CASE WHEN @Sort = 3 THEN CASE p.[ColorFamily]
+        CASE WHEN @Sort = 1 THEN x.[Name] END,
+        CASE WHEN @Sort = 2 THEN x.[BrandCodeNormalized] END,
+        CASE WHEN @Sort = 3 THEN CASE x.[ColorFamily]
             WHEN N'Red' THEN 1 WHEN N'Orange' THEN 2 WHEN N'Yellow' THEN 3 WHEN N'Green' THEN 4 WHEN N'Blue' THEN 5
             WHEN N'Purple' THEN 6 WHEN N'Pink' THEN 7 WHEN N'Brown' THEN 8 WHEN N'White' THEN 9 WHEN N'Grey' THEN 10
             ELSE 11 END END,
-        CASE WHEN @Sort = 3 THEN p.[LabL] END DESC,
+        CASE WHEN @Sort = 3 THEN x.[LabL] END DESC,
         CASE WHEN @Sort = 0 THEN i.[AddedAt] END DESC,
-        p.[Name], p.[Id] DESC
-    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY
-    OPTION (RECOMPILE);
+        x.[Name], x.[Id] DESC
+    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
 
     SELECT COUNT(*) AS [Total]
     FROM [dbo].[UserPaintInventory] i
     JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = i.[PaintId]
     LEFT JOIN [dbo].[UserFavorites] f ON f.[UserId] = i.[UserId] AND f.[PaintId] = i.[PaintId]
     WHERE i.[UserId] = @UserId
-      AND (@Favorite IS NULL OR (@Favorite = 1 AND f.[PaintId] IS NOT NULL) OR (@Favorite = 0 AND f.[PaintId] IS NULL))
-    OPTION (RECOMPILE);
+      AND (@Favorite IS NULL OR (@Favorite = 1 AND f.[PaintId] IS NOT NULL) OR (@Favorite = 0 AND f.[PaintId] IS NULL));
 END
 ```
 
@@ -986,6 +989,8 @@ END
 -- @Sort: 0 brand, then the brand's own order, 1 name, 2 brand, then brand code, 3 color (by family, then light to dark).
 -- With @UserId, each paint says whether the user favorited it and owns it, and @Owned / @Favorite (1 = only those,
 -- 0 = only the others) filter on that. Without it, both flags are NULL and the result is the same for everyone.
+-- No OPTION (RECOMPILE): at catalog size it cost about 10 ms per call in compiling and bought nothing; see
+-- docs/database/schema.md ("Explore: one filter function, three lists") for the measurements and when to revisit.
 CREATE OR ALTER PROCEDURE [dbo].[sp_ListPaints] @Skip INT = 0, @Take INT = 500, @Brand NVARCHAR(200) = NULL,
     @Category NVARCHAR(64) = NULL, @BrandId INT = NULL, @Q NVARCHAR(64) = NULL, @Finish NVARCHAR(64) = NULL,
     @ColorFamily NVARCHAR(16) = NULL, @Discontinued BIT = NULL, @Sort TINYINT = 0,
@@ -994,36 +999,33 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    SELECT p.*, b.[Name] AS [Brand],
+    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[BrandCode], x.[Barcode], x.[Category], x.[Finish], x.[ColorFamily],
+           x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued],
            CASE WHEN @UserId IS NULL THEN NULL WHEN f.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [IsFavorite],
            CASE WHEN @UserId IS NULL THEN NULL WHEN i.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [InExistences]
     FROM [dbo].[fn_FilteredPaints](@BrandId, @Brand, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x
-    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = x.[Id]
-    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
-    LEFT JOIN [dbo].[UserFavorites] f ON f.[UserId] = @UserId AND f.[PaintId] = p.[Id]
-    LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = @UserId AND i.[PaintId] = p.[Id]
+    LEFT JOIN [dbo].[UserFavorites] f ON f.[UserId] = @UserId AND f.[PaintId] = x.[Id]
+    LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = @UserId AND i.[PaintId] = x.[Id]
     WHERE (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL))
       AND (@Favorite IS NULL OR (@Favorite = 1 AND f.[PaintId] IS NOT NULL) OR (@Favorite = 0 AND f.[PaintId] IS NULL))
     ORDER BY
-        CASE WHEN @Sort = 1 THEN p.[Name] END,
-        CASE WHEN @Sort = 2 THEN b.[Name] END,
-        CASE WHEN @Sort = 2 THEN p.[BrandCodeNormalized] END,
-        CASE WHEN @Sort = 3 THEN CASE p.[ColorFamily]
+        CASE WHEN @Sort = 1 THEN x.[Name] END,
+        CASE WHEN @Sort = 2 THEN x.[Brand] END,
+        CASE WHEN @Sort = 2 THEN x.[BrandCodeNormalized] END,
+        CASE WHEN @Sort = 3 THEN CASE x.[ColorFamily]
             WHEN N'Red' THEN 1 WHEN N'Orange' THEN 2 WHEN N'Yellow' THEN 3 WHEN N'Green' THEN 4 WHEN N'Blue' THEN 5
             WHEN N'Purple' THEN 6 WHEN N'Pink' THEN 7 WHEN N'Brown' THEN 8 WHEN N'White' THEN 9 WHEN N'Grey' THEN 10
             ELSE 11 END END,
-        CASE WHEN @Sort = 3 THEN p.[LabL] END DESC,
-        b.[Name], ISNULL(p.[Position], 2147483647), p.[BrandCodeNormalized], p.[Name], p.[Id]
-    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY
-    OPTION (RECOMPILE);
+        CASE WHEN @Sort = 3 THEN x.[LabL] END DESC,
+        x.[Brand], ISNULL(x.[Position], 2147483647), x.[BrandCodeNormalized], x.[Name], x.[Id]
+    OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
 
     SELECT COUNT(*) AS [Total]
     FROM [dbo].[fn_FilteredPaints](@BrandId, @Brand, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x
     LEFT JOIN [dbo].[UserFavorites] f ON f.[UserId] = @UserId AND f.[PaintId] = x.[Id]
     LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = @UserId AND i.[PaintId] = x.[Id]
     WHERE (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL))
-      AND (@Favorite IS NULL OR (@Favorite = 1 AND f.[PaintId] IS NOT NULL) OR (@Favorite = 0 AND f.[PaintId] IS NULL))
-    OPTION (RECOMPILE);
+      AND (@Favorite IS NULL OR (@Favorite = 1 AND f.[PaintId] IS NOT NULL) OR (@Favorite = 0 AND f.[PaintId] IS NULL));
 END
 ```
 

@@ -20,24 +20,23 @@ public static class GetExploreBrandHandler
         public string? SampleHexCodes { get; init; }
     }
 
-    public static async Task<Result<ExploreBrandPageDto>> Handle(
-        GetExploreBrandQuery query, IDbConnection db, ICatalogCache cache, CancellationToken ct)
+    // Not in the server cache, for the same reason as the brand list (about 2 ms at 3,000 paints). One round trip
+    // returns the brand (no row means 404) and its categories.
+    public static async Task<Result<ExploreBrandPageDto>> Handle(GetExploreBrandQuery query, IDbConnection db, CancellationToken ct)
     {
-        // Checked against the cached brand list, so a wrong id is never cached and never reaches the database.
-        var brand = (await ListExploreBrandsHandler.BrandsAsync(db, cache, ct)).FirstOrDefault(b => b.Id == query.BrandId);
+        await using var results = await db.QueryMultipleAsync(new CommandDefinition(
+            "sp_ListExploreCategories", new { query.BrandId }, commandType: CommandType.StoredProcedure, cancellationToken: ct));
+
+        var brand = await results.ReadSingleOrDefaultAsync<ExploreBrandDto>();
         if (brand is null)
             return Result<ExploreBrandPageDto>.Failure(Error.NotFound("Brand.NotFound", "The brand does not exist."));
 
-        var categories = await cache.GetOrCreateAsync($"explore:brand:{brand.Id}", async innerCt =>
-            (await db.QueryAsync<CategoryRow>(new CommandDefinition(
-                "sp_ListExploreCategories", new { BrandId = brand.Id }, commandType: CommandType.StoredProcedure, cancellationToken: innerCt)))
-            .Select(row => new ExploreCategoryDto
-            {
-                Name = row.Name,
-                PaintCount = row.PaintCount,
-                SampleHexCodes = row.SampleHexCodes is null ? [] : row.SampleHexCodes.Split(',')
-            }).ToArray(), ct);
-
+        var categories = (await results.ReadAsync<CategoryRow>()).Select(row => new ExploreCategoryDto
+        {
+            Name = row.Name,
+            PaintCount = row.PaintCount,
+            SampleHexCodes = row.SampleHexCodes is null ? [] : row.SampleHexCodes.Split(',')
+        }).ToArray();
         return Result<ExploreBrandPageDto>.Success(new(brand, categories));
     }
 }
