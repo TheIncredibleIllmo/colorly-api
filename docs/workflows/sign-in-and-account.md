@@ -36,7 +36,7 @@ The row is created on the first API call. Later calls only refresh the stored em
 | Action | How it works |
 |---|---|
 | Change photo | `POST /api/v1/users/me/avatar`. The API makes 64 and 256 pixel WebP copies in Blob Storage, calls `sp_UpdateUserAvatar` and deletes the old copies. See [user-avatar-storage.md](../architecture/user-avatar-storage.md) |
-| Change language | Saved to `Users.PreferredLocale`. A cookie when signed out |
+| Change language | `PATCH /api/v1/users/me/locale` `{ "locale": "en" \| "es" }` saves it to `Users.PreferredLocale` (204; 400 for any other value). `GET /api/v1/users/me` reads it back with the username and the two photo addresses. A cookie when signed out |
 | Change name, email or password | **Manage account** redirects to Entra's hosted page |
 | Replay the tour | Client side only. See [onboarding-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/onboarding-strategy.md) |
 | Delete account | See below |

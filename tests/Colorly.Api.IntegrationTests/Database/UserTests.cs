@@ -79,6 +79,21 @@ public class UserTests(DatabaseFixture database) : DatabaseTest(database)
     }
 
     [Fact]
+    public void The_language_is_saved_for_an_active_user_only_and_the_profile_reads_it_back()
+    {
+        AddUser("user-1");
+        AddUser("gone");
+        Execute("sp_SuspendUser", new { UserId = "gone", SuspendedBy = "user-1" });
+
+        var saved = (int)Query("sp_SetPreferredLocale", new { UserId = "user-1", Locale = "es" }).Single().Changed;
+        var skipped = (int)Query("sp_SetPreferredLocale", new { UserId = "gone", Locale = "es" }).Single().Changed;
+
+        Assert.Equal((1, 0), (saved, skipped));
+        Assert.Equal("es", (string)Query("sp_GetMe", new { UserId = "user-1" }).Single().PreferredLocale);
+        Assert.Empty(Query("sp_GetMe", new { UserId = "gone" }));
+    }
+
+    [Fact]
     public void Suspend_hides_the_user_and_records_who_did_it()
     {
         AddUser("user-1");
