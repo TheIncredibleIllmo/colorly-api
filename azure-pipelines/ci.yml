@@ -30,8 +30,14 @@ steps:
   - script: ./scripts/build.sh
     displayName: Build (warnings are errors) and format check
 
-  - script: ./scripts/test.sh --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx
-    displayName: Tests
+  # Two steps, so a hang shows which half it is in. A run takes about 6 minutes; a step that passes 12 is stuck.
+  - script: dotnet test --project tests/Colorly.Api.Tests --configuration Release --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx
+    displayName: Unit tests
+    timeoutInMinutes: 5
+
+  - script: dotnet test --project tests/Colorly.Api.IntegrationTests --configuration Release --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx
+    displayName: Integration tests
+    timeoutInMinutes: 12
 
   # Shows what the agent had left, so a low-disk or low-memory warning can be traced to a cause.
   - script: |
