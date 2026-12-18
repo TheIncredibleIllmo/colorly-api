@@ -3,13 +3,14 @@ using System.Data;
 using System.Security.Claims;
 using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Contracts;
+using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
+using Colorly.Api.Common.Filters;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Colorly.Core.Search;
 using Dapper;
 using FluentValidation;
-using Wolverine;
 
 namespace Colorly.Api.Features.Paints;
 
@@ -129,7 +130,8 @@ public sealed class SearchPaintsEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapGet("/paints", async Task<IResult> (
-                ClaimsPrincipal user, IMessageBus bus, CancellationToken ct,
+                ClaimsPrincipal user, IValidator<SearchPaintsQuery> validator, IDbConnection db, ICatalogCache cache, IPaintSearch search,
+                CancellationToken ct,
                 string? brand = null, int? brandId = null, string? category = null, string? q = null, string? finish = null,
                 string? colorFamily = null, bool? discontinued = null, bool? owned = null, bool? favorite = null,
                 string? sort = null, int skip = 0, int take = 20) =>
@@ -154,7 +156,8 @@ public sealed class SearchPaintsEndpoint : IEndpoint
                     Owned = owned,
                     Favorite = favorite
                 };
-                return (await bus.InvokeAsync<Result<PaintListPage>>(query, ct)).ToCacheableHttpResult(isPersonal: signedIn);
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await SearchPaintsHandler.Handle(query, db, cache, search, ct)).ToCacheableHttpResult(isPersonal: signedIn);
             })
             .WithName("SearchPaints")
             .WithTags("Paints")

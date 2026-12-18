@@ -9,7 +9,6 @@ using Colorly.Api.Common.Results;
 using Colorly.Core;
 using Dapper;
 using FluentValidation;
-using Wolverine;
 
 namespace Colorly.Api.Features.Paints;
 
@@ -98,12 +97,14 @@ public sealed class LookupPaintEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapGet("/paints/lookup", async (
-                ClaimsPrincipal user, IMessageBus bus, CancellationToken ct, string? barcode, int? brandId, string? code) =>
+                ClaimsPrincipal user, IValidator<LookupPaintQuery> validator, IDbConnection db, ILogger<LookupPaintQuery> logger,
+                CancellationToken ct, string? barcode, int? brandId, string? code) =>
             {
                 // Anyone can look up catalog data; a signed-in caller also learns what they already own.
                 var userId = user.IsSignedInUser() ? user.UserId() : null;
-                return (await bus.InvokeAsync<Result<IReadOnlyList<PaintScanResultDto>>>(
-                    new LookupPaintQuery(barcode, brandId, code, userId), ct)).ToHttpResult();
+                var query = new LookupPaintQuery(barcode, brandId, code, userId);
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await LookupPaintHandler.Handle(query, db, logger, ct)).ToHttpResult();
             })
             .WithName("LookupPaint")
             .WithTags("Paints")

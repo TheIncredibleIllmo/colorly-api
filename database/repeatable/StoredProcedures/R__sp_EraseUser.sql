@@ -2,6 +2,7 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_EraseUser] @UserId NVARCHAR(450)
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET XACT_ABORT ON; -- a client timeout or any error rolls the whole transaction back at once, never leaving it open
     BEGIN TRANSACTION;
 
     BEGIN TRY
@@ -10,6 +11,7 @@ BEGIN
             [Username] = 'Deleted User',
             [AvatarPath] = NULL,
             [IsDeleted] = 1,
+            [ErasedAt] = COALESCE([ErasedAt], GETUTCDATE()),
             [UpdatedBy] = @UserId,
             [UpdatedAt] = GETUTCDATE()
         WHERE [Id] = @UserId;

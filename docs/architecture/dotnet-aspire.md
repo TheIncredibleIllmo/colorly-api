@@ -107,7 +107,7 @@ The SQL Server, database and Flyway part of this topology was run on Apple Silic
 
 ## Aspire dashboard
 
-Running the AppHost opens the Aspire dashboard (structured logs, distributed traces, resource health, environment variables per resource) at `http://localhost:15888` by default. For this project it's the primary local debugging tool for the color-matching request path — you can see the HTTP request, the Wolverine handler span, and the SQL Server call as one connected trace, which is the same shape of trace OpenTelemetry produces in Azure Monitor once deployed (see [../observability/telemetry-strategy.md](../observability/telemetry-strategy.md)). Local and production observability use the same instrumentation code path.
+Running the AppHost opens the Aspire dashboard (structured logs, distributed traces, resource health, environment variables per resource) at `http://localhost:15888` by default. For this project it's the primary local debugging tool for the color-matching request path — you can see the HTTP request and the SQL Server calls it made as one connected trace, which is the same shape of trace OpenTelemetry produces in Azure Monitor once deployed (see [../observability/telemetry-strategy.md](../observability/telemetry-strategy.md)). Local and production observability use the same instrumentation code path.
 
 The dashboard's per-resource health indicator is powered by the API project's own health checks (`/health`, `/alive`, extended with this project's actual dependencies) — see [../observability/health-checks.md](../observability/health-checks.md).
 

@@ -8,7 +8,6 @@ using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
 using FluentValidation;
-using Wolverine;
 
 namespace Colorly.Api.Features.Admin;
 
@@ -62,8 +61,13 @@ public static class AssignRoleHandler
 public sealed class AssignRoleEndpoint : IAdminEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPatch("/admin/users/{id}/role", async (string id, AssignRoleRequest request, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<Unit>>(new AssignRoleCommand(id, request.Role, user.UserId()), ct)).ToNoContentResult())
+        app.MapPatch("/admin/users/{id}/role", async (string id, AssignRoleRequest request, ClaimsPrincipal user, IValidator<AssignRoleCommand> validator,
+                IDbConnection db, IIdentityAdmin identity, ILogger<AssignRoleCommand> logger, CancellationToken ct) =>
+            {
+                var command = new AssignRoleCommand(id, request.Role, user.UserId());
+                return await validator.ProblemIfInvalidAsync(command, ct)
+                    ?? (await AssignRoleHandler.Handle(command, db, identity, logger, ct)).ToNoContentResult();
+            })
             .WithName("AssignRole")
             .WithTags("Admin")
             .WithSummary("Give a user the Admin role, or make them a Painter (Admin). Takes effect when their token is renewed.")

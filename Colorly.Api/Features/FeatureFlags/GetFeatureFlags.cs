@@ -1,9 +1,9 @@
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
+using Colorly.Api.Common.FeatureFlags;
 using Colorly.Api.Common.Results;
 using Microsoft.FeatureManagement;
-using Wolverine;
 
 namespace Colorly.Api.Features.FeatureFlags;
 
@@ -27,8 +27,8 @@ public static class GetFeatureFlagsHandler
 public sealed class GetFeatureFlagsEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/feature-flags", async (IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<IReadOnlyDictionary<string, bool>>>(new GetFeatureFlagsQuery(), ct)).ToHttpResult())
+        app.MapGet("/feature-flags", async (IFeatureManager features, CancellationToken ct) =>
+                (await GetFeatureFlagsHandler.Handle(new GetFeatureFlagsQuery(), features, ct)).ToHttpResult())
             .WithName("GetFeatureFlags")
             .WithTags("System")
             .WithSummary("The feature flags the web app reads, already evaluated")

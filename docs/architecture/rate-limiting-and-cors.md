@@ -104,7 +104,7 @@ app.MapDelete("/admin/users/{id}", ...).RequireRateLimiting("admin");
 | Policy | Limit | Partitioned by | Applies to |
 |---|---|---|---|
 | `default` | 100/min | User (authenticated) or IP | Every route not listed below — the versioned group's own baseline |
-| `match-color` | 20/min | IP | `POST /paints/match-color` |
+| `match-color` | 20/min | User when signed in, otherwise IP (built) | `POST /paints/match-color` |
 | `avatar-upload` | 5/min | User or IP | `POST /users/me/avatar` |
 | `identify-paint` | 10/min | User | `POST /paints/identify` (a billed OCR call per request) |
 | `reindex` | 1 per 5 min | User or IP | `POST /admin/search/reindex` |

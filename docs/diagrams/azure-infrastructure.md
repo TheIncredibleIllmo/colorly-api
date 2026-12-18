@@ -8,7 +8,7 @@ graph TB
 
     subgraph AppService["Azure App Service (Linux)"]
         WebApp["Next.js 16 web app (standalone)<br/>www.&lt;domain&gt;"]
-        DotNet["ASP.NET Core Minimal APIs<br/>+ Wolverine<br/>.NET 10<br/>api.&lt;domain&gt;"]
+        DotNet["ASP.NET Core Minimal APIs<br/>.NET 10<br/>api.&lt;domain&gt;"]
     end
 
     subgraph AsyncCompute["Async Compute"]

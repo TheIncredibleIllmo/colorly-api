@@ -1,14 +1,15 @@
 using System.Data;
 using System.Security.Claims;
 using Colorly.Api.Common.Contracts;
+using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
+using Colorly.Api.Common.Filters;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Colorly.Core.Search;
 using Dapper;
 using FluentValidation;
-using Wolverine;
 
 namespace Colorly.Api.Features.Paints;
 
@@ -56,10 +57,11 @@ public sealed class ListFavoritePaintsEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapGet("/users/me/favorite-paints", async (
-                ClaimsPrincipal user, IMessageBus bus, CancellationToken ct,
+                ClaimsPrincipal user, IValidator<ListFavoritePaintsQuery> validator, IDbConnection db, IPaintSearch search, CancellationToken ct,
                 int? brandId = null, string? category = null, string? q = null, string? finish = null, string? colorFamily = null,
                 bool? discontinued = null, bool? owned = null, string? sort = null, int skip = 0, int take = 20) =>
-                (await bus.InvokeAsync<Result<PaginatedPaints>>(new ListFavoritePaintsQuery
+            {
+                var query = new ListFavoritePaintsQuery
                 {
                     UserId = user.UserId(),
                     BrandId = brandId,
@@ -72,7 +74,10 @@ public sealed class ListFavoritePaintsEndpoint : IUserEndpoint
                     Sort = sort,
                     Skip = skip,
                     Take = take
-                }, ct)).ToHttpResult())
+                };
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await ListFavoritePaintsHandler.Handle(query, db, search, ct)).ToHttpResult();
+            })
             .WithName("ListFavoritePaints")
             .WithTags("Favorites")
             .WithSummary("Your favorite paints, filtered like Explore; most recently saved first unless sorted")

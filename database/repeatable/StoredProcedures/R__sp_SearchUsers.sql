@@ -6,7 +6,7 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_SearchUsers]
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT [Id], [Username], [Email], [AvatarPath], [IsDeleted], [CreatedAt]
+    SELECT [Id], [Username], [Email], [AvatarPath], [IsDeleted], [ErasedAt], [CreatedAt]
     FROM [dbo].[Users]
     WHERE NULLIF(LTRIM(RTRIM(@Q)), '') IS NULL
        OR CHARINDEX(LTRIM(RTRIM(@Q)), [Username]) > 0

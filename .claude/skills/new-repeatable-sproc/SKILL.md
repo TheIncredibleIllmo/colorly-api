@@ -23,7 +23,7 @@ description: Scaffold a repeatable stored procedure, view or function under data
 3. Rules:
    - Reads select from the `vw_Active*` views, never `Paints`, `Users`, `PaintRecipes` or `Brands` directly. Writes target the base table.
    - Bracket every identifier and schema-qualify with `[dbo]`.
-   - Several tables in one write: one procedure, a table-valued parameter, `BEGIN TRY` / `BEGIN TRAN` / `ROLLBACK`.
+   - Several tables in one write: one procedure, a table-valued parameter, `SET XACT_ABORT ON`, then `BEGIN TRY` / `BEGIN TRAN` / `ROLLBACK` and `THROW`.
    - Paging is `ORDER BY ... OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY`, backed by an index that matches the sort.
    - Timestamps are `GETUTCDATE()` inside the procedure.
    - A user's own data is filtered by `@UserId` inside the procedure.

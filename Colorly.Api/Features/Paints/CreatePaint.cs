@@ -8,7 +8,7 @@ using Colorly.Api.Common.Results;
 using Colorly.Core;
 using Colorly.Core.Search;
 using Dapper;
-using Wolverine;
+using FluentValidation;
 
 namespace Colorly.Api.Features.Paints;
 
@@ -32,8 +32,10 @@ public static class CreatePaintHandler
 public sealed class CreatePaintEndpoint : IAdminEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/paints", async (CreatePaintCommand command, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<PaintWithPackagesDto>>(command, ct)).ToHttpResult(StatusCodes.Status201Created))
+        app.MapPost("/paints", async (CreatePaintCommand command, IValidator<CreatePaintCommand> validator,
+                IDbConnection db, ICatalogCache cache, IPaintSearch search, CancellationToken ct) =>
+                await validator.ProblemIfInvalidAsync(command, ct)
+                    ?? (await CreatePaintHandler.Handle(command, db, cache, search, ct)).ToHttpResult(StatusCodes.Status201Created))
             .WithName("CreatePaint")
             .WithTags("Paints")
             .WithSummary("Add a paint to the catalog (Admin)")

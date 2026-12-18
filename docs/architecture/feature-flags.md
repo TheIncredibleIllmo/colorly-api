@@ -33,7 +33,7 @@ if (builder.Configuration["AppConfig:Endpoint"] is { Length: > 0 } appConfigEndp
 builder.Services.AddFeatureManagement(); // reads the FeatureManagement section, whichever provider filled it
 ```
 
-Flags are checked via `IFeatureManager`, either directly in a Wolverine handler (as a method parameter) or as an ASP.NET Core feature-gated endpoint filter — not baked into the Wolverine pipeline as universal middleware, since not every use case is behind a flag and forcing one through the pipeline for all requests would be overhead with no payoff:
+Flags are checked via `IFeatureManager`, either directly in a handler (as a method parameter) or as an ASP.NET Core feature-gated endpoint filter — not as a filter on every route, since not every use case is behind a flag and forcing one through the pipeline for all requests would be overhead with no payoff:
 
 ```csharp
 public static class ConvertRecipeHandler

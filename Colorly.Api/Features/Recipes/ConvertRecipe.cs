@@ -4,13 +4,12 @@ using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
+using Colorly.Api.Common.FeatureFlags;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
-using Colorly.Api.Features.FeatureFlags;
 using Dapper;
 using FluentValidation;
 using Microsoft.FeatureManagement;
-using Wolverine;
 
 namespace Colorly.Api.Features.Recipes;
 
@@ -27,8 +26,11 @@ public sealed record ConvertedRecipeDto(
 
 public sealed class ConvertRecipeValidator : AbstractValidator<ConvertRecipeQuery>
 {
-    public ConvertRecipeValidator() => RuleFor(query => query.TargetBrandId)
-        .GreaterThan(0).WithMessage("targetBrandId is required.");
+    public ConvertRecipeValidator()
+    {
+        RuleFor(query => query.RecipeId).GreaterThan(0).OverridePropertyName("id");
+        RuleFor(query => query.TargetBrandId).GreaterThan(0).WithMessage("targetBrandId is required.");
+    }
 }
 
 public static class ConvertRecipeHandler
@@ -85,9 +87,13 @@ public sealed class ConvertRecipeEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapGet("/recipes/{id:int}/convert", async (
-                int id, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct, int? targetBrandId) =>
-                (await bus.InvokeAsync<Result<ConvertedRecipeDto>>(
-                    new ConvertRecipeQuery(id, targetBrandId ?? 0, user.UserId()), ct)).ToHttpResult())
+                int id, ClaimsPrincipal user, IValidator<ConvertRecipeQuery> validator, IDbConnection db, IFeatureManager features,
+                CancellationToken ct, int? targetBrandId) =>
+            {
+                var query = new ConvertRecipeQuery(id, targetBrandId ?? 0, user.UserId());
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await ConvertRecipeHandler.Handle(query, db, features, ct)).ToHttpResult();
+            })
             .WithName("ConvertRecipe")
             .WithTags("Recipes")
             .WithSummary("The closest paints of another brand for each ingredient of your recipe")

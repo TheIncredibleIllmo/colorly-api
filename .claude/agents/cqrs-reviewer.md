@@ -7,7 +7,8 @@ tools: Read, Grep, Glob, Bash
 You review changes to `Colorly.Api/Features` in colorly-api. Read `CLAUDE.md`, `.claude/rules/api-design.md` and `.claude/rules/data-access.md` first, then the diff (`git diff main...HEAD` or the files you are given). Report only real violations, each with file:line and the fix.
 
 Check:
-- Business logic in the endpoint instead of the handler. The endpoint only builds the message, calls `InvokeAsync<Result<T>>` and maps the result.
+- Business logic in the endpoint instead of the handler. The endpoint only builds the message, runs its validator (`ProblemIfInvalidAsync`), calls the static handler and maps the result.
+- A validator the endpoint does not take and run (the architecture tests also check this), or validation of a message before the route values and the caller's id are set on it.
 - A handler that is not a `static class ...Handler`, that returns something other than `Result` / `Result<T>`, or a second handler for a message that already has one.
 - Validation done by hand in a handler instead of an `AbstractValidator`.
 - `PublishAsync` used for a message that has a `Result` handler.

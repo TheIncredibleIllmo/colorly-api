@@ -34,6 +34,8 @@ In non-development environments, `/openapi/v1.json` is still exposed behind the 
 
 ## Frontend typing
 
+The API reads and writes JSON numbers strictly (`JsonNumberHandling.Strict` in `Program.cs`): with the Web defaults, which also accept `"12"` for 12, every integer in the document was "integer or string" and so `number | string` in the generated TypeScript. In `colorly-web`, `npm run api:types` regenerates `src/lib/api-types.ts` from the running API (2026-12-18).
+
 Rather than NSwag-generated C#/TS clients, the Next.js frontend generates its TypeScript types directly from the same `/openapi/v1.json` using `openapi-typescript` as a build-time dev-dependency script — keeps the type source-of-truth as the OpenAPI spec without adding a second full client-generation toolchain.
 
 ## Where the spec itself lives
@@ -46,11 +48,11 @@ Resolves the "advice on whether to implement the minimal API schema" question di
 
 Minimal APIs run fine without any annotation — `Results.Ok(someObject)` compiles and works — but the OpenAPI spec generated from an un-annotated endpoint either omits the response shape or infers it unreliably from a loosely-typed return. That spec is the direct input to two things that break quietly if it's wrong: the Scalar docs UI above, and the frontend's `openapi-typescript`-generated TS types ([api-contract.md](api-contract.md)). A vague schema there doesn't just make the docs uglier — it means the frontend gets `any`-typed API calls with no compile-time safety, which defeats the entire point of generating types from the spec.
 
-The cost of doing this properly is close to zero here specifically because every use case already returns a well-defined DTO from its Wolverine handler ([../architecture/backend-architecture.md](../architecture/backend-architecture.md)) — the type isn't new work, it's already sitting there:
+The cost of doing this properly is close to zero here specifically because every use case already returns a well-defined DTO from its handler ([../architecture/backend-architecture.md](../architecture/backend-architecture.md)) — the type isn't new work, it's already sitting there:
 
 ```csharp
-app.MapPost("/paints/match-color", async (MatchColorQuery query, IMessageBus bus, CancellationToken ct) => // relative — see backend-architecture.md ("API versioning")
-        (await bus.InvokeAsync<Result<IReadOnlyList<PaintMatchDto>>>(query, ct)).ToHttpResult())
+app.MapPost("/paints/match-color", async (MatchColorQuery query, IValidator<MatchColorQuery> validator, IDbConnection db, CancellationToken ct) => // relative — see backend-architecture.md ("API versioning")
+        await validator.ProblemIfInvalidAsync(query, ct) ?? (await MatchColorHandler.Handle(query, db, ct)).ToHttpResult())
     .WithName("MatchColor")
     .WithTags("Paints")
     .Produces<IReadOnlyList<PaintMatchDto>>(StatusCodes.Status200OK)
@@ -60,7 +62,7 @@ app.MapPost("/paints/match-color", async (MatchColorQuery query, IMessageBus bus
 
 Rules to apply consistently:
 - Every endpoint declares `.Produces<T>()` for its success response (or uses `TypedResults`, which infers this automatically) **plus** every realistic error status it can actually return — an endpoint that can 404 but doesn't declare `Produces<ProblemDetails>(404)` is an incomplete contract that surprises the frontend at runtime instead of at type-check time.
-- Request DTOs carry validation constraints (data annotations, or a FluentValidation validator, run by Wolverine's `UseFluentValidation()` middleware) so the constraint shows up *in the generated schema* — not just as an undocumented runtime 400.
+- Request DTOs carry validation constraints (data annotations, or a FluentValidation validator, run by the endpoint before its handler) so the constraint shows up *in the generated schema* — not just as an undocumented runtime 400.
 - `.WithName()` on every endpoint. `openapi-typescript` keys generated function names off the OpenAPI `operationId`; an unnamed endpoint gets an auto-generated one that can change if route registration order changes, silently renaming generated frontend functions.
 
 What not to over-invest in: once these annotations exist and `Microsoft.AspNetCore.OpenApi` is generating the real spec, stop hand-maintaining [api-contract.md](api-contract.md)'s YAML in parallel — that file's job during the planning phase was to pin down the contract before any code existed; past that point the generated `/openapi/v1.json` is the single source of truth and the hand-written file becomes a stale copy if kept up by hand.

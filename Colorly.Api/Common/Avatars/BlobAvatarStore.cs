@@ -1,4 +1,3 @@
-using Azure.Identity;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 
@@ -87,19 +86,11 @@ public sealed class UnconfiguredAvatarStore : IAvatarStore
 
 public static class AvatarSetup
 {
-    public const string ConnectionName = "avatars";
-    public const string ServiceUriSetting = "Avatars:ServiceUri";
-
-    /// <summary>
-    /// The connection string "avatars" (the AppHost gives the storage emulator's), or Avatars:ServiceUri with the app's
-    /// managed identity. With neither, uploading answers 503 and the rest of the API works.
-    /// </summary>
-    public static void AddAvatarStore(this IServiceCollection services, IConfiguration configuration)
+    /// <summary>Blob Storage when there is a storage account (see <see cref="Storage.BlobStorage"/>); otherwise uploads answer 503.</summary>
+    public static void AddAvatarStore(this IServiceCollection services, BlobServiceClient? blobs)
     {
-        if (configuration.GetConnectionString(ConnectionName) is { Length: > 0 } connectionString)
-            services.AddSingleton<IAvatarStore>(new BlobAvatarStore(new BlobServiceClient(connectionString)));
-        else if (configuration[ServiceUriSetting] is { Length: > 0 } serviceUri)
-            services.AddSingleton<IAvatarStore>(new BlobAvatarStore(new BlobServiceClient(new Uri(serviceUri), new DefaultAzureCredential())));
+        if (blobs is not null)
+            services.AddSingleton<IAvatarStore>(new BlobAvatarStore(blobs));
         else
             services.AddSingleton<IAvatarStore, UnconfiguredAvatarStore>();
     }

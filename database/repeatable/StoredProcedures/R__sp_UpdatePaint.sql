@@ -17,6 +17,7 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_UpdatePaint]
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET XACT_ABORT ON; -- a client timeout or any error rolls the whole transaction back at once, never leaving it open
     DECLARE @Outcome NVARCHAR(32) = N'Ok';
     DECLARE @Code NVARCHAR(32) = UPPER(REPLACE(REPLACE(REPLACE(@BrandCode, ' ', ''), '.', ''), '-', ''));
     BEGIN TRANSACTION;

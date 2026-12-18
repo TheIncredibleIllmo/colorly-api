@@ -9,7 +9,7 @@ using Colorly.Api.Common.Results;
 using Colorly.Core;
 using Colorly.Core.Search;
 using Dapper;
-using Wolverine;
+using FluentValidation;
 
 namespace Colorly.Api.Features.Paints;
 
@@ -22,7 +22,11 @@ public sealed record UpdatePaintCommand : PaintFields, ICommand
     public required bool IsDiscontinued { get; init; }
 }
 
-public sealed class UpdatePaintValidator(TimeProvider time) : PaintFieldsValidator<UpdatePaintCommand>(time);
+public sealed class UpdatePaintValidator : PaintFieldsValidator<UpdatePaintCommand>
+{
+    public UpdatePaintValidator(TimeProvider time) : base(time) =>
+        RuleFor(command => command.Id).GreaterThan(0).OverridePropertyName("id");
+}
 
 public static class UpdatePaintHandler
 {
@@ -39,8 +43,13 @@ public static class UpdatePaintHandler
 public sealed class UpdatePaintEndpoint : IAdminEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPut("/paints/{id:int}", async (int id, UpdatePaintCommand command, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<PaintWithPackagesDto>>(command with { Id = id }, ct)).ToHttpResult())
+        app.MapPut("/paints/{id:int}", async (int id, UpdatePaintCommand command, IValidator<UpdatePaintCommand> validator,
+                IDbConnection db, ICatalogCache cache, IPaintSearch search, CancellationToken ct) =>
+            {
+                command = command with { Id = id };
+                return await validator.ProblemIfInvalidAsync(command, ct)
+                    ?? (await UpdatePaintHandler.Handle(command, db, cache, search, ct)).ToHttpResult();
+            })
             .WithName("UpdatePaint")
             .WithTags("Paints")
             .WithSummary("Edit, discontinue or restore a paint (Admin)")

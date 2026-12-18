@@ -8,7 +8,6 @@ using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
 using FluentValidation;
-using Wolverine;
 
 namespace Colorly.Api.Features.Admin;
 
@@ -38,7 +37,7 @@ public static class UserDtos
         row.Id, row.Username, row.Email,
         adminIds is null ? null : adminIds.Contains(row.Id) ? Admin : Painter,
         avatars.Url(row.AvatarPath, AvatarSizes.Small), avatars.Url(row.AvatarPath, AvatarSizes.Medium),
-        row.IsDeleted, row.CreatedAt);
+        row.IsDeleted, row.ErasedAt is not null, row.CreatedAt);
 }
 
 public static class SearchUsersHandler
@@ -71,8 +70,13 @@ public static class SearchUsersHandler
 public sealed class SearchUsersEndpoint : IAdminEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/admin/users", async (string? q, IMessageBus bus, CancellationToken ct, int skip = 0, int take = 20) =>
-                (await bus.InvokeAsync<Result<IReadOnlyList<UserDto>>>(new SearchUsersQuery(q, skip, take), ct)).ToHttpResult())
+        app.MapGet("/admin/users", async (string? q, IValidator<SearchUsersQuery> validator, IDbConnection db, IAvatarStore avatars, IIdentityAdmin identity,
+                ILogger<SearchUsersQuery> logger, CancellationToken ct, int skip = 0, int take = 20) =>
+            {
+                var query = new SearchUsersQuery(q, skip, take);
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await SearchUsersHandler.Handle(query, db, avatars, identity, logger, ct)).ToHttpResult();
+            })
             .WithName("SearchUsers")
             .WithTags("Admin")
             .WithSummary("Search users by name or email (Admin)")

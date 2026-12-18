@@ -170,6 +170,7 @@ CREATE TABLE [dbo].[Users] (
     [UpdatedBy] NVARCHAR(450) NULL,
     [UpdatedAt] DATETIME NULL,
     [IsDeleted] BIT NOT NULL DEFAULT 0,      -- account suspension (Admin) or GDPR erasure — see "Soft-delete audit" below
+    [ErasedAt] DATETIME NULL,                -- V12: set by sp_EraseUser; an erased account cannot be restored (sp_RestoreUser)
     CONSTRAINT [FK_UserCreatedBy] FOREIGN KEY ([CreatedBy]) REFERENCES [Users]([Id]),
     CONSTRAINT [FK_UserUpdatedBy] FOREIGN KEY ([UpdatedBy]) REFERENCES [Users]([Id])
     -- No PreferredBrandId here — considered and dropped; see docs/auth/authentication-strategy.md
@@ -964,6 +965,8 @@ END
 
 A suspended user is no longer a valid user: the API rejects every request they make (see [authentication-strategy.md](../auth/authentication-strategy.md#first-sign-in-creating-the-users-row)). A single update, no cascade. The earlier version also soft-deleted the user's comments in the same transaction; with comments gone there's nothing else visible to other users that a suspension needs to hide, since recipes are already private.
 
+**Restoring** (`sp_RestoreUser`, `POST /api/v1/admin/users/{id}/restore`) sets `IsDeleted = 0` again, unless the account was erased: `sp_EraseUser` sets `Users.ErasedAt` (V12, which also marked the accounts erased before it), and an erased account stays blocked, because its personal data is gone. The procedure returns `Restored`, `Erased` or `NotFound`; restoring an active account is `Restored` and changes nothing.
+
 ### Erasing an account (GDPR)
 
 ```sql
@@ -1040,6 +1043,8 @@ BEGIN
     ORDER BY [Name];
 END
 ```
+
+**Brand writes (Admin).** `sp_CreateBrand` and `sp_UpdateBrand` return an outcome (`Ok`, `NotFound`, `NameTaken`, `SlugTaken`; name and slug are unique ignoring case, as the constraints are under the database collation) and the brand id. `sp_UpdateBrand` also returns, only when the name changed, the ids of the brand's active paints, because each paint's search document carries the brand name. `sp_SetBrandLogo` stores the address of an uploaded logo, and `sp_GetBrandById` reads one brand for the Admin form (retired ones included). See [../workflows/admin.md](../workflows/admin.md#brands-and-logos).
 
 ```sql
 -- database/repeatable/StoredProcedures/R__sp_GetPaintById.sql — paint detail
@@ -1324,6 +1329,8 @@ END
 **A text search is paged here too**: Meilisearch only names the matching paints (up to 5,000, best first) and SQL Server applies the other filters, the sort and the `OFFSET`/`FETCH` to them, so the paging, the total and the order work as they do for every other list. See [../architecture/search-strategy.md](../architecture/search-strategy.md); the `OFFSET`/`FETCH` pattern above applies to every paginated list in this app (own recipes, favorite paints, Existences, Admin users), which stay on SQL Server.
 
 ## Multi-statement consistency: transactional stored procedures
+
+> Every procedure that opens a transaction sets `SET XACT_ABORT ON` first (2026-12-18). Without it, a client timeout while the procedure waits inside its transaction (SQL error -2, which the API and the importer retry) leaves the transaction and its locks open on that connection until the pool resets it. With it, the transaction is rolled back at once. `SchemaTests` checks both the setting and the behaviour.
 
 `CreateRecipe` writes to two tables (`PaintRecipes`, then `RecipeIngredients`) — if that happened as two separate Dapper calls from the handler, a failure between them leaves an orphaned recipe with no ingredients. Rather than managing an `IDbTransaction` across multiple round-trips in C#, the two inserts happen inside **one stored procedure**, wrapped in a single T-SQL transaction, using a **table-valued parameter** to pass the whole ingredient list in one call:
 

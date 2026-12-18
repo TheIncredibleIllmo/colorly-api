@@ -68,12 +68,15 @@ public sealed class BrandCategoriesTests(DatabaseFixture database) : DatabaseTes
         Assert.Equal(["Model Color"], (await GetAsync(_vallejo)).Categories);
     }
 
+    [Fact]
+    public async Task An_unknown_brand_is_404() =>
+        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(999999)).Status);
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    [InlineData(999999)]
-    public async Task An_unknown_brand_is_404(int brandId) =>
-        Assert.Equal(HttpStatusCode.NotFound, (await GetAsync(brandId)).Status);
+    public async Task A_brand_id_below_1_is_400(int brandId) =>
+        Assert.Equal(HttpStatusCode.BadRequest, (await GetAsync(brandId)).Status);
 
     [Fact]
     public async Task What_it_lists_is_what_the_paint_filter_accepts()

@@ -7,7 +7,6 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
-using Wolverine;
 
 namespace Colorly.Api.Features.Users;
 
@@ -58,8 +57,10 @@ public static class EraseOwnAccountHandler
 public sealed class EraseOwnAccountEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapDelete("/users/me", async (ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<Unit>>(new EraseOwnAccountCommand(user.UserId()), ct)).ToNoContentResult())
+        app.MapDelete("/users/me", async (ClaimsPrincipal user, IDbConnection db, IAvatarStore avatars, IIdentityAdmin identity,
+                ILogger<EraseOwnAccountCommand> logger, CancellationToken ct) =>
+                (await EraseOwnAccountHandler.Handle(new EraseOwnAccountCommand(user.UserId()), db, avatars, identity, logger, ct))
+                .ToNoContentResult())
             .WithName("EraseOwnAccount")
             .WithTags("Users")
             .WithSummary("Erase your account and your data (cannot be undone)")

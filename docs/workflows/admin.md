@@ -2,7 +2,7 @@
 
 The Admin dashboard (`/[locale]/admin`) manages the paint catalog and user accounts. Only the `Admin` role sees it. Screen details: [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#8-admin-dashboard--localeadmin-admin-role-only). Importing paints from a CSV file is a [separate workflow](database-seeding.md).
 
-> **Current implementation:** adding and editing a paint are built and need the `Admin` role ([sign-in](sign-in-and-account.md)). User management and the web screen are not built.
+> **Current implementation:** paints (one at a time and CSV import), brands and their logos, and user management (search, role, suspend, restore) are built in the API and need the `Admin` role ([sign-in](sign-in-and-account.md)). The web screen is not built.
 
 ## Paints
 
@@ -41,6 +41,20 @@ There is no delete. An Admin marks a paint discontinued.
 
 Saving a paint, and importing one, also updates the search index, so the paint is searchable at once ([search-strategy.md](../architecture/search-strategy.md)). If the search index is ever wrong (the engine was down during a save, or it lost its data), an Admin calls `POST /api/v1/admin/search/reindex` to rebuild it from the database. It returns how many paints it indexed and can be called once every 5 minutes.
 
+## Brands and logos
+
+Brands started as reference data (migration V4: Vallejo, AK, Monument, Citadel, Green Stuff World). An Admin adds and edits them through the API:
+
+| Action | Route | Notes |
+|---|---|---|
+| Add a brand | `POST /api/v1/admin/brands` `{ name, slug?, logoUrl? }` | The slug (used in URLs) is made from the name when left out: "Green Stuff World" → `green-stuff-world`. Name and slug are unique, ignoring case (409) |
+| Edit a brand | `PUT /api/v1/admin/brands/{id}` `{ name, slug?, logoUrl?, isActive }` | The whole brand. `isActive: false` retires it: it leaves the brand pickers (`GET /brands`), and its paints stay in the catalog. Renaming updates the search documents of its paints |
+| Upload its logo | `PUT /api/v1/admin/brands/{id}/logo`, multipart field `file` | PNG, JPEG or WebP, 100 bytes to 1 MB, at least 32 px a side. Stored as WebP (transparency kept), fitted in 512 × 512 without changing its shape or enlarging it, in the `brand-logos` container of the storage account that holds profile photos. The address goes in `Brands.LogoUrl`, and the previous logo is deleted. 503 when no storage account is set up |
+
+`logoUrl` in add and edit takes an **https** address of a logo hosted elsewhere, or `null` for none; an upload sets it to the stored logo's address. Explore and the brand list show the logo at once (the catalog cache is cleared). There is no delete: retire a brand instead, since paints and recipes refer to it.
+
+**Where the logo lives.** Locally the AppHost's storage emulator (Azurite) holds it, as it holds profile photos. In Azure the storage account is not created yet: it comes with the Terraform `dev` baseline ([../infrastructure/terraform-strategy.md](../infrastructure/terraform-strategy.md)), together with the API's managed-identity role on it (`Avatars:ServiceUri`). Until then an Admin can set `logoUrl` to a logo hosted anywhere over https.
+
 ## Users
 
 ```mermaid
@@ -61,11 +75,10 @@ sequenceDiagram
     Admin->>API: DELETE /api/v1/admin/users/{id}
     API->>DB: EXEC sp_SuspendUser (sets IsDeleted)
     API-->>Admin: 204
+
+    Admin->>API: POST /api/v1/admin/users/{id}/restore
+    API->>DB: EXEC sp_RestoreUser (clears IsDeleted unless erased)
+    API-->>Admin: 204 (409 when the owner erased the account)
 ```
 
-A new role applies when the user's token is next issued. A suspended user is no longer valid: the API answers `403` to everything they send, starting with their next request. Their data is kept so the account can be restored. That rejection arrives with [sign-in](sign-in-and-account.md). `sp_UpsertUser` already reports who is blocked.
-
-## To settle when building
-
-- **Restore is missing.** The role table allows it, but there is no endpoint or procedure.
-- **User search has no procedure.**
+A new role applies when the user's token is next issued. A suspended user is no longer valid: the API answers `403` to everything they send, starting with their next request. Their data is kept, so `POST /api/v1/admin/users/{id}/restore` lets them back in with everything they had. An account its owner erased (`isErased` in the user list, `Users.ErasedAt`) cannot be restored: its personal data is gone. `sp_UpsertUser` reports who is blocked.

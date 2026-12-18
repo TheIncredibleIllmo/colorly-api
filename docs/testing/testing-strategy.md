@@ -6,9 +6,9 @@ Resolves pendings #4 ("Playwright for E2E tests"). Backend unit/integration test
 
 | Layer | Tool | Scope |
 |---|---|---|
-| Unit | xUnit + Moq | Wolverine command/query handlers (static methods — called directly as plain functions), color-math helpers, pure logic |
+| Unit | xUnit + Moq | Validators, command/query handlers (static methods — called directly as plain functions), color-math helpers, pure logic |
 | Architecture | xUnit + `NetArchTest.Rules` | Enforces the Vertical Slice/CQRS boundaries as a compiled, CI-gated rule instead of a code-review convention |
-| Integration | xUnit + `Testcontainers.MsSql` + `Testcontainers.Redis` + `WebApplicationFactory` | Full HTTP request → Wolverine → real SQL Server container → stored procedure, and real Redis container for cache behavior; no mocked database or cache |
+| Integration | xUnit + `Testcontainers.MsSql` + `Testcontainers.Redis` + `WebApplicationFactory` | Full HTTP request → endpoint → handler → real SQL Server container → stored procedure, and real Redis container for cache behavior; no mocked database or cache |
 | Component | Vitest + React Testing Library | Individual React components in isolation |
 | End-to-end | **Playwright** | Full user journeys through the real browser against a running frontend + backend |
 
@@ -72,9 +72,13 @@ Two xUnit projects, split by what they need to run, not by `Features/` area:
 | Project | Contains | Needs |
 |---|---|---|
 | `Colorly.Api.Tests` | Unit tests (one per use case's Command/Handler) + `Architecture/` (NetArchTest, below) | Nothing external — fast, runs on every save |
-| `Colorly.Api.IntegrationTests` | Full HTTP → Wolverine → real SQL Server and Redis containers → stored procedure / cache | `Testcontainers.MsSql`, `Testcontainers.Redis`, `WebApplicationFactory`, **a running Docker-compatible container runtime** (see below) |
+| `Colorly.Api.IntegrationTests` | Full HTTP → endpoint → handler → real SQL Server and Redis containers → stored procedure / cache | `Testcontainers.MsSql`, `Testcontainers.Redis`, `WebApplicationFactory`, **a running Docker-compatible container runtime** (see below) |
 
 > **Current state:** `Colorly.Api.Tests` exists and holds unit tests for the validators (paints, recipes, lookup, match color, paint filters) and for the `Colorly.Core` helpers (`Gtin`, `HexColor`, `BrandCodes`, `VallejoBarcodes`, `ImageInfo`, `PaintFields`). It has no handler tests: handlers call Dapper and a stored procedure, which the integration tests cover against a real SQL Server. **Not built yet:** the `Architecture/` NetArchTest rules, and the Redis container (the catalog cache is an in-memory `HybridCache`; no Redis is wired in yet). `./scripts/test.sh` runs the unit tests first, then the integration tests.
+
+### One API host per test, on purpose (measured 2026-12-18)
+
+Each API test starts its own `WebApplicationFactory` host, so no fake or setting leaks from one test to the next. Since Wolverine was removed and the Request Delegate Generator builds endpoint binding at compile time, a host costs about 50 ms: `ExploreTests` runs 66 tests in 3.9 s, database reset included. Sharing a host per class would save about 10 s of the 60 s run, and would need every fake reset between tests, so it was not done. The slow classes are the import tests (about 1.3 s a test), which wait for the queue to be empty, not for the host.
 
 ### Requirements to run functional tests (Testcontainers)
 
@@ -156,29 +160,10 @@ public class CreateRecipeValidatorTests
 Any handler under test that depends on "now" takes a `FakeTimeProvider` (`Microsoft.Extensions.TimeProvider.Testing`) in place of the real `TimeProvider.System` registration — see [backend-architecture.md](../architecture/backend-architecture.md#time-inject-timeprovider-never-call-datetimenowdatetimeutcnow-directly) for why handlers depend on `TimeProvider` at all rather than calling `DateTime.UtcNow` directly. This is the payoff that rule is for: a specific, controllable instant instead of "whenever the test happens to run":
 
 ```csharp
-// Colorly.Api.Tests/Features/Recipes/StartRecipeConversionTests.cs (not built yet)
-public class StartRecipeConversionTests
-{
-    [Fact]
-    public async Task Handle_PublishesConversionMessage_WithTimeProviderTimestamp()
-    {
-        // Arrange — a fixed instant, not DateTimeOffset.UtcNow; the test's pass/fail
-        // can't depend on the wall-clock moment it happens to execute.
-        var fakeTime = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-15T00:00:00Z"));
-        var bus = new Mock<IMessageBus>();
-
-        // Act — handlers are static, so the test calls Handle directly with its collaborators as arguments
-        await StartRecipeConversionHandler.Handle(new StartRecipeConversionCommand(/* ... */), _mockDb.Object, bus.Object, fakeTime, CancellationToken.None);
-
-        // Assert — the published message's RequestedAt is exactly the fake clock's instant,
-        // not "close enough" to whatever DateTime.UtcNow returned during the test run.
-        // (Wolverine also ships TestMessageContext, an IMessageBus test double that records published/sent
-        // messages — evaluate in the Wolverine spike, see messaging.md.)
-        bus.Verify(b => b.PublishAsync(
-            It.Is<RecipeConversionMessage>(m => m.RequestedAt == fakeTime.GetUtcNow()),
-            It.IsAny<DeliveryOptions?>()));
-    }
-}
+// A handler that depends on "now" gets the fake clock as an argument: handlers are static, so the test calls Handle directly.
+var fakeTime = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-15T00:00:00Z"));
+var result = await SomeHandler.Handle(new SomeCommand(/* ... */), connection, fakeTime, CancellationToken.None);
+// Assert on the exact instant, not on "close enough" to whatever the wall clock said during the run.
 ```
 
 `FakeTimeProvider.Advance(TimeSpan)` is the other half of this — useful for anything that reasons about elapsed time (a near-expiry check, a "was this within the last N minutes" rule), letting a test simulate minutes or days passing without an actual `Task.Delay`.
@@ -232,101 +217,20 @@ Note the explicit rule from [CLAUDE.md](../devops/dev-environment-standards.md#c
 
 ## Architectural tests (NetArchTest)
 
-Vertical Slice/CQRS (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)) is enforced by convention, which erodes over time without something checking it. `NetArchTest.Rules` runs as ordinary xUnit `[Fact]`s against the compiled assembly, so a violation fails the build the same way a broken unit test does — no separate tool, no separate CI stage.
+Vertical Slice/CQRS (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)) is enforced by convention, which erodes over time without something checking it. `tests/Colorly.Api.Tests/Architecture/SliceRulesTests.cs` checks the compiled API with `NetArchTest.eNhancedEdition` (the maintained, MIT fork of `NetArchTest.Rules`, same API) and plain reflection, so a violation fails like any unit test:
 
-```csharp
-// Colorly.Api.Tests/Architecture/VerticalSliceTests.cs
-public class VerticalSliceTests
-{
-    private static readonly Assembly ApiAssembly = typeof(Program).Assembly;
+| Rule | Why |
+|---|---|
+| A feature area (`Features/Paints`, `Features/Recipes`, ...) does not use another area | What two areas need goes in `Common/` (the paint list filter is in `Common/Filters/`, the flag names in `Common/FeatureFlags/`) |
+| `Common/` does not use a feature area | Shared code never depends on a slice |
+| No Wolverine, JasperFx, MediatR or Mediator | Endpoints call their handlers directly (decision in backend-architecture.md) |
+| Every `*Handler` is a static class with one public `Handle` that returns `Result<T>` (or `Task<Result<T>>`) | Expected failures are data, not exceptions |
+| Handlers do not use `Microsoft.AspNetCore.Http`, routing or `ClaimsPrincipal` | HTTP stays in the endpoint; the caller's id arrives on the message |
+| Every class named `*Endpoint` implements `IEndpoint` | Otherwise its route is never mapped |
+| Every `ICommand` / `IQuery` type is sealed and named `*Command` / `*Query`, and every `*Command` / `*Query` in `Features` has its marker | Naming matches what the message does |
+| **Every validator is taken by an endpoint** (`IValidator<T>` as a parameter of the endpoint's lambda) | Nothing runs validators automatically any more: a validator no endpoint asks for would let invalid input through |
 
-    [Fact]
-    public void Slices_ShouldNotReferenceEachOther()
-    {
-        var sliceNamespaces = new[] { "Features.Paints", "Features.Recipes", "Features.Brands", "Features.Admin" };
-
-        foreach (var slice in sliceNamespaces)
-        {
-            var otherSlices = sliceNamespaces.Where(s => s != slice).ToArray();
-
-            var result = Types.InAssembly(ApiAssembly)
-                .That().ResideInNamespaceContaining(slice)
-                .ShouldNot().HaveDependencyOnAny(otherSlices)
-                .GetResult();
-
-            Assert.True(result.IsSuccessful, $"{slice} depends on another slice: {string.Join(", ", result.FailingTypeNames ?? [])}");
-        }
-    }
-
-    [Fact]
-    public void Handlers_ShouldNotDependOnAspNetCore()
-    {
-        // Keeps ASP.NET Core awareness confined to the IEndpoint class in each use case's file —
-        // see the CreateRecipe/MatchColor examples in docs/architecture/backend-architecture.md.
-        // Wolverine handlers have no interface to key off — the convention is a class named *Handler
-        // inside Features. Command/query messages carry the empty ICommand / IQuery markers.
-        var result = Types.InAssembly(ApiAssembly)
-            .That().ResideInNamespaceStartingWith("Colorly.Api.Features")
-            .And().HaveNameEndingWith("Handler")
-            .ShouldNot().HaveDependencyOn("Microsoft.AspNetCore")
-            .GetResult();
-
-        Assert.True(result.IsSuccessful);
-    }
-
-    [Fact]
-    public void Endpoints_ShouldImplementIEndpoint()
-    {
-        // Anything named *Endpoint is expected to be auto-registered by Common/Endpoints/EndpointExtensions —
-        // a class that forgets to implement IEndpoint silently never gets its route mapped
-        var result = Types.InAssembly(ApiAssembly)
-            .That().HaveNameEndingWith("Endpoint")
-            .Should().ImplementInterface(typeof(IEndpoint))
-            .GetResult();
-
-        Assert.True(result.IsSuccessful);
-    }
-
-    [Fact]
-    public void WolverineConfiguration_ShouldOnlyLiveInCommonWolverine()
-    {
-        // The pipeline (validation, retry policies, codegen mode) is configured once. Custom Wolverine
-        // middleware classes, if ever added, live next to WolverineSetup.cs, never inside a slice.
-        var result = Types.InAssembly(ApiAssembly)
-            .That().HaveName("WolverineSetup").Or().HaveNameEndingWith("Middleware")
-            .Should().ResideInNamespace("Colorly.Api.Common.Wolverine")
-            .GetResult();
-
-        Assert.True(result.IsSuccessful);
-    }
-
-    [Fact]
-    public void Handlers_ShouldReturnResult()
-    {
-        // Enforces the Result-pattern convention from docs/architecture/backend-architecture.md
-        // ("Error handling: the Result pattern") — expected failures are data, not exceptions.
-        // Only handlers for messages that are invoked inline (ICommand / IQuery) must return Result;
-        // queue-consumer handlers (messaging.md) return void/Task and are excluded by naming (*Consumer).
-        var handleMethods = ApiAssembly.GetTypes()
-            .Where(t => t.Name.EndsWith("Handler") && t.Namespace!.Contains("Features"))
-            .Select(t => t.GetMethod("Handle") ?? t.GetMethod("HandleAsync"))
-            .Where(m => m is not null);
-
-        foreach (var method in handleMethods)
-        {
-            var returnType = method!.ReturnType.IsGenericType && method.ReturnType.GetGenericTypeDefinition() == typeof(Task<>)
-                ? method.ReturnType.GetGenericArguments()[0]
-                : method.ReturnType;
-            Assert.True(
-                returnType == typeof(Result) ||
-                (returnType.IsGenericType && returnType.GetGenericTypeDefinition() == typeof(Result<>)),
-                $"{method.DeclaringType}.{method.Name} does not return Result/Result<T>");
-        }
-    }
-}
-```
-
-Runs alongside unit tests in CI (fast, no containers, no external dependencies — see [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md)), not as its own pipeline stage.
+Runs with the unit tests in CI (fast, no containers, no external dependencies — see [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md)), not as its own pipeline stage.
 
 ## Frontend component tests (Vitest + React Testing Library)
 

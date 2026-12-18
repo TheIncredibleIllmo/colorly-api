@@ -1,14 +1,14 @@
 using System.Data;
 using System.Security.Claims;
+using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
+using Colorly.Api.Common.Filters;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
-using Colorly.Api.Features.Paints;
 using Colorly.Core.Search;
 using Dapper;
 using FluentValidation;
-using Wolverine;
 
 namespace Colorly.Api.Features.Inventory;
 
@@ -74,10 +74,11 @@ public sealed class ListInventoryEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapGet("/users/me/inventory", async (
-                ClaimsPrincipal user, IMessageBus bus, CancellationToken ct,
+                ClaimsPrincipal user, IValidator<ListInventoryQuery> validator, IDbConnection db, IPaintSearch search, CancellationToken ct,
                 int? brandId = null, string? category = null, string? q = null, string? finish = null, string? colorFamily = null,
                 bool? discontinued = null, bool? favorite = null, string? sort = null, int skip = 0, int take = 50) =>
-                (await bus.InvokeAsync<Result<PaginatedInventory>>(new ListInventoryQuery
+            {
+                var query = new ListInventoryQuery
                 {
                     UserId = user.UserId(),
                     BrandId = brandId,
@@ -90,7 +91,10 @@ public sealed class ListInventoryEndpoint : IUserEndpoint
                     Sort = sort,
                     Skip = skip,
                     Take = take
-                }, ct)).ToHttpResult())
+                };
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await ListInventoryHandler.Handle(query, db, search, ct)).ToHttpResult();
+            })
             .WithName("ListInventory")
             .WithTags("Existences")
             .WithSummary("Your Existences (paints you own), filtered like Explore; most recently added first unless sorted")

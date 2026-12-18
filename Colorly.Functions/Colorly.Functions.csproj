@@ -11,12 +11,14 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Azure.Functions.Worker" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Extensions.ServiceBus" />
+    <PackageReference Include="Microsoft.Azure.Functions.Worker.OpenTelemetry" />
     <PackageReference Include="Microsoft.Azure.Functions.Worker.Sdk" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="../Colorly.Core/Colorly.Core.csproj" />
+    <ProjectReference Include="../Colorly.ServiceDefaults/Colorly.ServiceDefaults.csproj" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,5 +1,5 @@
 using System.Net.Http.Json;
-using Colorly.Api.Features.FeatureFlags;
+using Colorly.Api.Common.FeatureFlags;
 
 namespace Colorly.Api.IntegrationTests.Api;
 

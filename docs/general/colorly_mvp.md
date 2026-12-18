@@ -57,7 +57,7 @@ Details: [docs/frontend/nextjs-framework.md](../frontend/nextjs-framework.md), [
 
 ```
 Runtime:         .NET 10 (LTS)
-Framework:       ASP.NET Core Minimal APIs + Wolverine (CQRS), organized as Vertical Slices
+Framework:       ASP.NET Core Minimal APIs, CQRS without a mediator, organized as Vertical Slices
 Language:        C#
 API Style:       REST + OpenAPI (explicit per-endpoint typed schemas), docs via Scalar
 API Versioning:  URL-segment (Asp.Versioning.Http), e.g. /api/v1/paints — see docs/api/api-contract.md#versioning
@@ -225,7 +225,7 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 Moved to their own files so this overview doesn't grow every time a diagram changes:
 
 - [diagrams/system-context.md](../diagrams/system-context.md) — C4 Level 1
-- [diagrams/container-diagram.md](../diagrams/container-diagram.md) — C4 Level 2 (updated: CQRS/Wolverine, Service Bus, Functions, SignalR, Seq)
+- [diagrams/container-diagram.md](../diagrams/container-diagram.md) — C4 Level 2 (updated: CQRS, Service Bus, Functions, SignalR, Seq)
 - [diagrams/component-diagram.md](../diagrams/component-diagram.md) — C4 Level 3, backend (updated: CQRS handlers replace the Service/Repository layering)
 - [diagrams/azure-infrastructure.md](../diagrams/azure-infrastructure.md) — deployment topology (updated: Entra External ID, Service Bus, Functions, SignalR)
 
@@ -282,7 +282,7 @@ Full resource diagram: [diagrams/azure-infrastructure.md](../diagrams/azure-infr
 - [ ] Clone both as siblings locally (see [docs/devops/ide-setup-macos.md](../devops/ide-setup-macos.md#cloning-two-repos-side-by-side))
 
 **Backend** (`colorly-api`):
-- [ ] Initialize .NET 10 project (`dotnet new web`) + Wolverine (`WolverineFx`)
+- [x] Initialize .NET 10 project (`dotnet new web`)
 - [ ] Install NuGet packages via Central Package Management (see [docs/devops/dev-environment-standards.md](../devops/dev-environment-standards.md))
 - [ ] Setup SQL Server connection + Dapper configuration
 - [ ] Create Flyway `database/migrations` + `database/repeatable` folder structure (see [docs/database/migration-strategy.md](../database/migration-strategy.md))
@@ -335,7 +335,7 @@ Retries, circuit breaking, and timeouts on outbound calls (third-party APIs, SQL
 
 ### End-to-end tracing
 
-A single color-match request traces across Next.js → API → Wolverine pipeline → Dapper/SQL → Redis as one connected OpenTelemetry trace, visible locally in the Aspire dashboard and in production in Azure Monitor — see [docs/observability/telemetry-strategy.md](../observability/telemetry-strategy.md).
+A single color-match request traces across Next.js → API → handler → Dapper/SQL → Redis as one connected OpenTelemetry trace, visible locally in the Aspire dashboard and in production in Azure Monitor — see [docs/observability/telemetry-strategy.md](../observability/telemetry-strategy.md).
 
 ---
 
@@ -352,7 +352,7 @@ Moved to [docs/testing/testing-strategy.md](../testing/testing-strategy.md) — 
 - [ ] CORS configuration (only trusted origins)
 - [ ] SQL injection prevention (Dapper parameterized queries)
 - [ ] Rate limiting — tiered by endpoint cost/risk (100/min default, down to 5/min for avatar upload and 1 per 5 min for the search reindex tool, up to 300/min for Admin routes), not one flat number — see [docs/architecture/rate-limiting-and-cors.md](../architecture/rate-limiting-and-cors.md)
-- [ ] Input validation (brand names, paint names sanitized) via Wolverine's FluentValidation middleware (`UseFluentValidation()`)
+- [ ] Input validation (brand names, paint names sanitized) via FluentValidation validators that each endpoint runs before its handler
 - [ ] File upload validation (profile photos): size/type/dimension limits enforced server-side by content sniffing, not client-supplied metadata — see [docs/architecture/user-avatar-storage.md](../architecture/user-avatar-storage.md#validation-limits--chosen-deliberately-not-defaults)
 - [ ] Paint-identification photos (Existences "Read code"): authenticated, rate-limited, size-checked, never stored — see [docs/architecture/existences.md](../architecture/existences.md#cost-limits-and-security)
 - [ ] Recipe access is owner-only, enforced inside the stored procedures (someone else's recipe id returns 404) — see [docs/database/schema.md](../database/schema.md#recipe-visibility-owner-only)
@@ -392,7 +392,6 @@ Moved to [docs/testing/testing-strategy.md](../testing/testing-strategy.md) — 
 - **.NET 10:** [Microsoft Docs](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-10)
 - **NextJS 16:** [Next.js Documentation](https://nextjs.org/docs)
 - **Dapper:** [Dapper GitHub](https://github.com/DapperLib/Dapper)
-- **Wolverine:** [wolverinefx.net](https://wolverinefx.net) · [JasperFx/wolverine on GitHub](https://github.com/JasperFx/wolverine)
 - **Flyway:** [Flyway Documentation](https://documentation.red-gate.com/flyway)
 - **.NET Aspire:** [Microsoft Docs](https://learn.microsoft.com/en-us/dotnet/aspire/)
 - **Scalar:** [Scalar Documentation](https://guides.scalar.com/scalar/scalar-api-references/net-integration)

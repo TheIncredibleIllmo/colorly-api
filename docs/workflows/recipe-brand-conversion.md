@@ -9,12 +9,12 @@ sequenceDiagram
     participant User
     participant App as NextJS App
     participant API as .NET Backend
-    participant Pipeline as Wolverine Pipeline
+    participant Pipeline as Endpoint (validator + handler)
     participant DB as SQL Server
 
     User->>App: Views one of their own recipes
     App->>API: GET /api/v1/recipes/42 (Bearer token)
-    API->>Pipeline: InvokeAsync(GetRecipeQuery)
+    API->>Pipeline: GetRecipeHandler.Handle(query)
     Pipeline->>DB: EXEC sp_GetRecipeById @RecipeId=42, @UserId=<caller oid>
     DB-->>Pipeline: Recipe { name, ingredients[] } (no row if it isn't the caller's → 404)
     Pipeline-->>API: RecipeDto with PaintIds
@@ -25,7 +25,7 @@ sequenceDiagram
     User->>App: Clicks "Generate Equivalents"
 
     App->>API: GET /api/v1/recipes/42/convert?targetBrandId=2
-    API->>Pipeline: InvokeAsync(ConvertRecipeQuery)
+    API->>Pipeline: ConvertRecipeHandler.Handle(query)
 
     loop For each ingredient paint
         Pipeline->>DB: EXEC sp_FindEquivalentPaints<br/>ingredient's RGB, @TargetBrandId=2
@@ -41,7 +41,7 @@ sequenceDiagram
 
     User->>App: Clicks "Save Converted Recipe"
     App->>API: POST /api/v1/recipes { name, ingredients[] }
-    API->>Pipeline: InvokeAsync(CreateRecipeCommand)
+    API->>Pipeline: CreateRecipeHandler.Handle(command)
     Pipeline->>DB: EXEC sp_CreatePaintRecipe
     DB-->>Pipeline: New RecipeId
     Pipeline-->>API: RecipeDto

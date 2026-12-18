@@ -6,11 +6,16 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
-using Wolverine;
+using FluentValidation;
 
 namespace Colorly.Api.Features.Recipes;
 
 public sealed record DeleteRecipeCommand(int Id, string UserId) : ICommand;
+
+public sealed class DeleteRecipeValidator : AbstractValidator<DeleteRecipeCommand>
+{
+    public DeleteRecipeValidator() => RuleFor(message => message.Id).GreaterThan(0).OverridePropertyName("id");
+}
 
 public static class DeleteRecipeHandler
 {
@@ -27,11 +32,16 @@ public static class DeleteRecipeHandler
 public sealed class DeleteRecipeEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapDelete("/recipes/{id:int}", async (int id, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<Unit>>(new DeleteRecipeCommand(id, user.UserId()), ct)).ToNoContentResult())
+        app.MapDelete("/recipes/{id:int}", async (int id, ClaimsPrincipal user, IValidator<DeleteRecipeCommand> validator, IDbConnection db, CancellationToken ct) =>
+            {
+                var command = new DeleteRecipeCommand(id, user.UserId());
+                return await validator.ProblemIfInvalidAsync(command, ct)
+                    ?? (await DeleteRecipeHandler.Handle(command, db, ct)).ToNoContentResult();
+            })
             .WithName("DeleteRecipe")
             .WithTags("Recipes")
             .WithSummary("Delete your recipe")
             .Produces(StatusCodes.Status204NoContent)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
 }

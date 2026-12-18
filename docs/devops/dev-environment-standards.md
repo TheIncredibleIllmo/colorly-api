@@ -66,7 +66,7 @@ Full nullable-reference-type enforcement on the API side matters specifically be
 
 ## Central Package Management (`Directory.Packages.props`, `colorly-api` root)
 
-Every `.csproj` in `colorly-api` references packages **without** a version attribute; all versions are pinned in one file. This matters once there's an API project, a Functions project, and multiple test projects ([../testing/testing-strategy.md](../testing/testing-strategy.md)) all in the same repo — without CPM, `Dapper` or `WolverineFx` drifting to different versions across projects is a real, easy-to-miss failure mode. `colorly-web` has no equivalent file — npm's own `package.json`/lockfile already centrally pins versions for a single Node project, which is all that repo contains.
+Every `.csproj` in `colorly-api` references packages **without** a version attribute; all versions are pinned in one file. This matters once there's an API project, a Functions project, and multiple test projects ([../testing/testing-strategy.md](../testing/testing-strategy.md)) all in the same repo — without CPM, `Dapper` or `Azure.Messaging.ServiceBus` drifting to different versions across projects is a real, easy-to-miss failure mode. `colorly-web` has no equivalent file — npm's own `package.json`/lockfile already centrally pins versions for a single Node project, which is all that repo contains.
 
 ```xml
 <Project>
@@ -75,10 +75,8 @@ Every `.csproj` in `colorly-api` references packages **without** a version attri
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="Dapper" Version="2.1.35" />
-    <PackageVersion Include="WolverineFx" Version="6.48.3" />
-    <PackageVersion Include="WolverineFx.FluentValidation" Version="6.48.3" />
-    <PackageVersion Include="WolverineFx.AzureServiceBus" Version="6.48.3" />
-    <PackageVersion Include="WolverineFx.SqlServer" Version="6.48.3" />
+    <PackageVersion Include="Azure.Messaging.ServiceBus" Version="7.20.1" />
+    <PackageVersion Include="FluentValidation" Version="12.0.0" />
     <PackageVersion Include="FluentValidation" Version="11.10.0" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="11.10.0" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="9.0.0" />
@@ -190,7 +188,7 @@ No `docker-compose.yml` in the api repo — the .NET Aspire AppHost (`Colorly.Ap
 
 One root `CLAUDE.md` per repo, not one shared file — each repo is single-stack now, which removes the original reason (avoiding one file mixing unrelated .NET and Next.js conventions) to nest per-area files under a shared root:
 
-- **`colorly-api/CLAUDE.md`** — the technology decision table for everything backend/DB (one row per relevant pending item resolved in this doc set, each linking to its doc), code rules (CQRS/Wolverine shape, Dapper-not-EF, Flyway conventions, CPM mandatory, test requirements), and a pointer to [docs/README.md](../README.md) as the full index.
+- **`colorly-api/CLAUDE.md`** — the technology decision table for everything backend/DB (one row per relevant pending item resolved in this doc set, each linking to its doc), code rules (CQRS slice shape, no mediator, Dapper-not-EF, Flyway conventions, CPM mandatory, test requirements), and a pointer to [docs/README.md](../README.md) as the full index.
 - **`colorly-web/CLAUDE.md`** — the frontend-equivalent table (Next.js 16, PrimeReact v9 + PrimeFlex, TanStack Query + Zustand, Zod, React Hook Form — see [../frontend/](../frontend/)), frontend-specific conventions (feature-folder shape, co-located tests), and the same pointer to [docs/README.md](../README.md).
 
 Each repo also owns its own `.claude/` folder (rules, skills, agents, commands, hooks), committed alongside its `CLAUDE.md`. Nothing is shared or inherited between the two repos, and a `.claude/` in the parent planning folder is not read by either; see [../claude-code/claude-code-setup.md](../claude-code/claude-code-setup.md#parent-folder-claude--what-exists-today-and-what-to-do-with-it). Do not nest the repos inside a folder that has its own `CLAUDE.md`, because parent `CLAUDE.md` files are loaded into every session below them.

@@ -1,48 +1,49 @@
-# Backend Architecture: Vertical Slice Architecture + CQRS/Wolverine
+# Backend Architecture: Vertical Slice Architecture + CQRS
 
 Resolves pendings #3 ("CQRS and a mediator") and #22 ("implement Vertical Slice" for the backend). The two aren't separate decisions — Vertical Slice Architecture (VSA) is the *folder/project organization* counterpart to CQRS as the *runtime pattern*. CQRS without vertical slices still tends to accumulate shared `Services/`, `Repositories/`, `Controllers/` folders organized by technical layer; vertical slices without CQRS have no consistent shape for what goes inside each slice. Together, both problems solve each other.
 
-## Decision: Wolverine, not MediatR
+## Decision: no mediator; endpoints call their handlers (2026-12-18)
 
-The first draft of this doc used MediatR. It was replaced by **Wolverine** (`WolverineFx`, MIT license, JasperFx; at the time of this decision v6.48.3, released 2026-10-09, targeting .NET 9 and .NET 10) for these reasons:
+Each endpoint validates its message and calls the slice's static handler directly. There is no mediator or message bus in the request path. This replaced Wolverine, which itself had replaced MediatR in the first draft (MediatR 13+ is commercially licensed).
 
-- **Licensing.** MediatR 13+ is commercially licensed and 12.x gets no further updates. Wolverine is MIT with optional paid support.
-- **It already covers the second half of this design.** [messaging.md](messaging.md) needs a Service Bus publisher, retries and an outbox. Wolverine is a mediator *and* a message bus with transports (including Azure Service Bus) and a SQL Server-backed durable inbox/outbox, so in-process commands and out-of-process messages share one handler model instead of MediatR plus a hand-rolled `ServiceBusSender`.
-- **Lower ceremony for vertical slices.** Handlers are discovered by convention (a class suffixed `Handler` with a `Handle` method; the first parameter is the message). No `IRequestHandler<,>` interface, and dependencies arrive as method parameters, which suits "one file per use case".
+**Why Wolverine went.** Wolverine was chosen because it is a mediator *and* a message bus with an Azure Service Bus transport and a SQL Server outbox. The API used only the mediator part: `InvokeAsync`, FluentValidation before the handler, a SQL retry policy, and sending `ImportCatalogBatch` to one queue. The outbox and Wolverine-hosted consumers were never built, and the consumers are Azure Functions. What it cost:
 
-What changes in practice (details in the sections below):
+- **Memory and start-up.** By default it compiles handler glue code with Roslyn in every host, and that memory is never freed. The integration tests start a host per test, so the test process reached 3.6 GB and CI swapped and hung (PR #22). The fix, pre-generated code (PR #23), added `./scripts/codegen.sh` after every handler change, a CI check, service-location rules the generated code had to follow, and JasperFx's command runner in `Program.cs`.
+- **Per-call overhead** for no feature in use: each `InvokeAsync` resolved the generated handler, built an execution context and resolved services by service location.
 
-| Was (MediatR) | Now (Wolverine) |
+**What the app needs, short and mid term.** About 35 request/response use cases, each one stored procedure call or a few. One queue now (catalog import) and possibly a second (recipe conversion), both consumed by Azure Functions. Mid term ([messaging.md](messaging.md)): an outbox only if a write and its message must be atomic, trace propagation through the queue, and import progress for the web app. None of these needs a mediator: Functions are the consumers, the Service Bus SDK propagates the trace context itself, and an outbox is one table written by the stored procedure plus a relay.
+
+**Options compared.**
+
+| | Wolverine (with pre-generated code) | Source-generated mediator ([Mediator](https://github.com/martinothamar/Mediator), MIT) | **Direct calls (chosen)** |
+|---|---|---|---|
+| Cost per request | Handler lookup, context, service location | A generated `switch`, close to a direct call | A static method call |
+| Start-up and memory | Generated code to load; Roslyn if not pre-generated | Nothing at run time | Nothing at run time |
+| Ceremony | `codegen.sh`, CI check, service-location rules | Handler classes implementing `IRequestHandler<,>`, pipeline behaviors | One validation line in the endpoint; one filter for retries |
+| Queues | Built in | Not covered: `ServiceBusSender` anyway | `ServiceBusSender` |
+| Dependencies | WolverineFx ×4, JasperFx, Roslyn | One package | None |
+
+A source-generated mediator is nearly as fast, but it would turn every static handler into a class and move validation and retries into pipeline behaviors: the same two concerns that one line and one filter already cover. Direct calls are the fastest option and the simplest to read: the endpoint shows exactly which services the handler takes. Minimal APIs' Request Delegate Generator also builds the parameter binding at compile time, so no endpoint is compiled at start-up.
+
+**What replaced each Wolverine feature.**
+
+| Was (Wolverine) | Now |
 |---|---|
-| `ICommandHandler<TCommand, T>` / `IQueryHandler<,>` class implementing `Handle` | Static class `{UseCase}Handler` with a convention-based `Handle` method; services are method parameters |
-| `ISender.Send(command)` | `IMessageBus.InvokeAsync<Result<T>>(command, ct)` |
-| `IPipelineBehavior` chain (Logging → Validation → Resilience) | Wolverine's generated-code middleware: `WolverineFx.FluentValidation` for validation, error-handling policies for transient-failure retries, built-in OpenTelemetry for tracing |
-| Validation failure short-circuits to `Result.Failure` | Validation failure throws `ValidationException`, which `GlobalExceptionHandler` maps to a 400 (see "Error handling") |
-| `AddMediatR(...)` assembly scan | `builder.Host.UseWolverine(...)` |
-| Generic `ICommand<T>` / `IQuery<T>` markers over `IRequest<T>` | Plain records, optionally tagged with empty `ICommand` / `IQuery` markers so the architecture tests can still tell them apart |
+| `IMessageBus.InvokeAsync<Result<T>>(message, ct)` | `await {UseCase}Handler.Handle(message, services..., ct)`; the endpoint lambda takes the services as parameters |
+| `WolverineFx.FluentValidation` threw `ValidationException`, mapped to 400 by `GlobalExceptionHandler` | `await validator.ProblemIfInvalidAsync(message, ct) ?? ...` returns the same 400 `ValidationProblem` without an exception (`Common/Cqrs/Validation.cs`); validators are registered by an assembly scan |
+| `Policies.OnException<SqlException>(SqlErrors.IsTransient).RetryWithCooldown(50, 100, 250 ms)` | `TransientSqlRetryFilter` on the versioned route group: the same errors and pauses (`Common/Resilience/`) |
+| `PublishAsync(new ImportCatalogBatch(...))` to the Service Bus transport | `CatalogImportSender`, a `ServiceBusSender` that sends the batches in as few round trips as the size limit allows (`Features/Admin/`) |
+| Pre-generated handler code, `./scripts/codegen.sh`, CI check, `TypeLoadMode` | Removed |
 
-Not changed: Minimal API + `IEndpoint` + API versioning, the Result pattern, FluentValidation validators, Dapper + stored procedures, and the one-file-per-use-case layout. **`Wolverine.Http` is deliberately not adopted**: the versioned route group, OpenAPI metadata, rate-limit policies and Scalar setup in this doc and in [../api/openapi-tooling.md](../api/openapi-tooling.md) all assume ordinary Minimal API endpoints, and Wolverine is used purely behind them as the mediator. Revisit only if the endpoint-to-handler indirection starts to feel like ceremony.
+Not changed: Minimal API + `IEndpoint` + API versioning, the Result pattern, FluentValidation validators, Dapper + stored procedures, the static handlers and the one-file-per-use-case layout. The `ICommand` / `IQuery` markers stay for naming and the architecture tests.
 
-### Under review: Wolverine may be replaced mid-term (2026-12-18)
-
-Wolverine caused the CI failures of PR #22. In its default mode (`TypeLoadMode.Dynamic`) it compiles handler code with Roslyn in every host it starts, and that memory is never freed. The integration tests start a host per test, so the test process reached 3.6 GB; on the 7 GB hosted agent, next to SQL Server and the Service Bus emulator, runs swapped, took over 15 minutes or never finished. The fix (pre-generated code, see "Pre-generated handler code" below) works: CI went back to about 6 minutes with no warnings. It also adds a standing cost: `./scripts/codegen.sh` after every handler change, a CI check, service lifetimes the generated code must not depend on, and JasperFx's command runner in `Program.cs`.
-
-Meanwhile the reasons for choosing Wolverine are mostly unused. The API uses it as a mediator (`InvokeAsync`), for FluentValidation before the handler, for the SQL retry policy, and to send `ImportCatalogBatch` to one queue. The durable outbox and Wolverine-hosted consumers in [messaging.md](messaging.md) are not built, and the consumers are Azure Functions.
-
-**So we may remove Wolverine mid-term.** Decide before the next messaging work (the recipe-conversion queue or the outbox spike):
-
-- **Keep it** if the durable outbox and Wolverine-hosted consumers are going to be built.
-- **Otherwise replace it** with one of:
-  - a source-generated mediator such as [Mediator](https://github.com/martinothamar/Mediator) (MIT), which keeps `Send`, with validation and retries as pipeline behaviors;
-  - no mediator: endpoints call the static handlers directly, FluentValidation runs as an endpoint filter, retries use Polly, and a `ServiceBusSender` sends the import batches.
-
-Either way the change is mechanical, because handlers are already static methods with their services as parameters. Until it is decided, new code follows the Wolverine conventions in this document.
+**Revisit** if the app ever needs many in-process consumers of one event, sagas, or scheduled messages inside the API. Then compare a source-generated mediator and a messaging library again; do not bring a mediator back only for symmetry.
 
 ## What changes from the original design
 
 The original MVP doc used a straight layered architecture: `Minimal API → Service layer (IPaintService, IRecipeService, IColorMatchingService) → Repository layer (Dapper) → SQL Server`, organized in folders by technical role (`Controllers/`, `Services/`, `Repositories/`, `DTOs/`). That collapses into two changes that reinforce each other:
 
-1. **CQRS via Wolverine** — every use case becomes a single command/query message and handler; the Minimal API endpoint's only job is to dispatch it and return the result.
+1. **CQRS** — every use case becomes a single command/query message and handler; the Minimal API endpoint's only job is to build the message, validate it, call the handler and return the result.
 2. **Vertical Slice folder structure, one file per use case** — code is organized by *feature*, and each use case is a single file containing everything it needs: the command/query, its FluentValidation validator, its handler, and its endpoint mapping. A change to "convert a recipe" touches one file, not four.
 
 ## Folder structure
@@ -70,6 +71,10 @@ colorly-api/
         ListInventory.cs       # Query + Handler + Endpoint — one query returns swatch, name, brand, brand code, isFavorite
       Brands/
         ListBrands.cs          # Query + Handler + Endpoint — backs the brand dropdown on Create Recipe, the Admin add/edit-paint form, and recipe conversion's target-brand selector
+        CreateBrand.cs         # Command + Validator + Handler + Endpoint — Admin only
+        UpdateBrand.cs         # Command + Validator + Handler + Endpoint — Admin only; a rename re-syncs the brand's search documents
+        UploadBrandLogo.cs     # Command + Validator + Handler + Endpoint — Admin only; WebP in the brand-logos blob container
+        BrandWrites.cs, BrandLogos.cs  # shared by the three above: DTO, slug rules, logo store and image processing
       Recipes/                 # every recipe is private to its owner — see docs/database/schema.md ("Recipe visibility")
         CreateRecipe.cs        # Command + Validator + Handler + Endpoint
         ListMyRecipes.cs       # Query + Handler + Endpoint — the caller's own recipes, SQL Server (sp_ListUserRecipes), no search index
@@ -86,27 +91,28 @@ colorly-api/
         SearchUsers.cs         # Query + Handler + Endpoint
         AssignRole.cs          # Command + Validator + Handler + Endpoint
         SuspendUser.cs         # Command + Handler + Endpoint — sets Users.IsDeleted only, no cascade; see docs/database/schema.md
+        RestoreUser.cs         # Command + Handler + Endpoint — clears IsDeleted unless the owner erased the account
         StartCatalogImport.cs  # Command + Validator + Handler + Endpoint — CSV upload, queued in batches
         GetCatalogImport.cs    # Query + Handler + Endpoint — totals and failed rows
         ReindexSearch.cs       # Command + Handler + Endpoint — rebuilds the Meilisearch paints index, see docs/architecture/search-strategy.md
     Common/
-      Cqrs/                  # empty ICommand / IQuery marker interfaces (no handler interfaces — Wolverine finds handlers by convention), see below
+      Cqrs/                  # empty ICommand / IQuery markers, and Validation.cs (ProblemIfInvalidAsync, the validator scan), see below
       Endpoints/             # IEndpoint + MapEndpoints() — self-registering routes, see below
-      Wolverine/             # WolverineSetup.cs (UseWolverine options: FluentValidation, retry policies, codegen) — the only genuinely cross-slice pipeline code, see "Pipeline" below
+      Resilience/            # TransientSqlRetryFilter, on every API route — see "Pipeline" below
       Contracts/             # DTOs shared by 2+ slices (e.g. PaintDto, used by both SearchPaints and MatchColor)
       Extensions/            # ResultExtensions.ToHttpResult()
       Results/               # Result<T>, Error, ErrorType — see "Error handling: the Result pattern" below
       ErrorHandling/         # GlobalExceptionHandler (IExceptionHandler) — catches what Result doesn't
       Identity/              # UserProvisioningMiddleware — creates the Users row on first sign-in, refreshes Email; see docs/auth/authentication-strategy.md
-    ServiceDefaults/         # Aspire's AddServiceDefaults() — health checks, OpenTelemetry defaults; see docs/architecture/dotnet-aspire.md
     Program.cs
+  Colorly.ServiceDefaults/   # AddColorlyTelemetry(): OpenTelemetry for the API and the Functions worker; see docs/observability/telemetry-strategy.md
 ```
 
 Each feature file is a **vertical slice**: it owns its request/response shape, its validation rules, its handler, and its own endpoint route registration, all in one place — no jumping between four files to read one use case end to end. Nothing outside `Common/` is shared by default — that's the point. A developer working on `ConvertRecipe.cs` never has to open a shared `RecipeService.cs` that also contains `CreateRecipe` and `UpdateRecipe` logic; the slice is the unit of change, review, and (mostly) testing.
 
 ## CQRS markers (`Common/Cqrs/`)
 
-Wolverine doesn't need any interface on a message or a handler: a message is any type, and a handler is any class suffixed `Handler` (or `Consumer`) with a public `Handle`/`HandleAsync` method whose first parameter is the message. The only things kept in `Common/Cqrs/` are two **empty** markers, purely for naming and for the architecture tests:
+No interface is needed on a message or a handler: the endpoint calls the handler by name. `Common/Cqrs/` keeps two **empty** markers, purely for naming and for the architecture tests, and the validation helper:
 
 ```csharp
 // Common/Cqrs/Markers.cs
@@ -118,9 +124,10 @@ A command record declares `: ICommand`, a query record `: IQuery`; neither affec
 
 **Handler conventions (enforced by the `.claude/rules/` files and the architecture tests):**
 
-- One handler per message, in the same file as the message. The default `MultipleHandlerBehavior` combines multiple handlers for one message type into a single logical handler, so a second handler for the same command is a bug here, not a feature.
-- Handlers are `public static class {UseCase}Handler` with `public static async Task<Result<T>> Handle(TMessage message, <services...>, CancellationToken ct)`. Static handlers avoid allocations and make dependencies explicit as parameters. An instance handler with a primary constructor is fine when a handler has many collaborators.
-- A handler **returns `Result` / `Result<T>`** and is only ever invoked **inline** through `IMessageBus.InvokeAsync<Result<T>>()`. Never `PublishAsync`/`SendAsync` a message that has a Result-returning handler: for a published message Wolverine treats a returned object as a cascading message, which a `Result` isn't. Messages that do go out to a queue (see [messaging.md](messaging.md)) are separate message types with handlers/consumers that return `void`/`Task`.
+- One handler per message, in the same file as the message.
+- Handlers are `public static class {UseCase}Handler` with `public static async Task<Result<T>> Handle(TMessage message, <services...>, CancellationToken ct)`. Static handlers avoid allocations and make dependencies explicit as parameters; the endpoint lambda declares the same services and Minimal APIs resolve them from DI per request.
+- A handler **returns `Result` / `Result<T>`** and is called only by its endpoint. A handler does not call another slice's handler. Messages that go out to a queue (see [messaging.md](messaging.md)) are separate message types in `Colorly.Core`, consumed by Azure Functions.
+- When the message has a validator, the endpoint runs it first: `await validator.ProblemIfInvalidAsync(message, ct) ?? (await Handler.Handle(...)).ToHttpResult()`. Validate the message the handler receives, after the route values and the caller's id are set on it.
 
 ## Self-registering endpoints (`Common/Endpoints/`)
 
@@ -207,7 +214,7 @@ For anyone coming from a layered `Controllers/Services/Repositories` background:
 
 | Traditional layer | Where it lives here |
 |---|---|
-| **API layer** | The `IEndpoint` class inside the slice's single file — Minimal API route mapping, request/response schema, calls `IMessageBus.InvokeAsync<Result<T>>()` and nothing else |
+| **API layer** | The `IEndpoint` class inside the slice's single file — Minimal API route mapping, request/response schema, runs the validator, calls the handler and nothing else |
 | **Domain objects** | The `ICommand`/`IQuery` records and DTOs in `Common/Contracts/` — plain data carriers, not a rich domain model with behavior. This is a CRUD-shaped app: business rules live in the handler, not on the object, so don't expect an aggregate-root/entity-with-methods design here |
 | **Services** (business logic) | The slice's own static `*Handler` class — one handler is one use case's business logic, the equivalent of a single method on a traditional service class, without a shared service class also holding unrelated methods |
 | **Repositories** (data access) | Dapper calls made directly inside the handler by default; a shared `IRepository` interface in `Common/Contracts/` only when 2+ slices need the identical query — see "When a repository is still justified" below |
@@ -217,7 +224,7 @@ This table is an onboarding aid, not a second architecture decision — it maps 
 
 ## What's genuinely shared (`Common/`) vs. what looks shared but isn't
 
-- **Truly shared**: the Wolverine pipeline configuration (FluentValidation, retry policies, tracing — see "Pipeline" below) applies to every slice uniformly, so it lives in `Common/Wolverine/` and is registered once in `Program.cs`. Same for `Common/Cqrs/`'s marker interfaces and `Common/Endpoints/`'s registration scan — infrastructure every slice depends on, owned by none of them.
+- **Truly shared**: the validation helper and the transient-SQL retry filter (see "Pipeline" below) apply to every slice uniformly, so they live in `Common/Cqrs/` and `Common/Resilience/`. Same for `Common/Cqrs/`'s marker interfaces and `Common/Endpoints/`'s registration scan — infrastructure every slice depends on, owned by none of them.
 - **Looks shared, isn't**: `PaintDto` appears in both `SearchPaints` and `MatchColor` responses, so it lives in `Common/Contracts/` — but this is the *only* kind of sharing that belongs there. Resist the urge to promote a repository, a "helper," or a partial handler method to `Common/` just because two slices look similar today; per the rule in [CLAUDE.md](../devops/dev-environment-standards.md#claudemd-files), a repository abstraction only gets introduced once at least two slices genuinely need the identical query (e.g. both `GetRecipeQuery` and `ConvertRecipeQuery` reading "recipe with ingredients" — see "Layering" below), not pre-emptively.
 
 ## Commands vs. queries
@@ -251,12 +258,16 @@ This table is an onboarding aid, not a second architecture decision — it maps 
 | Search/list users (Admin) | Query | `Features/Admin/SearchUsers.cs` |
 | Assign a user role (Admin) | Command | `Features/Admin/AssignRole.cs` |
 | Suspend a user (Admin) | Command | `Features/Admin/SuspendUser.cs` |
+| Restore a suspended user (Admin) | Command | `Features/Admin/RestoreUser.cs` |
+| Add a brand (Admin) | Command | `Features/Brands/CreateBrand.cs` |
+| Edit a brand (Admin) | Command | `Features/Brands/UpdateBrand.cs` |
+| Upload a brand's logo (Admin) | Command | `Features/Brands/UploadBrandLogo.cs` |
 | Erase own account (GDPR) | Command | `Features/Users/EraseOwnAccount.cs` |
 | Rebuild the paint search index (Admin) | Command | `Features/Admin/ReindexSearch.cs` |
 | Import paints from CSV (Admin) | Command | `Features/Admin/StartCatalogImport.cs` |
 | Catalog import result (Admin) | Query | `Features/Admin/GetCatalogImport.cs` |
 
-Queries never mutate state and are safe to cache (see [caching-strategy.md](caching-strategy.md)); commands go through the full Wolverine pipeline (validation → retry policy → handler, traced end to end) every time.
+Queries never mutate state and are safe to cache (see [caching-strategy.md](caching-strategy.md)); commands go through the same path every time: validation, then the handler, with the transient-SQL retry around the endpoint.
 
 ## Example: a complete slice — `Features/Recipes/CreateRecipe.cs`
 
@@ -285,8 +296,7 @@ public class CreateRecipeValidator : AbstractValidator<CreateRecipeCommand>
 
 public static class CreateRecipeHandler
 {
-    // Wolverine finds this by convention: class suffixed "Handler", first parameter is the message.
-    // IDbConnection arrives as a method parameter, not a constructor-injected field.
+    // The endpoint calls this directly. IDbConnection arrives as a method parameter, not a constructor-injected field.
     public static async Task<Result<int>> Handle(CreateRecipeCommand command, IDbConnection db, CancellationToken ct)
     {
         // Ingredients travel as a table-valued parameter so the recipe row + all its ingredient
@@ -317,8 +327,9 @@ public static class CreateRecipeHandler
 public class CreateRecipeEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/recipes", async (CreateRecipeCommand command, IMessageBus bus, CancellationToken ct) => // relative — the versioned group supplies "/api/v1", see "API versioning" above
-                (await bus.InvokeAsync<Result<int>>(command, ct)).ToHttpResult())
+        app.MapPost("/recipes", async (CreateRecipeCommand command, IValidator<CreateRecipeCommand> validator, IDbConnection db, CancellationToken ct) => // relative — the versioned group supplies "/api/v1", see "API versioning" above
+                await validator.ProblemIfInvalidAsync(command, ct)
+                    ?? (await CreateRecipeHandler.Handle(command, db, ct)).ToHttpResult(StatusCodes.Status201Created))
             .WithName("CreateRecipe")
             .WithTags("Recipes")
             .Produces<int>(StatusCodes.Status201Created)
@@ -327,7 +338,7 @@ public class CreateRecipeEndpoint : IEndpoint
 }
 ```
 
-Wolverine's FluentValidation middleware (see "Pipeline" below) runs `CreateRecipeValidator` automatically before `CreateRecipeHandler.Handle()` — the endpoint and handler never call it directly. `ToHttpResult()` is the same `Common/Extensions/ResultExtensions` method every endpoint uses — see "Error handling: the Result pattern" below. Note the id type: the handler returns `Result<int>`, not `Result<Guid>` — every primary key in this schema is either an `INT IDENTITY` or the Entra `oid` string (see [../database/schema.md](../database/schema.md)), so handlers return whatever the schema actually uses, not a Guid by default.
+The endpoint runs `CreateRecipeValidator` before `CreateRecipeHandler.Handle()`; an invalid command never reaches the handler, and the response is a 400 `ValidationProblem` listing every failed rule. The handler never validates input shape itself. `ToHttpResult()` is the same `Common/Extensions/ResultExtensions` method every endpoint uses — see "Error handling: the Result pattern" below. Note the id type: the handler returns `Result<int>`, not `Result<Guid>` — every primary key in this schema is either an `INT IDENTITY` or the Entra `oid` string (see [../database/schema.md](../database/schema.md)), so handlers return whatever the schema actually uses, not a Guid by default.
 
 A query slice is the same shape, minus the validator when there's nothing worth validating beyond what the model binder already guarantees:
 
@@ -355,8 +366,8 @@ public static class MatchColorHandler
 public class MatchColorEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/paints/match-color", async (MatchColorQuery query, IMessageBus bus, CancellationToken ct) => // relative — see "API versioning" above
-                (await bus.InvokeAsync<Result<IReadOnlyList<PaintMatchDto>>>(query, ct)).ToHttpResult())
+        app.MapPost("/paints/match-color", async (MatchColorQuery query, IDbConnection db, CancellationToken ct) => // relative — see "API versioning" above
+                (await MatchColorHandler.Handle(query, db, ct)).ToHttpResult())
             .WithName("MatchColor")
             .WithTags("Paints")
             .Produces<IReadOnlyList<PaintMatchDto>>(StatusCodes.Status200OK)
@@ -373,7 +384,8 @@ Stated explicitly, since getting this wrong (particularly `IDbConnection` as any
 | Type | Lifetime | Why |
 |---|---|---|
 | `IDbConnection` | **Scoped** | One connection per HTTP request — never Singleton (shared-state corruption under concurrent requests) or Transient (opens a new physical connection more often than necessary; ADO.NET's own connection pooling already handles reuse underneath a Scoped registration) |
-| `*Handler` classes | Static (no lifetime) | Wolverine handlers are static by default; dependencies are method parameters resolved per invocation. An instance handler is built by Wolverine's generated code per message, so it can safely take a Scoped `IDbConnection` (the unsafe direction — Singleton consuming Scoped — never arises) |
+| `*Handler` classes | Static (no lifetime) | Dependencies are method parameters, resolved by the endpoint from the request's scope, so a Scoped `IDbConnection` is always the request's own |
+| Validators | Singleton | Registered by `AddValidators` (assembly scan); they hold no state and take only singletons (`TimeProvider`) |
 | `IDistributedCache` (Redis client) | Singleton | The Redis connection multiplexer is thread-safe and designed to be shared — see [caching-strategy.md](caching-strategy.md) |
 | `TimeProvider` | Singleton | Stateless wrapper around the system clock (`TimeProvider.System`) — safe to share across every request. See "Time" below; a test replaces this registration with a `FakeTimeProvider`, it doesn't need a shorter runtime lifetime. |
 
@@ -381,10 +393,8 @@ Stated explicitly, since getting this wrong (particularly `IDbConnection` as any
 // Program.cs
 builder.Services.AddScoped<IDbConnection>(sp => new SqlConnection(builder.Configuration.GetConnectionString("ColorlyDb")));
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Host.UseWolverine(opts => WolverineSetup.Configure(opts, builder.Environment)); // see "Pipeline" below
+builder.Services.AddValidators(typeof(Program).Assembly); // see "Pipeline" below
 ```
-
-**Wolverine codegen caveat.** Wolverine generates the glue code that calls each handler and inlines constructor calls for known services. An "opaque" lambda registration with a Scoped or Transient lifetime, like the `IDbConnection` one above, forces it to fall back to service location. This is allowed but must be explicit: `WolverineSetup` calls `opts.CodeGeneration.AlwaysUseServiceLocationFor<IDbConnection>()`. The alternative, registering `SqlConnection` transparently, doesn't fit here because the connection string is read from configuration.
 
 ## Time: inject `TimeProvider`, never call `DateTime.Now`/`DateTime.UtcNow` directly
 
@@ -421,54 +431,35 @@ fakeTime.Advance(TimeSpan.FromMinutes(10)); // deterministic — no Task.Delay, 
 
 **Where this rule does *not* apply: database timestamps.** `CreatedAt`/`UpdatedAt`/`DeletedAt`/`SavedAt` columns (see [schema.md](../database/schema.md#timestamps-always-utc-never-local-server-time)) are set by `GETUTCDATE()` inside the stored procedure itself, not passed in as a C# `DateTimeOffset` parameter — that's the existing, correct pattern (one clock, the database's own, for every row it writes; no clock-skew question between an app server and the DB server), and `TimeProvider` doesn't change it. This rule is about C#-side logic that reasons about time *without* a database write in the same breath — the concrete case already in this doc set is the message idempotency timestamp in [messaging.md](messaging.md#topology), constructed when a handler publishes a Service Bus message, not when a row is written.
 
-## Pipeline: Wolverine middleware, policies and tracing (the one cross-cutting layer)
+## Pipeline: validation, retries and tracing (the one cross-cutting layer)
 
-Wolverine has no runtime `IPipelineBehavior` chain. It generates code per handler at startup, weaving in middleware, so the three concerns the MediatR draft had as behaviors become configuration in one file, `Common/Wolverine/WolverineSetup.cs`, instead of generic classes:
+There is no runtime pipeline of behaviors. The three concerns the MediatR draft had as behaviors are:
 
 ```csharp
-// Common/Wolverine/WolverineSetup.cs
-public static class WolverineSetup
-{
-    public static void Configure(WolverineOptions opts, IHostEnvironment env)
-    {
-        // 1. Validation — runs the use case's AbstractValidator<TMessage> (if one exists) before the handler.
-        //    Failure throws FluentValidation.ValidationException; GlobalExceptionHandler maps it to a 400.
-        opts.UseFluentValidation();   // WolverineFx.FluentValidation
+// 1. Validation: in the endpoint, before the handler (Common/Cqrs/Validation.cs).
+app.MapPost("/paints", async (CreatePaintCommand command, IValidator<CreatePaintCommand> validator,
+        IDbConnection db, ICatalogCache cache, IPaintSearch search, CancellationToken ct) =>
+    await validator.ProblemIfInvalidAsync(command, ct)          // null when valid, else the 400 ValidationProblem
+        ?? (await CreatePaintHandler.Handle(command, db, cache, search, ct)).ToHttpResult(StatusCodes.Status201Created));
 
-        // 2. Resilience — retry transient Azure SQL errors only (40613, 40197, 10928, 10929, -2), never constraint
-        //    violations or syntax errors. See resiliency.md. Only the retry-style policies apply to InvokeAsync.
-        opts.Policies.OnException<SqlException>()
-            .RetryWithCooldown(50.Milliseconds(), 100.Milliseconds(), 250.Milliseconds());
+// 2. Resilience: one endpoint filter on the versioned group (Common/Endpoints/EndpointExtensions.cs).
+var api = app.MapGroup("/api/v{version:apiVersion}")
+    .WithApiVersionSet(versions)
+    .AddEndpointFilter<TransientSqlRetryFilter>();   // SqlErrors.IsTransient; pauses of 50, 100 and 250 ms
 
-        // 3. The IDbConnection registration in Program.cs is a lambda — see "Wolverine codegen caveat". Services whose
-        //    lifetime depends on configuration (IPaintSearch, IIdentityAdmin, IAvatarStore, ITextReader) are also
-        //    resolved by service location, so the pre-generated code below works with either registration.
-        opts.CodeGeneration.AlwaysUseServiceLocationFor<IDbConnection>();
-
-        // 4. Pre-generated handler code (see below) instead of compiling at startup. Wolverine:TypeLoadMode overrides it.
-        opts.CodeGeneration.TypeLoadMode = env.IsDevelopment() ? TypeLoadMode.Auto : TypeLoadMode.Static;
-    }
-}
+// 3. Registration (Program.cs): every AbstractValidator<T> in the assembly, as a singleton.
+builder.Services.AddValidators(typeof(Program).Assembly);
 ```
-
-Handlers are discovered from the application assembly automatically; there is no per-handler registration. `AddValidatorsFromAssembly()` still registers the `AbstractValidator<T>` classes that exist, and a message with no validator (e.g. `MatchColorQuery`) simply has no validation step.
 
 **What replaced each behavior:**
 
-| MediatR behavior | Wolverine equivalent | Notes |
+| MediatR behavior | Now | Notes |
 |---|---|---|
-| `LoggingBehavior` | Wolverine's built-in per-message logging and OpenTelemetry activities, exported by adding `.AddSource("Wolverine")` to the tracer (see [telemetry-strategy.md](../observability/telemetry-strategy.md)) | No custom class to maintain. Message handling shows as a span named after the message type, nested under the HTTP request span |
-| `ValidationBehavior` | `opts.UseFluentValidation()` (`WolverineFx.FluentValidation`) | Throws `ValidationException` rather than returning `Result.Failure`; see "Error handling" below. A custom `IFailureAction<T>` can change what's thrown |
-| `ResilienceBehavior` (Polly) | `opts.Policies.OnException<SqlException>().RetryWithCooldown(...)` | The exact transient-error-number filter from [resiliency.md](resiliency.md) must be applied through Wolverine's exception-filter overloads. If those can't express it, fall back to a shared `SqlRetry.ExecuteAsync` helper wrapping Dapper calls with the existing Polly pipeline. Outbound HTTP resilience (`AddStandardResilienceHandler`) is unaffected |
+| `LoggingBehavior` | ASP.NET Core's request logging and its OpenTelemetry HTTP span | A handler is a method call inside the request span; there is no separate message span to export |
+| `ValidationBehavior` | `ProblemIfInvalidAsync` in the endpoint | Returns the 400 directly, no exception. The same response shape `GlobalExceptionHandler` produced before |
+| `ResilienceBehavior` (Polly) | `TransientSqlRetryFilter` | The exact transient-error filter from [resiliency.md](resiliency.md) (`SqlErrors.IsTransient`). It reruns the endpoint, which is safe because each step of a handler is one stored procedure that owns its transaction. Outbound HTTP resilience (`AddStandardResilienceHandler`) is unaffected |
 
-**PII rule (unchanged in spirit)**: never log a whole command or query object. A future edit that enables message-body logging, adds a middleware that logs `{@Message}`, or adds `Log.Information("Handling {@Request}", message)` would write `Users.Email`/`Username` into Seq/Application Insights for `CreateRecipeCommand`, `AssignRoleCommand`, etc. Log the message **type name** and named non-PII fields (`message.RecipeId`, not `message`). Any custom Wolverine middleware added later follows the same rule, and the `dotnet-modernization-reviewer` agent checks for it.
-
-**Pre-generated handler code.** By default (`TypeLoadMode.Dynamic`) Wolverine compiles handler adapters with Roslyn in every host it starts. That is a cold-start cost in production, and in the integration tests, which start a host per test, it took several GB of memory that is never freed and made CI crawl. So the generated sources are committed in `Colorly.Api/Internal/Generated/WolverineHandlers` and compile into the assembly:
-
-- `./scripts/codegen.sh` rewrites them; run it after adding a handler or changing what one takes, and commit the result. It runs `dotnet run --project Colorly.Api -- codegen write` (`Program.cs` runs a JasperFx command instead of the app only when the first argument is a command, not an option).
-- Production and the integration tests use `TypeLoadMode.Static`: a handler with no generated code fails at startup, or in its test.
-- Development (the AppHost) uses `TypeLoadMode.Auto`: missing code is compiled and also written to `Internal/Generated`, ready to commit.
-- CI runs `./scripts/codegen.sh` after the build and fails if `Colorly.Api/Internal` changed. See [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md).
+**PII rule**: never log a whole command or query object. A future edit that adds an endpoint filter that logs `{@Message}`, or `Log.Information("Handling {@Request}", message)`, would write `Users.Email`/`Username` into Seq/Application Insights for `CreateRecipeCommand`, `AssignRoleCommand`, etc. Log the message **type name** and named non-PII fields (`message.RecipeId`, not `message`). The `dotnet-modernization-reviewer` agent checks for it.
 
 ## Error handling: the Result pattern
 
@@ -517,7 +508,7 @@ public static class ConvertRecipeHandler
 }
 ```
 
-Input-shape validation is different: a slice still owns *what* is invalid (the validator rules live in that use case's single file), but a failure is signalled by Wolverine's FluentValidation middleware throwing `ValidationException` before the handler runs, not by a `Result.Failure`. `GlobalExceptionHandler` (below) turns that exception into the same 400 `ValidationProblem` response a `Result` with `ErrorType.Validation` produces. `Error.Validation` stays available for rules a handler can only check after reading data (e.g. "this paint is already in the recipe").
+Input-shape validation is different: a slice still owns *what* is invalid (the validator rules live in that use case's single file), but the endpoint runs the validator before the handler and answers the 400 `ValidationProblem` itself (`ProblemIfInvalidAsync`), listing every failed rule by property; a `Result` with `ErrorType.Validation` produces the same response shape for one rule. `Error.Validation` stays available for rules a handler can only check after reading data (e.g. "this paint is already in the recipe").
 
 **Global — turning a `Result` into an HTTP response.** Endpoints don't hand-roll a status-code switch each time. One extension method, used identically by every slice, maps `ErrorType` → HTTP status + `ProblemDetails` in a single place:
 
@@ -547,9 +538,9 @@ public static class ResultExtensions
 | `Unauthorized` | 403 |
 | `Unexpected` | 500 — in practice this branch is a safety net; genuinely unexpected failures never reach a `Result` at all (see below) |
 
-**`403`, not `401`, is deliberate** — `ErrorType.Unauthorized` is a *domain* decision a handler makes (e.g. "you're not this recipe's owner"), which only happens once the caller is already known, i.e. already authenticated. A missing/invalid/expired token never gets this far at all: `Microsoft.Identity.Web`'s JWT bearer middleware rejects it with `401` ahead of routing, before any `IEndpoint`/Wolverine code runs. See [authentication-strategy.md](../auth/authentication-strategy.md#401-vs-403--two-different-failures-and-only-one-of-them-means-refresh-and-retry) for why the frontend's token-refresh-and-retry logic keys specifically off `401` and never touches this `403` path.
+**`403`, not `401`, is deliberate** — `ErrorType.Unauthorized` is a *domain* decision a handler makes (e.g. "you're not this recipe's owner"), which only happens once the caller is already known, i.e. already authenticated. A missing/invalid/expired token never gets this far at all: `Microsoft.Identity.Web`'s JWT bearer middleware rejects it with `401` ahead of routing, before any `IEndpoint` code runs. See [authentication-strategy.md](../auth/authentication-strategy.md#401-vs-403--two-different-failures-and-only-one-of-them-means-refresh-and-retry) for why the frontend's token-refresh-and-retry logic keys specifically off `401` and never touches this `403` path.
 
-**Truly unexpected exceptions** — a bug, or an infrastructure failure that survives every retry in the Wolverine retry policy — are never wrapped in a `Result`; they propagate and are caught exactly once, globally, by ASP.NET Core's built-in `IExceptionHandler` (registered in `Program.cs`, no third-party middleware needed):
+**Truly unexpected exceptions** — a bug, or an infrastructure failure that survives every retry of `TransientSqlRetryFilter` — are never wrapped in a `Result`; they propagate and are caught exactly once, globally, by ASP.NET Core's built-in `IExceptionHandler` (registered in `Program.cs`, no third-party middleware needed):
 
 ```csharp
 // Common/ErrorHandling/GlobalExceptionHandler.cs
@@ -557,13 +548,10 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken ct)
     {
-        // Thrown by Wolverine's FluentValidation middleware before the handler runs — a client error, not a bug
-        if (exception is ValidationException validation)
+        // An unreadable body or a missing required field: a client error, not a bug
+        if (exception is BadHttpRequestException badRequest)
         {
-            var errors = validation.Errors
-                .GroupBy(e => e.PropertyName)
-                .ToDictionary(g => g.Key, g => g.Select(e => e.ErrorMessage).ToArray());
-            await Results.ValidationProblem(errors).ExecuteAsync(httpContext);
+            await TypedResults.Problem("The request could not be read.", statusCode: badRequest.StatusCode).ExecuteAsync(httpContext);
             return true;
         }
 
@@ -579,7 +567,7 @@ public class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IE
 }
 ```
 
-This is the same OpenTelemetry-backed logger every Wolverine handler span already uses (see [telemetry-strategy.md](../observability/telemetry-strategy.md)), so an unhandled exception shows up in Seq with the same trace correlation as everything else — it doesn't need a separate error-tracking path.
+This is the same OpenTelemetry-backed logger the request span uses (see [telemetry-strategy.md](../observability/telemetry-strategy.md)), so an unhandled exception shows up in Seq with the same trace correlation as everything else — it doesn't need a separate error-tracking path.
 
 ## Runtime request flow (unchanged by the folder reorganization)
 
@@ -589,9 +577,11 @@ Vertical slicing changes *where code lives*, not *how a request flows at runtime
 API Layer (IEndpoint.MapEndpoint, in the slice's single file — auto-registered by Common/Endpoints/)
    │
    ▼
-IMessageBus.InvokeAsync<Result<T>> → Wolverine generated pipeline — configured once in Common/Wolverine/
-   │  (OpenTelemetry span → FluentValidation → SQL retry policy → handler)
-   │  Validation failure throws ValidationException → GlobalExceptionHandler → 400 ValidationProblem
+TransientSqlRetryFilter (Common/Resilience/) — reruns the endpoint after a transient SQL error
+   │
+   ▼
+validator.ProblemIfInvalidAsync(message) — an invalid message answers 400 ValidationProblem here
+   │
    ▼
 Slice's own static *Handler.Handle (the only place that use case's business logic lives)
    │  returns Result<TResponse> — Success or a domain-specific Failure

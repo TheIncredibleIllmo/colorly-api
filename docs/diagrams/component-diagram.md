@@ -1,13 +1,13 @@
 # C4 Level 3: Component Diagram (Backend)
 
-Replaces the original Service/Repository layered diagram with the Vertical Slice + CQRS/Wolverine shape described in [backend-architecture.md](../architecture/backend-architecture.md). Grouping here is by **feature slice** (`Features/Paints`, `Features/Recipes`), not by technical layer — each slice box below is one self-contained **file** (Command/Query + FluentValidation validator + Handler + `IEndpoint`, per "One use case, one file"), not a folder of several. Only representative slices are drawn; the full list is in backend-architecture.md. The `Features/Comments` slices were removed with the community features (pendings #49).
+Replaces the original Service/Repository layered diagram with the Vertical Slice + CQRS shape (no mediator) described in [backend-architecture.md](../architecture/backend-architecture.md). Grouping here is by **feature slice** (`Features/Paints`, `Features/Recipes`), not by technical layer — each slice box below is one self-contained **file** (Command/Query + FluentValidation validator + Handler + `IEndpoint`, per "One use case, one file"), not a folder of several. Only representative slices are drawn; the full list is in backend-architecture.md. The `Features/Comments` slices were removed with the community features (pendings #49).
 
 ```mermaid
 graph LR
     API["API Layer<br/>(every slice's IEndpoint is auto-registered by<br/>Common/Endpoints — nothing manual in Program.cs)"]
 
-    subgraph Pipeline["Common/Wolverine — Wolverine pipeline (applies to every ICommand/IQuery)"]
-        Logging["Built-in tracing<br/>(Wolverine OTel spans + Serilog)"]
+    subgraph Pipeline["Common/Resilience + Common/Cqrs — applies to every endpoint"]
+        Logging["Request tracing<br/>(ASP.NET Core OTel spans + Serilog)"]
         Validation["UseFluentValidation()<br/>(runs the use case's AbstractValidator, if any; failure throws ValidationException)"]
         Resilience["Retry policy<br/>(RetryWithCooldown on transient SQL errors)"]
     end
@@ -38,7 +38,7 @@ graph LR
         Bus["Service Bus publish<br/>(async conversion, catalog import)"]
     end
 
-    API -->|InvokeAsync| Logging --> Validation --> Resilience
+    API -->|Request| Logging --> Validation --> Resilience
     Resilience --> SearchSlice
     Resilience --> MatchSlice
     Resilience --> FavoriteSlice

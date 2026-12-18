@@ -8,25 +8,25 @@ Most of the MVP is synchronous request/response (search, color match, recipe CRU
 
 | Use case | Trigger | Why async |
 |---|---|---|
-| Recipe → target-brand conversion for a whole recipe with many ingredients | Queue message | Each ingredient's `sp_FindEquivalentPaints` call is already fast, but a recipe with a lot of ingredients plus notification-on-completion is a natural fit for fire-and-forget with a completion event over SignalR (see [../frontend/realtime-signalr.md](../frontend/realtime-signalr.md)) rather than holding the HTTP connection open |
+| ~~Recipe → target-brand conversion~~ | Not queued (decided 2026-12-18) | `GET /recipes/{id}/convert` answers synchronously: one stored procedure per ingredient, and a recipe has at most a few dozen. The user waits on the screen for the result, which is the case "What NOT to move to a queue" below describes. Queue it only if conversions grow past a few seconds |
 | Paint catalog bulk seed/import (Workflow 3 in the original doc) | Queue message per CSV batch | Decouples upload from processing; a bad row is recorded and skipped without stopping the import, and a temporary failure retries only its batch ([../workflows/database-seeding.md](../workflows/database-seeding.md)) |
 
 ## Topology
 
 ```
-API (Wolverine command handler)
-   │  publishes message via IMessageBus (Wolverine's Azure Service Bus transport)
+API (endpoint → static handler)
+   │  sends with a ServiceBusSender (Azure.Messaging.ServiceBus), e.g. CatalogImportSender
    ▼
-Azure Service Bus Queue  (one queue per use case: recipe-conversion, catalog-import)
+Azure Service Bus Queue  (one queue per use case: catalog-import)
    │  triggers
    ▼
 Azure Function (isolated worker, .NET 10)
    │  calls the same stored procedures via Dapper
    ▼
 SQL Server
-   │  on completion
+   │  progress and result
    ▼
-SignalR hub message → connected clients
+GET /admin/paints/imports/{id} — the web app polls it
 ```
 
 - **Queues, not topics**: each use case above has exactly one consumer type, so a plain Service Bus queue is sufficient — no need for topic/subscription fan-out complexity unless a second consumer for the same message shows up.
@@ -34,46 +34,32 @@ SignalR hub message → connected clients
 - **Idempotency**: every message includes the source entity's ID and a version/timestamp; handlers upsert rather than insert-only, so an at-least-once redelivery (Service Bus's guarantee) doesn't double-process.
 
   ```csharp
-  // Features/Admin/StartCatalogImport.cs — Handler excerpt (message publish)
-  await bus.PublishAsync(new ImportCatalogBatch(importId, rows));
+  // Features/Admin/StartCatalogImport.cs — Handler excerpt: every batch is on the queue before the API answers 202
+  await sender.SendAsync(CatalogCsv.Batches(command.Rows).Select(rows => new ImportCatalogBatch(importId, rows)), ct);
   ```
 
   Equivalent paints are not calculated on a queue. They are worked out when a user asks, by `sp_FindEquivalentPaints`, so adding, editing or importing a paint publishes nothing for them.
 
-  The handler publishes through Wolverine's `IMessageBus` instead of holding a raw `ServiceBusSender`; the routing to a queue is configuration, in one place:
+  **Sending.** A slice that queues work takes a small sender class around one `ServiceBusSender` (registered as a singleton with one `ServiceBusClient`). `CatalogImportSender` packs the batches into `ServiceBusMessageBatch`es, so an import of 3,000 rows is a few round trips, not one per batch. The body is the message record as JSON (`JsonSerializerOptions.Web`), and the Function reads it with the same options. The queue itself is declared by the AppHost (and later by Terraform), never by the API. Wolverine did this until 2026-12-18; see [backend-architecture.md](backend-architecture.md) for why it was removed.
 
-  ```csharp
-  // Common/Wolverine/WolverineSetup.cs (addition) — package WolverineFx.AzureServiceBus
-  opts.UseAzureServiceBus(config.GetConnectionString("servicebus")!)   // local dev: UseAzureServiceBusEmulator()
-      .AutoProvision();
+  **Outbox: not built, and not needed yet.** The catalog import writes its `CatalogImports` row, then sends; if the send fails, the request fails, the row stays at `Processing`, and the Admin uploads the file again (the import is idempotent). No other write queues a message. When one does need "row written and message sent, or neither", build the plain pattern: the stored procedure inserts an `OutboxMessages` row in its own transaction, and a relay (a timer-triggered Function, or a hosted service in the API) sends pending rows and marks them sent. Consumers stay idempotent, so the relay may send a row twice.
 
-  opts.PublishMessage<RecipeConversionMessage>().ToAzureServiceBusQueue("recipe-conversion");
-  opts.PublishMessage<ImportCatalogBatch>().ToAzureServiceBusQueue("catalog-import");
-  ```
-
-  **Durable outbox (recommended, behind a spike).** With SQL Server message persistence (`opts.PersistMessagesWithSqlServer(...)`, package `WolverineFx.SqlServer`) Wolverine records an outgoing message in an outbox table and delivers it after the handler succeeds, so a crash between "row written" and "message sent" can't lose the message. The open question is atomicity with this project's data access: handlers write through Dapper stored procedures that manage their own transaction (see "Multi-statement consistency" in [../database/schema.md](../database/schema.md)), and Wolverine's tightest outbox integration is documented around EF Core and its own transaction. Until the spike confirms a Dapper-compatible way to enlist, treat delivery as at-least-once with idempotent consumers (the rule above already requires that), and don't claim exactly-once or atomic publish.
-
-  **Consumers.** The Azure Functions consumers in the topology above are unchanged for the MVP; they read the JSON body Wolverine publishes. Wolverine can also host the consumers itself (`ListenToAzureServiceBusQueue("...")`), which would let the same handler model serve both sides and remove the Functions project. That consolidation is an **open decision**, to be made in the spike below, not part of this change.
+  **Consumers.** Azure Functions (isolated worker) consume every queue. They scale on their own plan and keep queue work off the API.
 - **Dead-lettering**: default Service Bus dead-letter queue per queue, with an alert wired into the [telemetry strategy](../observability/telemetry-strategy.md) so a stuck message surfaces instead of silently sitting in the DLQ.
 
 ## Local development
 
-**Status:** the `catalog-import` queue is in use, run by the AppHost with the Service Bus emulator, Azurite and the Functions host (`func` must be installed). The recipe-conversion queue is not built yet. Of the spike below, item 1 is answered (a Wolverine-published message is read by the Function as plain JSON) and item 4 is decided for now: Azure Functions are the consumers. Items 2 and 3 are open, so publishing is direct (`SendInline`), with no outbox.
+**Status:** the `catalog-import` queue is in use, run by the AppHost with the Service Bus emulator, Azurite and the Functions host (`func` must be installed). The API sends with `CatalogImportSender`; there is no outbox (see above).
 
-The Service Bus emulator, run via .NET Aspire (`RunAsEmulator()`, see [dotnet-aspire.md](dotnet-aspire.md)), means the queue → function → DB path runs locally without a deployed namespace; the SignalR leg of the path uses the shared Azure SignalR instance in `dev` ([../local-setup/local-development-platforms.md](../local-setup/local-development-platforms.md)). If the emulator is too heavy on your machine, use a Basic-tier namespace in `dev` with per-developer queue names.
+The Service Bus emulator, run via .NET Aspire (`RunAsEmulator()`, see [dotnet-aspire.md](dotnet-aspire.md)), means the queue → function → DB path runs locally without a deployed namespace. If the emulator is too heavy on your machine, use a Basic-tier namespace in `dev` with per-developer queue names.
 
 ## What NOT to move to a queue
 
 Anything the user is actively waiting on a response for in the UI (paint search, camera color match, viewing a recipe) stays a direct, synchronous API call. Queuing those would add latency and a whole new failure mode (message stuck, function cold-start) for no benefit — the [performance section of the main MVP doc](../general/colorly_mvp.md#performance) targets sub-200ms responses on those paths, which a queue hop would blow immediately.
 
 
-## Wolverine spike checklist (before building any of the above)
+## Open items
 
-> Wolverine itself is under review and may be replaced mid-term; see "Under review" in [backend-architecture.md](backend-architecture.md#under-review-wolverine-may-be-replaced-mid-term-2026-12-18). Settle that before this spike: if Wolverine goes, the outbox and the publisher below need another design.
-
-Short, timeboxed, in a throwaway branch of the api repo. Each item is something the docs above assume but this doc set could not verify:
-
-1. A Wolverine-published message arrives on a real (emulated) queue, and the Function consumer can deserialize its JSON body without Wolverine installed.
-2. Whether a Dapper-based handler can participate in Wolverine's SQL Server outbox transaction, or the outbox is only best-effort ordering here.
-3. `Diagnostic-Id` / trace context still propagates from the API request to the Function ([telemetry-strategy.md](../observability/telemetry-strategy.md#async-paths)) when the message comes from Wolverine.
-4. Whether to keep Azure Functions as consumers or host them in a Wolverine listener.
+1. **Trace propagation (built).** The Service Bus SDK writes the upload's trace context on each batch it sends (`Diagnostic-Id`; `CatalogImportRobustnessTests` checks it), and the Functions host and worker continue it, so the upload and the import are one trace in the Aspire dashboard ([telemetry-strategy.md](../observability/telemetry-strategy.md)).
+2. **Import progress in the web app.** Poll `GET /api/v1/admin/paints/imports/{id}` every few seconds while it is `Processing`. An import is an Admin task of seconds to a minute, so a push channel (SignalR) is not worth its cost for it.
+3. **Retry and dead-letter path (tested).** A batch that fails with a transient SQL error is handed back and redelivered (up to `MaxDeliveryCount`, 10); on the last delivery its rows are recorded as failed instead, so the import still completes. A message that fails on every delivery for another reason (it cannot be read) lands in the dead-letter queue after the tenth; its import stays at `Processing`, and the Admin uploads the file again. An import also completes when the API that accepted it has stopped, because every batch is queued before the 202. All of this is in `tests/Colorly.Api.IntegrationTests/Api/CatalogImportRobustnessTests.cs`. Still to build: the dead-letter alert from the telemetry strategy.

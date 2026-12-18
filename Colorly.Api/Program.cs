@@ -1,6 +1,8 @@
 using System.Data;
+using System.Text.Json.Serialization;
 using Colorly.Api.Common.Avatars;
 using Colorly.Api.Common.Caching;
+using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Cors;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.ErrorHandling;
@@ -8,18 +10,27 @@ using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Ocr;
 using Colorly.Api.Common.RateLimiting;
 using Colorly.Api.Common.Search;
-using Colorly.Api.Common.Wolverine;
+using Colorly.Api.Common.Storage;
+using Colorly.Api.Features.Admin;
+using Colorly.Api.Features.Brands;
 using Colorly.Api.Features.System;
 using Colorly.Core;
 using Colorly.Core.Search;
-using JasperFx;
+using Colorly.ServiceDefaults;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FeatureManagement;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
 using Scalar.AspNetCore;
-using Wolverine;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Logs, traces and metrics to the Aspire dashboard locally; see docs/observability/telemetry-strategy.md.
+builder.AddColorlyTelemetry(
+    tracing: tracer => tracer.AddAspNetCoreInstrumentation(options =>
+        options.Filter = context => !context.Request.Path.StartsWithSegments("/health")), // probes, every few seconds
+    metrics: meter => meter.AddAspNetCoreInstrumentation());
 
 // The AppHost injects the connection string; see docs/architecture/dotnet-aspire.md.
 // How long a dependency that does not answer may hold /health/ready.
@@ -42,7 +53,9 @@ builder.Services.AddHealthChecks()
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IDbConnection>(services =>
     new SqlConnection(services.GetRequiredService<IConfiguration>().GetConnectionString("ColorlyDb")));
-builder.Host.UseWolverine(options => WolverineSetup.Configure(options, builder.Configuration, builder.Environment));
+// Endpoints call their handlers directly; validators run in the endpoint first. See docs/architecture/backend-architecture.md.
+builder.Services.AddValidators(typeof(Program).Assembly);
+builder.Services.AddCatalogImportSender(builder.Configuration);
 
 builder.Services.AddApiVersioning(options => options.ReportApiVersions = true)
     .AddApiExplorer(options =>
@@ -50,13 +63,18 @@ builder.Services.AddApiVersioning(options => options.ReportApiVersions = true)
         options.GroupNameFormat = "'v'VVV";
         options.SubstituteApiVersionInUrl = true;
     });
+// Numbers are numbers: the Web defaults also accept "12" for 12, which made every integer "integer or string" in the
+// OpenAPI document and so `number | string` in the web app's generated types.
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.AddColorlyCors();
 builder.AddColorlyAuthentication();
 builder.Services.AddColorlyRateLimiting();
 builder.Services.AddCatalogCache(builder.Configuration); // see docs/architecture/caching-strategy.md
-builder.Services.AddAvatarStore(builder.Configuration);   // profile photos, see docs/architecture/user-avatar-storage.md
+var blobs = BlobStorage.CreateClient(builder.Configuration);
+builder.Services.AddAvatarStore(blobs);                  // profile photos, see docs/architecture/user-avatar-storage.md
+builder.Services.AddBrandLogoStore(blobs);               // brand logos, in their own container of the same account
 builder.Services.AddIdentityAdmin(builder.Configuration); // roles and account deletion through Microsoft Graph
 
 // Flags come from the FeatureManagement section of appsettings.json; see docs/architecture/feature-flags.md.
@@ -103,11 +121,4 @@ app.MapHealthEndpoints();
 app.MapVersionEndpoint();
 app.MapEndpoints(typeof(Program).Assembly);
 
-// Given a command such as `codegen write`, runs that JasperFx command instead of the app (see
-// docs/architecture/backend-architecture.md). Only then: the command runner scans every assembly in the output folder,
-// and the test host passes only options (--name=value).
-if (args is [var command, ..] && !command.StartsWith('-'))
-    return await app.RunJasperFxCommands(args);
-
 await app.RunAsync();
-return 0;

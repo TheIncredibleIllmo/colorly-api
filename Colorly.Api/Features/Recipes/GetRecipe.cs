@@ -6,11 +6,16 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
-using Wolverine;
+using FluentValidation;
 
 namespace Colorly.Api.Features.Recipes;
 
 public sealed record GetRecipeQuery(int Id, string UserId, bool IsAdmin) : IQuery;
+
+public sealed class GetRecipeValidator : AbstractValidator<GetRecipeQuery>
+{
+    public GetRecipeValidator() => RuleFor(message => message.Id).GreaterThan(0).OverridePropertyName("id");
+}
 
 public static class GetRecipeHandler
 {
@@ -24,12 +29,16 @@ public static class GetRecipeHandler
 public sealed class GetRecipeEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/recipes/{id:int}", async (int id, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<RecipeDto>>(
-                    new GetRecipeQuery(id, user.UserId(), user.IsInRole(AuthPolicies.AdminRole)), ct)).ToHttpResult())
+        app.MapGet("/recipes/{id:int}", async (int id, ClaimsPrincipal user, IValidator<GetRecipeQuery> validator, IDbConnection db, CancellationToken ct) =>
+            {
+                var query = new GetRecipeQuery(id, user.UserId(), user.IsInRole(AuthPolicies.AdminRole));
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await GetRecipeHandler.Handle(query, db, ct)).ToHttpResult();
+            })
             .WithName("GetRecipe")
             .WithTags("Recipes")
             .WithSummary("One of your recipes (someone else's is 404; an Admin can read any)")
             .Produces<RecipeDto>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
 }
