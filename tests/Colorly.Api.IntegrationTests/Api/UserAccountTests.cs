@@ -219,4 +219,44 @@ public sealed class UserAccountTests(DatabaseFixture database) : DatabaseTest(da
         Assert.Equal("Carol", (string)row.Username);
         Assert.Empty(Query("sp_GetUserById", new { UserId = "nobody" }));
     }
+
+    private record Me(string Id, string Username, string PreferredLocale, string? AvatarUrlSmall, string? AvatarUrlMedium);
+
+    [Fact]
+    public async Task You_can_read_your_profile_and_save_your_language()
+    {
+        using var upload = await UploadAsync(_alice, Photo(400, 300));
+        Assert.Equal(HttpStatusCode.OK, upload.StatusCode);
+
+        var before = (await _alice.GetFromJsonAsync<Me>("/api/v1/users/me", Ct))!;
+        using var change = await _alice.PatchAsJsonAsync("/api/v1/users/me/locale", new { locale = "es" }, Ct);
+        var after = (await _alice.GetFromJsonAsync<Me>("/api/v1/users/me", Ct))!;
+
+        Assert.Equal(("alice", "en"), (before.Id, before.PreferredLocale));
+        Assert.NotNull(before.AvatarUrlMedium);
+        Assert.Equal(HttpStatusCode.NoContent, change.StatusCode);
+        Assert.Equal("es", after.PreferredLocale);
+        Assert.Equal("es", Admin.ExecuteScalar<string>("SELECT PreferredLocale FROM Users WHERE Id = 'alice'"));
+    }
+
+    [Theory]
+    [InlineData("fr")]
+    [InlineData("")]
+    public async Task A_language_other_than_english_or_spanish_is_400(string locale)
+    {
+        using var response = await _alice.PatchAsJsonAsync("/api/v1/users/me/locale", new { locale }, Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Profile_and_language_need_sign_in()
+    {
+        using var anonymous = _api.CreateClient();
+
+        using var read = await anonymous.GetAsync("/api/v1/users/me", Ct);
+        using var change = await anonymous.PatchAsJsonAsync("/api/v1/users/me/locale", new { locale = "es" }, Ct);
+
+        Assert.Equal([HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized], [read.StatusCode, change.StatusCode]);
+    }
 }
