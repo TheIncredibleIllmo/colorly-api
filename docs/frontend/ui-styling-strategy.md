@@ -78,7 +78,16 @@ Installed on 2026-12-18:
 }
 ```
 
-The `shadcn` package is a runtime dependency only because `globals.css` imports its `shadcn/tailwind.css`. `components.json` records the style (`base-nova`), the icon set and the aliases that the CLI uses.
+The `shadcn` package is a dev dependency: `globals.css` imports its `shadcn/tailwind.css` at build time, and it provides the CLI and the MCP server. `components.json` records the style (`base-nova`), the icon set and the aliases that the CLI uses.
+
+## Agent tooling: the shadcn MCP server and skill
+
+Both are official and live in `colorly-web` (set up 2026-12-18):
+
+- **MCP server** (`.mcp.json`, written by `npx shadcn@latest mcp init --client claude`): runs `npx shadcn@latest mcp`, whose tools list, search and view registry items, fetch examples, give the `add` command, and return an audit checklist. Claude Code asks to approve the project server on its next start in `colorly-web`.
+- **Skill** (`.claude/skills/shadcn`, from `npx skills add shadcn/ui`, pinned to a `shadcn-ui/ui` commit in `skills-lock.json`): teaches the agent the CLI, the Base UI vs Radix differences, forms, styling and theming rules. On load it runs `npx shadcn@latest info --json`, and that is the only command it is allowed. The skills.sh audit flags it (an automated "gptMalware" alert and a medium Snyk rating); a read of the files found one script that only reads local files and no network or secret access. Re-check after `npx skills update`.
+
+shadcn/ui has **no official Figma kit** (its Figma page lists community kits), so the Figma file is restyled by hand to the same tokens, not built from a shadcn library.
 
 ## Theme: the design tokens
 

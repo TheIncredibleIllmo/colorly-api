@@ -39,12 +39,12 @@ colorly-web/
 │   ├── components/                  # GLOBAL, feature-agnostic UI only
 │   │   ├── ui/                      # shadcn/ui components (Button, Card, Dialog, Select, …), added with
 │   │   │                            # `npx shadcn@latest add`; ours to edit — see ui-styling-strategy.md
-│   │   ├── app-header.tsx           # the top bar: logo, nav, theme toggle, locale switch, avatar menu
+│   │   ├── app-header.tsx           # the top bar: logo, nav (+ Admin link for the Admin role), theme toggle, locale switch, avatar menu
 │   │   ├── theme.ts                 # the dark-mode boot script and applyTheme()
 │   │   ├── theme-toggle.tsx         # nav sun/moon toggle: flips the .dark class on <html>
 │   │   ├── locale-switcher.tsx      # EN | ES ToggleGroup
 │   │   ├── providers.tsx            # QueryClientProvider
-│   │   └── avatar-menu.tsx          # the header avatar DropdownMenu; its Admin item shows only for the Admin role
+│   │   └── avatar-menu.tsx          # the header avatar DropdownMenu; its Admin item, like the top-bar Admin link, shows only for the Admin role
 │   │
 │   ├── features/                    # PRODUCT DOMAINS — one folder per bounded concern
 │   │   ├── paints/                  # the catalog: Explore and the paint list shared with Favorites and Existences
