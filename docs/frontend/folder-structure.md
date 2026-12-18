@@ -40,6 +40,7 @@ colorly-web/
 │   │   │                            # are imported straight from the npm package, nothing to vendor
 │   │   ├── theme-provider.tsx       # PrimeReactProvider wrapper — see ui-styling-strategy.md#theming-lightdark-mode-mvp-requirement
 │   │   ├── theme-toggle.tsx         # nav sun/moon toggle, calls PrimeReact.changeTheme()
+│   │   ├── avatar-menu.tsx          # the header avatar Menu; its Admin item shows only for the Admin role
 │   │   └── app-toast.tsx            # single mounted PrimeReact <Toast>, see error-handling-strategy.md
 │   │
 │   ├── features/                    # PRODUCT DOMAINS — one folder per bounded concern
@@ -101,10 +102,17 @@ colorly-web/
 │   │   │   └── api/
 │   │   │       ├── useFavoritePaints.ts             # GET list; also the source of which hearts are filled
 │   │   │       └── useToggleFavoritePaint.ts        # PUT/DELETE, optimistic
-│   │   ├── admin/                                 # Admin-only slices — mirrors backend Features/Admin/
+│   │   ├── admin/                                 # Admin-only slices — mirrors backend Features/Admin/ and the brand routes
 │   │   │   ├── api/useSearchUsers.ts
 │   │   │   ├── api/useAssignRole.ts
-│   │   │   └── components/UserTable.tsx
+│   │   │   ├── api/useSuspendUser.ts, useRestoreUser.ts
+│   │   │   ├── api/useAdminBrands.ts               # POST/PUT /admin/brands, PUT /admin/brands/{id}/logo
+│   │   │   ├── api/useCatalogImport.ts             # POST /admin/paints/imports, then polls GET /admin/paints/imports/{id}
+│   │   │   ├── components/AdminTabs.tsx            # Paints | Brands | Users | Import
+│   │   │   ├── components/UserTable.tsx
+│   │   │   ├── components/BrandTable.tsx, BrandDialog.tsx
+│   │   │   ├── components/CatalogImportPanel.tsx
+│   │   │   └── components/PaintFormDialog.tsx      # with the Bottles list and the barcode confirmation checkbox
 │   │   └── feature-flags/                         # cross-cutting infrastructure, not a product domain — see feature-flags-consumption.md
 │   │       ├── api/useFeatureFlags.ts
 │   │       └── components/FeatureGate.tsx
