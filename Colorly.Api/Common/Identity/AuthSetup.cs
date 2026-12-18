@@ -1,7 +1,9 @@
 using System.Security.Claims;
+using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Identity.Web;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Colorly.Api.Common.Identity;
 
@@ -36,11 +38,39 @@ public static class AuthSetup
     public static bool HasEntraSettings(this IConfiguration configuration) =>
         new[] { "Instance", "TenantId", "ClientId", "Scope" }.All(key => !string.IsNullOrEmpty(configuration[$"Entra:{key}"]));
 
+    /// <summary>The issuer of the tokens the end-to-end tests sign themselves; see <see cref="E2EKeySetting"/>.</summary>
+    public const string E2EIssuer = "colorly-e2e";
+
+    /// <summary>The shared key that turns on test sign-in. Only read in Development; the web app's tests sign with the same key.</summary>
+    public const string E2EKeySetting = "E2E:SigningKey";
+
+    private const int E2EMinKeyLength = 32;
+
+    /// <summary>
+    /// Whether this run accepts tokens signed with the end-to-end test key instead of Entra tokens. Development only,
+    /// and only when the key is set (an environment variable or User Secrets; never committed), so a real deployment
+    /// cannot turn it on.
+    /// </summary>
+    public static bool UsesE2ESignIn(this WebApplicationBuilder builder) =>
+        builder.Environment.IsDevelopment() && !string.IsNullOrEmpty(builder.Configuration[E2EKeySetting]);
+
     public static void AddColorlyAuthentication(this WebApplicationBuilder builder)
     {
         var authentication = builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme);
+        if (builder.UsesE2ESignIn())
+        {
+            var key = builder.Configuration[E2EKeySetting]!;
+            if (key.Length < E2EMinKeyLength)
+                throw new InvalidOperationException($"{E2EKeySetting} must be at least {E2EMinKeyLength} characters.");
+            authentication.AddJwtBearer(options => options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidIssuer = E2EIssuer,
+                ValidateAudience = false,
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key)),
+            });
+        }
         // A fresh clone has no tenant settings. The catalog still works there, and no token is accepted.
-        if (builder.Environment.IsDevelopment() && !builder.Configuration.HasEntraSettings())
+        else if (builder.Environment.IsDevelopment() && !builder.Configuration.HasEntraSettings())
             authentication.AddJwtBearer();
         else
             authentication.AddMicrosoftIdentityWebApi(builder.Configuration.GetSection("Entra"));
