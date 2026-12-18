@@ -31,6 +31,28 @@ public class InventoryTests(DatabaseFixture database) : DatabaseTest(database)
     }
 
     [Fact]
+    public void The_count_starts_at_one_is_set_by_a_quantity_and_survives_adding_again()
+    {
+        Execute("sp_AddToInventory", Mine(_paint));
+        Assert.Equal(1, Count($"UserPaintInventory WHERE PaintId = {_paint} AND Quantity = 1"));
+
+        Execute("sp_AddToInventory", new { UserId = Me, PaintId = _paint, Quantity = 4 });
+        Execute("sp_AddToInventory", Mine(_paint));
+        Assert.Equal(1, Count($"UserPaintInventory WHERE PaintId = {_paint} AND Quantity = 4"));
+
+        Execute("sp_AddToInventory", new { UserId = Me, PaintId = _other, Quantity = 2 });
+        using var page = QueryMultiple("sp_ListInventory", new { UserId = Me, Sort = 1 });
+        Assert.Equal([2, 4], page.Read().Select(row => (int)row.Quantity)); // Blue, then Red
+    }
+
+    [Fact]
+    public void The_table_refuses_a_count_below_one()
+    {
+        Execute("sp_AddToInventory", Mine(_paint));
+        Assert.Equal(547, SqlError(() => Admin.Execute($"UPDATE UserPaintInventory SET Quantity = 0 WHERE PaintId = {_paint}")));
+    }
+
+    [Fact]
     public void Adding_says_whether_the_paint_exists()
     {
         Assert.True(Query("sp_AddToInventory", Mine(_paint)).Single().PaintExists);

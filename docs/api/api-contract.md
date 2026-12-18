@@ -865,7 +865,9 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/users/me/inventory/{paintId}:
   put:
     summary: Add a paint to the caller's Existences
-    description: Idempotent — adding a paint the caller already owns is a no-op (sp_AddToInventory).
+    description: >
+      Idempotent. Without `quantity`, a new paint is added as one pot and one already owned is left alone (its count is kept).
+      With `quantity`, the count is set (sp_AddToInventory).
     security:
       - entraId: [access_as_user]
     parameters:
@@ -874,9 +876,18 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
         required: true
         schema:
           type: integer
+      - name: quantity
+        in: query
+        description: How many pots of this paint the caller owns
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 999
     responses:
       204:
         description: Paint is in Existences
+      400:
+        description: Quantity outside 1 to 999
       404:
         description: Paint doesn't exist or was removed from the catalog
   delete:
@@ -1575,6 +1586,9 @@ components:
         addedAt:
           type: string
           format: date-time
+        quantity:
+          type: integer
+          description: How many pots of this paint the user owns (1 to 999)
 
     PaginatedInventoryResponse:
       type: object

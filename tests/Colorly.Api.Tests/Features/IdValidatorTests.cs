@@ -43,6 +43,16 @@ public class IdValidatorTests
         Check(new RemoveFromInventoryValidator(), id => new RemoveFromInventoryCommand("user", id), "paintId");
     }
 
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(1, true)]
+    [InlineData(999, true)]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    [InlineData(1000, false)]
+    public void An_Existences_quantity_is_between_1_and_999(int? quantity, bool valid) =>
+        Assert.Equal(valid, new AddToInventoryValidator().Validate(new AddToInventoryCommand("user", 1, quantity)).IsValid);
+
     [Fact]
     public void Recipe_ids()
     {

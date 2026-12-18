@@ -285,6 +285,7 @@ CREATE TABLE [dbo].[UserPaintInventory] (
     [UserId] NVARCHAR(450) NOT NULL,
     [PaintId] INT NOT NULL,
     [AddedAt] DATETIME DEFAULT GETUTCDATE(),
+    [Quantity] INT NOT NULL DEFAULT 1,         -- pots owned, 1 to 999 (V14)
     PRIMARY KEY ([UserId], [PaintId]),         -- one row per owned paint; also serves "list my Existences"
     CONSTRAINT [FK_InventoryUser] FOREIGN KEY ([UserId]) REFERENCES [Users]([Id]) ON DELETE CASCADE,
     CONSTRAINT [FK_InventoryPaint] FOREIGN KEY ([PaintId]) REFERENCES [Paints]([Id])

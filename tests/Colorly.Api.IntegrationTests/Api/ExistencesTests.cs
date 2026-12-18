@@ -79,6 +79,34 @@ public sealed class ExistencesTests(DatabaseFixture database) : DatabaseTest(dat
     }
 
     [Fact]
+    public async Task A_paint_is_one_pot_until_a_quantity_is_set_and_adding_again_keeps_the_count()
+    {
+        await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_red}");
+        Assert.Equal(1, (await ListAsync(_alice))!.Items.Single().Quantity);
+
+        Assert.Equal(HttpStatusCode.NoContent, await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_red}?quantity=3"));
+        Assert.Equal(3, (await ListAsync(_alice))!.Items.Single().Quantity);
+
+        await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_red}"); // scanning it again does not reset the count
+        Assert.Equal(3, (await ListAsync(_alice))!.Items.Single().Quantity);
+
+        await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_blue}?quantity=2"); // a new paint can start with a count
+        Assert.Equal([3, 2], (await ListAsync(_alice))!.Items.Select(i => i.Quantity).Order(Comparer<int>.Create((a, b) => b.CompareTo(a))));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(1000)]
+    public async Task A_quantity_outside_1_to_999_is_rejected_and_changes_nothing(int quantity)
+    {
+        await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_red}");
+
+        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_red}?quantity={quantity}"));
+        Assert.Equal(1, (await ListAsync(_alice))!.Items.Single().Quantity);
+    }
+
+    [Fact]
     public async Task A_paint_that_does_not_exist_cannot_be_added()
     {
         Assert.Equal(HttpStatusCode.NotFound, await SendAsync(_alice, HttpMethod.Put, $"{Route}/999999"));
