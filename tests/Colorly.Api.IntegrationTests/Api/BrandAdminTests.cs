@@ -198,7 +198,24 @@ public sealed class BrandAdminTests(DatabaseFixture database) : DatabaseTest(dat
             using var edit = await client.PutAsJsonAsync($"{Route}/1", new { name = "X", isActive = true }, Ct);
             using var logo = await UploadAsync(1, Logo(100, 100), client);
 
-            Assert.Equal([expected, expected, expected], [create.StatusCode, edit.StatusCode, logo.StatusCode]);
+            using var list = await client.GetAsync(Route, Ct);
+
+            Assert.Equal([expected, expected, expected, expected], [create.StatusCode, edit.StatusCode, logo.StatusCode, list.StatusCode]);
         }
+    }
+
+    [Fact]
+    public async Task The_Admin_list_has_every_brand_by_name_and_keeps_a_retired_one()
+    {
+        var vallejo = BrandId("vallejo");
+        using var retire = await _admin.PutAsJsonAsync($"{Route}/{vallejo}", new { name = "Vallejo", slug = "vallejo", isActive = false }, Ct);
+        Assert.Equal(HttpStatusCode.OK, retire.StatusCode);
+
+        var all = (await _admin.GetFromJsonAsync<List<BrandAdminDto>>(Route, Ct))!;
+
+        Assert.Equal(all.Select(brand => brand.Name).Order(StringComparer.OrdinalIgnoreCase), all.Select(brand => brand.Name));
+        Assert.False(all.Single(brand => brand.Id == vallejo).IsActive);
+        Assert.Contains(all, brand => brand.IsActive);
+        Assert.DoesNotContain(await ActiveBrandsAsync(), brand => brand.Id == vallejo); // the pickers still leave it out
     }
 }

@@ -47,6 +47,7 @@ Brands started as reference data (migration V4: Vallejo, AK, Monument, Citadel, 
 
 | Action | Route | Notes |
 |---|---|---|
+| List all brands | `GET /api/v1/admin/brands` | Every brand by name with `isActive`: the retired ones too, which `GET /brands` leaves out |
 | Add a brand | `POST /api/v1/admin/brands` `{ name, slug?, logoUrl? }` | The slug (used in URLs) is made from the name when left out: "Green Stuff World" → `green-stuff-world`. Name and slug are unique, ignoring case (409) |
 | Edit a brand | `PUT /api/v1/admin/brands/{id}` `{ name, slug?, logoUrl?, isActive }` | The whole brand. `isActive: false` retires it: it leaves the brand pickers (`GET /brands`), and its paints stay in the catalog. Renaming updates the search documents of its paints |
 | Upload its logo | `PUT /api/v1/admin/brands/{id}/logo`, multipart field `file` | PNG, JPEG or WebP, 100 bytes to 1 MB, at least 32 px a side. Stored as WebP (transparency kept), fitted in 512 × 512 without changing its shape or enlarging it, in the `brand-logos` container of the storage account that holds profile photos. The address goes in `Brands.LogoUrl`, and the previous logo is deleted. 503 when no storage account is set up |

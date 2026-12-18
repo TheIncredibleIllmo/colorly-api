@@ -23,7 +23,7 @@ public sealed record CatalogImportDto(
 
 public static class GetCatalogImportHandler
 {
-    private sealed record Summary
+    internal sealed record Summary
     {
         public int Id { get; init; }
         public string FileName { get; init; } = "";
@@ -44,7 +44,7 @@ public static class GetCatalogImportHandler
     }
 
     /// <summary>Processing, then Completed; after a cancel, Cancelling until every row has reported, then Cancelled.</summary>
-    private static string Status(Summary summary)
+    internal static string Status(Summary summary)
     {
         var finished = summary.Succeeded + summary.Failed + summary.CancelledRows >= summary.TotalRows;
         return summary.CancelledAt is null
