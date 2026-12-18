@@ -2,7 +2,6 @@ using System.Data;
 using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
-using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
 using Dapper;
 using Wolverine;

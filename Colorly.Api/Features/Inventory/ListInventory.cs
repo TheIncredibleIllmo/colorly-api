@@ -1,6 +1,5 @@
 using System.Data;
 using System.Security.Claims;
-using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
