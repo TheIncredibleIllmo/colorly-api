@@ -3,6 +3,7 @@ using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
+using Colorly.Api.Common.RateLimiting;
 using Colorly.Api.Common.Results;
 using Dapper;
 using FluentValidation;
@@ -48,9 +49,11 @@ public sealed class MatchColorEndpoint : IEndpoint
         app.MapPost("/paints/match-color", async (MatchColorQuery query, IValidator<MatchColorQuery> validator, IDbConnection db, CancellationToken ct) =>
                 await validator.ProblemIfInvalidAsync(query, ct)
                     ?? (await MatchColorHandler.Handle(query, db, ct)).ToHttpResult())
+            .RequireRateLimiting(RateLimitSetup.MatchColor)
             .WithName("MatchColor")
             .WithTags("Paints")
             .WithSummary("The closest paints to a color, across all brands")
             .Produces<IReadOnlyList<PaintMatchDto>>()
-            .ProducesValidationProblem();
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status429TooManyRequests);
 }

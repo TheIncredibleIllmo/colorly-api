@@ -10,6 +10,7 @@ BEGIN
             [Username] = 'Deleted User',
             [AvatarPath] = NULL,
             [IsDeleted] = 1,
+            [ErasedAt] = COALESCE([ErasedAt], GETUTCDATE()),
             [UpdatedBy] = @UserId,
             [UpdatedAt] = GETUTCDATE()
         WHERE [Id] = @UserId;

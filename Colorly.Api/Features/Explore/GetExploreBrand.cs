@@ -4,10 +4,16 @@ using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Results;
 using Dapper;
+using FluentValidation;
 
 namespace Colorly.Api.Features.Explore;
 
 public sealed record GetExploreBrandQuery(int BrandId) : IQuery;
+
+public sealed class GetExploreBrandValidator : AbstractValidator<GetExploreBrandQuery>
+{
+    public GetExploreBrandValidator() => RuleFor(message => message.BrandId).GreaterThan(0).OverridePropertyName("id");
+}
 
 public static class GetExploreBrandHandler
 {
@@ -42,9 +48,12 @@ public static class GetExploreBrandHandler
 public sealed class GetExploreBrandEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/explore/brands/{id:int}", async (int id, IDbConnection db, CancellationToken ct) =>
-                (await GetExploreBrandHandler.Handle(new GetExploreBrandQuery(id), db, ct))
-                .ToCacheableHttpResult(isPersonal: false))
+        app.MapGet("/explore/brands/{id:int}", async (int id, IValidator<GetExploreBrandQuery> validator, IDbConnection db, CancellationToken ct) =>
+            {
+                var query = new GetExploreBrandQuery(id);
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await GetExploreBrandHandler.Handle(query, db, ct)).ToCacheableHttpResult(isPersonal: false);
+            })
             .WithName("GetExploreBrand")
             .WithTags("Explore")
             .WithSummary("A brand and its categories with paint counts and preview colors: the second level of Explore")

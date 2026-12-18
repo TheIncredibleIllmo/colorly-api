@@ -113,11 +113,13 @@ public sealed class ExploreTests(DatabaseFixture database) : DatabaseTest(databa
         Assert.Equal(["#000000", "#FFFFFF"], model.SampleHexCodes); // in the brand's code order: 70.950, 70.951
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(999999)]
-    public async Task An_unknown_brand_is_404(int id) =>
-        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(_anonymous, $"/api/v1/explore/brands/{id}"));
+    [Fact]
+    public async Task An_unknown_brand_is_404() =>
+        Assert.Equal(HttpStatusCode.NotFound, await StatusAsync(_anonymous, "/api/v1/explore/brands/999999"));
+
+    [Fact]
+    public async Task A_brand_id_below_1_is_400() =>
+        Assert.Equal(HttpStatusCode.BadRequest, await StatusAsync(_anonymous, "/api/v1/explore/brands/0"));
 
     [Fact]
     public async Task A_brand_without_categories_has_an_empty_list()

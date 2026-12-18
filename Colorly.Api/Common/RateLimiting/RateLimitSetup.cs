@@ -3,12 +3,13 @@ using Colorly.Api.Common.Identity;
 
 namespace Colorly.Api.Common.RateLimiting;
 
-/// <summary>Limits for routes that cost money per call. See docs/architecture/rate-limiting-and-cors.md.</summary>
+/// <summary>Limits for routes that cost money or heavy database work per call. See docs/architecture/rate-limiting-and-cors.md.</summary>
 public static class RateLimitSetup
 {
     public const string IdentifyPaint = "identify-paint";
     public const string ReindexSearch = "reindex";
     public const string AvatarUpload = "avatar-upload";
+    public const string MatchColor = "match-color";
 
     public static void AddColorlyRateLimiting(this IServiceCollection services) =>
         services.AddRateLimiter(options =>
@@ -22,6 +23,20 @@ public static class RateLimitSetup
                     _ => new SlidingWindowRateLimiterOptions
                     {
                         PermitLimit = 10,
+                        Window = TimeSpan.FromMinutes(1),
+                        SegmentsPerWindow = 4,
+                    }));
+
+            // Open to anyone and each call runs a ΔE2000 scan of the catalog: 20 a minute per user, or per IP address when
+            // signed out, so one script cannot hold the database while other visitors on the same network are unaffected.
+            options.AddPolicy(MatchColor, context =>
+                RateLimitPartition.GetSlidingWindowLimiter(
+                    context.User.IsSignedInUser()
+                        ? "user:" + context.User.UserId()
+                        : "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
+                    _ => new SlidingWindowRateLimiterOptions
+                    {
+                        PermitLimit = 20,
                         Window = TimeSpan.FromMinutes(1),
                         SegmentsPerWindow = 4,
                     }));

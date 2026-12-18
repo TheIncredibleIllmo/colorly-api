@@ -4,10 +4,16 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
 using Dapper;
+using FluentValidation;
 
 namespace Colorly.Api.Features.Admin;
 
 public sealed record GetCatalogImportQuery(int Id) : IQuery;
+
+public sealed class GetCatalogImportValidator : AbstractValidator<GetCatalogImportQuery>
+{
+    public GetCatalogImportValidator() => RuleFor(message => message.Id).GreaterThan(0).OverridePropertyName("id");
+}
 
 public sealed record CatalogImportError(int RowNumber, string? BrandName, string? PaintName, string Error);
 
@@ -63,8 +69,12 @@ public static class GetCatalogImportHandler
 public sealed class GetCatalogImportEndpoint : IAdminEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/admin/paints/imports/{id:int}", async (int id, IDbConnection db, CancellationToken ct) =>
-                (await GetCatalogImportHandler.Handle(new GetCatalogImportQuery(id), db, ct)).ToHttpResult())
+        app.MapGet("/admin/paints/imports/{id:int}", async (int id, IValidator<GetCatalogImportQuery> validator, IDbConnection db, CancellationToken ct) =>
+            {
+                var query = new GetCatalogImportQuery(id);
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await GetCatalogImportHandler.Handle(query, db, ct)).ToHttpResult();
+            })
             .WithName("GetCatalogImport")
             .WithTags("Admin")
             .WithSummary("Import progress and failed rows (Admin)")

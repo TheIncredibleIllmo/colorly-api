@@ -6,10 +6,16 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
+using FluentValidation;
 
 namespace Colorly.Api.Features.Inventory;
 
 public sealed record RemoveFromInventoryCommand(string UserId, int PaintId) : ICommand;
+
+public sealed class RemoveFromInventoryValidator : AbstractValidator<RemoveFromInventoryCommand>
+{
+    public RemoveFromInventoryValidator() => RuleFor(message => message.PaintId).GreaterThan(0).OverridePropertyName("paintId");
+}
 
 public static class RemoveFromInventoryHandler
 {
@@ -26,8 +32,12 @@ public static class RemoveFromInventoryHandler
 public sealed class RemoveFromInventoryEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapDelete("/users/me/inventory/{paintId:int}", async (int paintId, ClaimsPrincipal user, IDbConnection db, CancellationToken ct) =>
-                (await RemoveFromInventoryHandler.Handle(new RemoveFromInventoryCommand(user.UserId(), paintId), db, ct)).ToNoContentResult())
+        app.MapDelete("/users/me/inventory/{paintId:int}", async (int paintId, ClaimsPrincipal user, IValidator<RemoveFromInventoryCommand> validator, IDbConnection db, CancellationToken ct) =>
+            {
+                var command = new RemoveFromInventoryCommand(user.UserId(), paintId);
+                return await validator.ProblemIfInvalidAsync(command, ct)
+                    ?? (await RemoveFromInventoryHandler.Handle(command, db, ct)).ToNoContentResult();
+            })
             .WithName("RemoveFromInventory")
             .WithTags("Existences")
             .WithSummary("Remove a paint from your Existences (a paint that isn't there is fine; favorites are untouched)")

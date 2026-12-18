@@ -22,7 +22,10 @@ public sealed record UpdateRecipeCommand : RecipeFields, ICommand
     public string UserId { get; init; } = "";
 }
 
-public sealed class UpdateRecipeValidator : RecipeFieldsValidator<UpdateRecipeCommand>;
+public sealed class UpdateRecipeValidator : RecipeFieldsValidator<UpdateRecipeCommand>
+{
+    public UpdateRecipeValidator() => RuleFor(command => command.Id).GreaterThan(0).OverridePropertyName("id");
+}
 
 public static class UpdateRecipeHandler
 {

@@ -6,10 +6,16 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
+using FluentValidation;
 
 namespace Colorly.Api.Features.Recipes;
 
 public sealed record DeleteRecipeCommand(int Id, string UserId) : ICommand;
+
+public sealed class DeleteRecipeValidator : AbstractValidator<DeleteRecipeCommand>
+{
+    public DeleteRecipeValidator() => RuleFor(message => message.Id).GreaterThan(0).OverridePropertyName("id");
+}
 
 public static class DeleteRecipeHandler
 {
@@ -26,8 +32,12 @@ public static class DeleteRecipeHandler
 public sealed class DeleteRecipeEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapDelete("/recipes/{id:int}", async (int id, ClaimsPrincipal user, IDbConnection db, CancellationToken ct) =>
-                (await DeleteRecipeHandler.Handle(new DeleteRecipeCommand(id, user.UserId()), db, ct)).ToNoContentResult())
+        app.MapDelete("/recipes/{id:int}", async (int id, ClaimsPrincipal user, IValidator<DeleteRecipeCommand> validator, IDbConnection db, CancellationToken ct) =>
+            {
+                var command = new DeleteRecipeCommand(id, user.UserId());
+                return await validator.ProblemIfInvalidAsync(command, ct)
+                    ?? (await DeleteRecipeHandler.Handle(command, db, ct)).ToNoContentResult();
+            })
             .WithName("DeleteRecipe")
             .WithTags("Recipes")
             .WithSummary("Delete your recipe")

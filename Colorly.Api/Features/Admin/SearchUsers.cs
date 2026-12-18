@@ -37,7 +37,7 @@ public static class UserDtos
         row.Id, row.Username, row.Email,
         adminIds is null ? null : adminIds.Contains(row.Id) ? Admin : Painter,
         avatars.Url(row.AvatarPath, AvatarSizes.Small), avatars.Url(row.AvatarPath, AvatarSizes.Medium),
-        row.IsDeleted, row.CreatedAt);
+        row.IsDeleted, row.ErasedAt is not null, row.CreatedAt);
 }
 
 public static class SearchUsersHandler

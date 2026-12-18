@@ -71,6 +71,10 @@ colorly-api/
         ListInventory.cs       # Query + Handler + Endpoint — one query returns swatch, name, brand, brand code, isFavorite
       Brands/
         ListBrands.cs          # Query + Handler + Endpoint — backs the brand dropdown on Create Recipe, the Admin add/edit-paint form, and recipe conversion's target-brand selector
+        CreateBrand.cs         # Command + Validator + Handler + Endpoint — Admin only
+        UpdateBrand.cs         # Command + Validator + Handler + Endpoint — Admin only; a rename re-syncs the brand's search documents
+        UploadBrandLogo.cs     # Command + Validator + Handler + Endpoint — Admin only; WebP in the brand-logos blob container
+        BrandWrites.cs, BrandLogos.cs  # shared by the three above: DTO, slug rules, logo store and image processing
       Recipes/                 # every recipe is private to its owner — see docs/database/schema.md ("Recipe visibility")
         CreateRecipe.cs        # Command + Validator + Handler + Endpoint
         ListMyRecipes.cs       # Query + Handler + Endpoint — the caller's own recipes, SQL Server (sp_ListUserRecipes), no search index
@@ -87,6 +91,7 @@ colorly-api/
         SearchUsers.cs         # Query + Handler + Endpoint
         AssignRole.cs          # Command + Validator + Handler + Endpoint
         SuspendUser.cs         # Command + Handler + Endpoint — sets Users.IsDeleted only, no cascade; see docs/database/schema.md
+        RestoreUser.cs         # Command + Handler + Endpoint — clears IsDeleted unless the owner erased the account
         StartCatalogImport.cs  # Command + Validator + Handler + Endpoint — CSV upload, queued in batches
         GetCatalogImport.cs    # Query + Handler + Endpoint — totals and failed rows
         ReindexSearch.cs       # Command + Handler + Endpoint — rebuilds the Meilisearch paints index, see docs/architecture/search-strategy.md
@@ -253,6 +258,10 @@ This table is an onboarding aid, not a second architecture decision — it maps 
 | Search/list users (Admin) | Query | `Features/Admin/SearchUsers.cs` |
 | Assign a user role (Admin) | Command | `Features/Admin/AssignRole.cs` |
 | Suspend a user (Admin) | Command | `Features/Admin/SuspendUser.cs` |
+| Restore a suspended user (Admin) | Command | `Features/Admin/RestoreUser.cs` |
+| Add a brand (Admin) | Command | `Features/Brands/CreateBrand.cs` |
+| Edit a brand (Admin) | Command | `Features/Brands/UpdateBrand.cs` |
+| Upload a brand's logo (Admin) | Command | `Features/Brands/UploadBrandLogo.cs` |
 | Erase own account (GDPR) | Command | `Features/Users/EraseOwnAccount.cs` |
 | Rebuild the paint search index (Admin) | Command | `Features/Admin/ReindexSearch.cs` |
 | Import paints from CSV (Admin) | Command | `Features/Admin/StartCatalogImport.cs` |

@@ -22,7 +22,11 @@ public sealed record UpdatePaintCommand : PaintFields, ICommand
     public required bool IsDiscontinued { get; init; }
 }
 
-public sealed class UpdatePaintValidator(TimeProvider time) : PaintFieldsValidator<UpdatePaintCommand>(time);
+public sealed class UpdatePaintValidator : PaintFieldsValidator<UpdatePaintCommand>
+{
+    public UpdatePaintValidator(TimeProvider time) : base(time) =>
+        RuleFor(command => command.Id).GreaterThan(0).OverridePropertyName("id");
+}
 
 public static class UpdatePaintHandler
 {

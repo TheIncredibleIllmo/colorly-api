@@ -138,6 +138,25 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
         Assert.Equal(matches.OrderBy(m => m.DeltaE).Select(m => m.PaintId), matches.Select(m => m.PaintId));
     }
 
+    [Fact]
+    public async Task The_21st_color_match_in_a_minute_is_429_for_that_caller_only()
+    {
+        UpsertPaint(BrandId("vallejo"), "Red", (150, 20, 25));
+        var color = new { r = 150, g = 20, b = 25 };
+
+        for (var i = 0; i < 20; i++)
+        {
+            using var ok = await _client.PostAsJsonAsync("/api/v1/paints/match-color", color, Ct);
+            Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        }
+        using var limited = await _client.PostAsJsonAsync("/api/v1/paints/match-color", color, Ct);
+        using var signedIn = _api.CreateClient().SignInAs("alice");
+        using var other = await signedIn.PostAsJsonAsync("/api/v1/paints/match-color", color, Ct);
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+    }
+
     [Theory]
     [InlineData("""{ "r": 256, "g": 0, "b": 0 }""")]
     [InlineData("""{ "r": 0, "g": -1, "b": 0 }""")]

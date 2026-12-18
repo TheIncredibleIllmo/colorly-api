@@ -145,6 +145,52 @@ public sealed class AdminUsersTests(DatabaseFixture database) : DatabaseTest(dat
     }
 
     [Fact]
+    public async Task A_restored_user_is_let_back_in_with_their_data()
+    {
+        using var suspend = await _admin.DeleteAsync($"{Route}/alice", Ct);
+        using var restore = await _admin.PostAsync($"{Route}/alice/restore", null, Ct);
+
+        Assert.Equal(HttpStatusCode.NoContent, restore.StatusCode);
+        using var allowed = await _alice.GetAsync("/api/v1/users/me/favorite-paints", Ct);
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        Assert.Equal(TestSignIn.AdminId, Admin.ExecuteScalar<string>("SELECT UpdatedBy FROM Users WHERE Id = 'alice'"));
+        var alice = (await SearchAsync("?q=alice")).Single();
+        Assert.False(alice.IsDeleted);
+    }
+
+    [Fact]
+    public async Task Restoring_a_user_who_is_not_suspended_is_fine_and_a_missing_user_is_not_found()
+    {
+        using var active = await _admin.PostAsync($"{Route}/bob/restore", null, Ct);
+        using var missing = await _admin.PostAsync($"{Route}/nobody/restore", null, Ct);
+
+        Assert.Equal([HttpStatusCode.NoContent, HttpStatusCode.NotFound], [active.StatusCode, missing.StatusCode]);
+    }
+
+    [Fact]
+    public async Task An_erased_account_cannot_be_restored()
+    {
+        Execute("sp_EraseUser", new { UserId = "bob" });
+
+        using var restore = await _admin.PostAsync($"{Route}/bob/restore", null, Ct);
+
+        Assert.Equal(HttpStatusCode.Conflict, restore.StatusCode);
+        Assert.True(Admin.ExecuteScalar<bool>("SELECT IsDeleted FROM Users WHERE Id = 'bob'"));
+        var bob = (await SearchAsync("?q=bob")).Single();
+        Assert.True(bob is { IsDeleted: true, IsErased: true });
+    }
+
+    [Fact]
+    public async Task Restoring_is_for_Admins_only()
+    {
+        using var anonymous = _api.CreateClient();
+        using var asAnonymous = await anonymous.PostAsync($"{Route}/bob/restore", null, Ct);
+        using var asPainter = await _alice.PostAsync($"{Route}/bob/restore", null, Ct);
+
+        Assert.Equal([HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden], [asAnonymous.StatusCode, asPainter.StatusCode]);
+    }
+
+    [Fact]
     public async Task The_Admin_role_is_given_and_taken_away_through_Graph()
     {
         using var give = await _admin.PatchAsJsonAsync($"{Route}/bob/role", new { role = "Admin" }, Ct);

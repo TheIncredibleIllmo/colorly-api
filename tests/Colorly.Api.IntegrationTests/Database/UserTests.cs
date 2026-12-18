@@ -53,6 +53,23 @@ public class UserTests(DatabaseFixture database) : DatabaseTest(database)
     }
 
     [Fact]
+    public void Restore_lifts_a_suspension_but_never_brings_back_an_erased_account()
+    {
+        AddUser("admin");
+        AddUser("suspended");
+        AddUser("erased");
+        Execute("sp_SuspendUser", new { UserId = "suspended", SuspendedBy = "admin" });
+        Execute("sp_EraseUser", new { UserId = "erased" });
+
+        string Restore(string id) => Query("sp_RestoreUser", new { UserId = id, RestoredBy = "admin" }).Single().Outcome;
+
+        Assert.Equal(["Restored", "Erased", "NotFound", "Restored"], [Restore("suspended"), Restore("erased"), Restore("nobody"), Restore("admin")]);
+        Assert.False((bool)User("suspended").IsDeleted);
+        Assert.True((bool)User("erased").IsDeleted);
+        Assert.Equal(1, Count("vw_ActiveUsers WHERE Id = 'suspended'"));
+    }
+
+    [Fact]
     public void Avatar_is_updated()
     {
         AddUser("user-1");
@@ -91,6 +108,7 @@ public class UserTests(DatabaseFixture database) : DatabaseTest(database)
         Assert.True((bool)erased.IsDeleted);
         Assert.Equal("Deleted User", (string)erased.Username);
         Assert.Equal("erased-user-1@deleted.local", (string)erased.Email);
+        Assert.NotNull(erased.ErasedAt);
         Assert.Equal(0, Count("UserFavorites WHERE UserId = 'user-1'"));
         Assert.Equal(0, Count("UserPaintInventory WHERE UserId = 'user-1'"));
         Assert.Equal(0, Count("vw_ActiveRecipes WHERE UserId = 'user-1'"));

@@ -4,10 +4,16 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
 using Dapper;
+using FluentValidation;
 
 namespace Colorly.Api.Features.Brands;
 
 public sealed record ListBrandCategoriesQuery(int BrandId) : IQuery;
+
+public sealed class ListBrandCategoriesValidator : AbstractValidator<ListBrandCategoriesQuery>
+{
+    public ListBrandCategoriesValidator() => RuleFor(message => message.BrandId).GreaterThan(0).OverridePropertyName("id");
+}
 
 public static class ListBrandCategoriesHandler
 {
@@ -34,8 +40,12 @@ public static class ListBrandCategoriesHandler
 public sealed class ListBrandCategoriesEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/brands/{id:int}/categories", async (int id, IDbConnection db, CancellationToken ct) =>
-                (await ListBrandCategoriesHandler.Handle(new ListBrandCategoriesQuery(id), db, ct)).ToHttpResult())
+        app.MapGet("/brands/{id:int}/categories", async (int id, IValidator<ListBrandCategoriesQuery> validator, IDbConnection db, CancellationToken ct) =>
+            {
+                var query = new ListBrandCategoriesQuery(id);
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await ListBrandCategoriesHandler.Handle(query, db, ct)).ToHttpResult();
+            })
             .WithName("ListBrandCategories")
             .WithTags("Brands")
             .WithSummary("The categories (ranges) a brand's paints are in")

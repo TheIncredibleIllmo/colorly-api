@@ -5,10 +5,16 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
 using Dapper;
+using FluentValidation;
 
 namespace Colorly.Api.Features.Paints;
 
 public sealed record GetPaintDetailQuery(int Id) : IQuery;
+
+public sealed class GetPaintDetailValidator : AbstractValidator<GetPaintDetailQuery>
+{
+    public GetPaintDetailValidator() => RuleFor(message => message.Id).GreaterThan(0).OverridePropertyName("id");
+}
 
 public sealed record PaintDetailDto : PaintWithPackagesDto
 {
@@ -45,8 +51,12 @@ public static class GetPaintDetailHandler
 public sealed class GetPaintDetailEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/paints/{id:int}", async (int id, IDbConnection db, CancellationToken ct) =>
-                (await GetPaintDetailHandler.Handle(new GetPaintDetailQuery(id), db, ct)).ToHttpResult())
+        app.MapGet("/paints/{id:int}", async (int id, IValidator<GetPaintDetailQuery> validator, IDbConnection db, CancellationToken ct) =>
+            {
+                var query = new GetPaintDetailQuery(id);
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await GetPaintDetailHandler.Handle(query, db, ct)).ToHttpResult();
+            })
             .WithName("GetPaintDetail")
             .WithTags("Paints")
             .WithSummary("One paint with its closest matches in other brands")

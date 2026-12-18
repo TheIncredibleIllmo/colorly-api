@@ -26,8 +26,11 @@ public sealed record ConvertedRecipeDto(
 
 public sealed class ConvertRecipeValidator : AbstractValidator<ConvertRecipeQuery>
 {
-    public ConvertRecipeValidator() => RuleFor(query => query.TargetBrandId)
-        .GreaterThan(0).WithMessage("targetBrandId is required.");
+    public ConvertRecipeValidator()
+    {
+        RuleFor(query => query.RecipeId).GreaterThan(0).OverridePropertyName("id");
+        RuleFor(query => query.TargetBrandId).GreaterThan(0).WithMessage("targetBrandId is required.");
+    }
 }
 
 public static class ConvertRecipeHandler

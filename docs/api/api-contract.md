@@ -352,6 +352,8 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
                 $ref: '#/components/schemas/PaintMatchDto'
       400:
         description: A channel is missing or outside 0-255
+      429:
+        description: Rate limit reached (20 a minute per user, or per IP address when signed out)
 
 /api/v1/recipes:
   post:
@@ -671,6 +673,121 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     responses:
       204:
         description: User suspended (IsDeleted = 1)
+
+/api/v1/admin/brands:
+  post:
+    summary: Add a brand (Admin only)
+    description: See docs/workflows/admin.md ("Brands and logos").
+    security:
+      - entraId: [access_as_user]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BrandRequest'
+    responses:
+      201:
+        description: Brand added
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrandAdminDto'
+      400:
+        description: Invalid name, slug or logo address
+      409:
+        description: Another brand has this name or slug (ignoring case)
+
+/api/v1/admin/brands/{id}:
+  put:
+    summary: Edit a brand (Admin only)
+    description: The whole brand. Renaming also updates the search documents of its paints. There is no delete; retire a brand with isActive false.
+    security:
+      - entraId: [access_as_user]
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/BrandRequest'
+    responses:
+      200:
+        description: Brand saved
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrandAdminDto'
+      400:
+        description: Invalid name, slug, logo address or id
+      404:
+        description: No such brand
+      409:
+        description: Another brand has this name or slug
+
+/api/v1/admin/brands/{id}/logo:
+  put:
+    summary: Upload a brand's logo (Admin only)
+    description: One PNG, JPEG or WebP file (100 bytes to 1 MB, at least 32 px a side) as the multipart field `file`. Stored as WebP, fitted in 512 x 512 keeping its shape, in Blob Storage (container brand-logos); it replaces the previous logo and sets logoUrl.
+    security:
+      - entraId: [access_as_user]
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    requestBody:
+      required: true
+      content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [file]
+            properties:
+              file:
+                type: string
+                format: binary
+    responses:
+      200:
+        description: Logo stored
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BrandAdminDto'
+      400:
+        description: Not an image, too small or too large
+      404:
+        description: No such brand
+      503:
+        description: No storage account is configured
+
+/api/v1/admin/users/{id}/restore:
+  post:
+    summary: Restore a suspended user (Admin only)
+    description: Sets Users.IsDeleted = 0, so the user's next request works again with all their recipes, favorites and Existences. Restoring an account that is not suspended does nothing. An erased account (isErased) cannot be restored. See docs/database/schema.md ("Suspending a user").
+    security:
+      - entraId: [access_as_user]
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    responses:
+      204:
+        description: User restored (or was not suspended)
+      404:
+        description: No such user
+      409:
+        description: The account was erased by its owner and cannot be restored
 
 /api/v1/users/me/inventory:
   get:
@@ -1057,6 +1174,43 @@ components:
         logoUrl:
           type: string
           nullable: true
+
+    BrandAdminDto:
+      type: object
+      description: A brand as an Admin edits it; retired brands (isActive false) included.
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        logoUrl:
+          type: string
+          nullable: true
+        isActive:
+          type: boolean
+
+    BrandRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        slug:
+          type: string
+          maxLength: 64
+          pattern: '^[a-z0-9]+(-[a-z0-9]+)*$'
+          description: Left out or blank, it is made from the name ("Green Stuff World" → green-stuff-world)
+        logoUrl:
+          type: string
+          maxLength: 256
+          nullable: true
+          description: An https address of a logo hosted elsewhere; an uploaded logo sets it too. null for none
+        isActive:
+          type: boolean
+          description: Edit only (required there). false retires the brand from the pickers; its paints stay
 
     PaintMatchDto:
       type: object
@@ -1494,6 +1648,10 @@ components:
           description: 256x256 WebP variant — Users.AvatarPath + '-md.webp'
         isDeleted:
           type: boolean
+          description: Suspended by an Admin, or erased by its owner (then isErased is true too)
+        isErased:
+          type: boolean
+          description: The owner erased the account (GDPR). An erased account cannot be restored.
         createdAt:
           type: string
           format: date-time

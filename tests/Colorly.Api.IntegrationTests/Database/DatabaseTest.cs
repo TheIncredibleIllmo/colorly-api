@@ -13,7 +13,8 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
     {
         await Admin.OpenAsync();
         await App.OpenAsync();
-        // Order follows the foreign keys. Brands is seeded reference data and stays.
+        // Order follows the foreign keys. Brands is seeded reference data (V4): it is put back as seeded, and brands a
+        // test added are removed.
         await Admin.ExecuteAsync("""
             DELETE FROM CatalogImportRows;
             DELETE FROM CatalogImports;
@@ -25,7 +26,12 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
             DELETE FROM PaintPackages;
             DELETE FROM Paints;
             DELETE FROM Users;
-            UPDATE Brands SET IsActive = 1, IsDeleted = 0;
+            DELETE FROM Brands WHERE Id > 5; -- V4 seeds ids 1 to 5 in a new database
+            UPDATE b SET Name = seed.Name, Slug = seed.Slug, LogoUrl = NULL, IsActive = 1, IsDeleted = 0
+            FROM Brands b
+            JOIN (VALUES (1, N'Vallejo', N'vallejo'), (2, N'AK', N'ak'), (3, N'Monument', N'monument'),
+                         (4, N'Citadel', N'citadel'), (5, N'Green Stuff World', N'green-stuff-world')) seed (Id, Name, Slug)
+              ON seed.Id = b.Id;
             """);
     }
 
