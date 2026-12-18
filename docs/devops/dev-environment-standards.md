@@ -13,7 +13,7 @@ For IDE/workspace setup specifically (the project runs via VS Code on macOS, not
 | Repo | Contains | Why separate |
 |---|---|---|
 | **`colorly-api`** | .NET API (`Features/`, `Common/`), `Colorly.AppHost`, `database/` (Flyway — DB migrations ship with the backend that owns the schema, not on their own), `infra/terraform/` (provisions the Azure resources the API depends on), `Colorly.Api.Tests`/`Colorly.Api.IntegrationTests` | One deploy target (Azure App Service via Azure Pipelines — see [ci-cd-strategy.md](ci-cd-strategy.md)), one language/toolchain (.NET), one CI runtime |
-| **`colorly-web`** | Next.js app — full layout already specified in [../frontend/folder-structure.md](../frontend/folder-structure.md) | Its own App Service app and pipeline (Node build, zip of the Next.js `standalone` output; see [hosting-and-domain.md](hosting-and-domain.md)), different toolchain (Node), independent release cadence and version from the API ([versioning.md](versioning.md)) |
+| **`colorly-web`** | Next.js app — full layout already specified in [colorly-web/docs/folder-structure.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/folder-structure.md) | Its own App Service app and pipeline (Node build, zip of the Next.js `standalone` output; see [hosting-and-domain.md](hosting-and-domain.md)), different toolchain (Node), independent release cadence and version from the API ([versioning.md](versioning.md)) |
 
 Splitting also means each repo's CI only ever runs the toolchain it actually needs — a docs-only or SQL-only backend PR never spins up `npm ci`, and a copy-only frontend PR never spins up a Testcontainers SQL Server. [ide-setup-macos.md](ide-setup-macos.md) covers running both together locally; [ci-cd-strategy.md](ci-cd-strategy.md) covers the two separate pipelines; [dotnet-aspire.md](../architecture/dotnet-aspire.md) covers how the Aspire AppHost still orchestrates both for local dev despite the split.
 
@@ -177,7 +177,7 @@ colorly-web/
     health-gate.sh             # retries a URL after a deploy (smoke check)
     version-check.sh           # confirms /version.json equals the deployed build number
   # everything under src/, e2e/, messages/, etc. — full tree already specified in
-  # ../frontend/folder-structure.md, not repeated here
+  # colorly-web/docs/folder-structure.md, not repeated here
 ```
 
 `e2e/` (Playwright) lives in the **web** repo, not the api repo — it drives a real browser against both a deployed frontend and backend, and it's the frontend repo's own CI that needs a full-journey gate before a production web deploy goes live; see [ci-cd-strategy.md](ci-cd-strategy.md#pipeline-definitions-separate-pr-validation-from-deployment) for how a backend-only change still triggers it (the api CD pipeline's dev deploy triggers the web CD pipeline's E2E stage).
@@ -189,10 +189,10 @@ No `docker-compose.yml` in the api repo — the .NET Aspire AppHost (`Colorly.Ap
 One root `CLAUDE.md` per repo, not one shared file — each repo is single-stack now, which removes the original reason (avoiding one file mixing unrelated .NET and Next.js conventions) to nest per-area files under a shared root:
 
 - **`colorly-api/CLAUDE.md`** — the technology decision table for everything backend/DB (one row per relevant pending item resolved in this doc set, each linking to its doc), code rules (CQRS slice shape, no mediator, Dapper-not-EF, Flyway conventions, CPM mandatory, test requirements), and a pointer to [docs/README.md](../README.md) as the full index.
-- **`colorly-web/CLAUDE.md`** — the frontend-equivalent table (Next.js 16, shadcn/ui on Base UI + Tailwind CSS v4, TanStack Query + Zustand, Zod, React Hook Form — see [../frontend/](../frontend/)), frontend-specific conventions (feature-folder shape, co-located tests), and the same pointer to [docs/README.md](../README.md).
+- **`colorly-web/CLAUDE.md`** — the frontend-equivalent table (Next.js 16, shadcn/ui on Base UI + Tailwind CSS v4, TanStack Query + Zustand, Zod, React Hook Form — see [colorly-web/docs/](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs)), frontend-specific conventions (feature-folder shape, co-located tests), and the same pointer to [docs/README.md](../README.md).
 
 Each repo also owns its own `.claude/` folder (rules, skills, agents, commands, hooks), committed alongside its `CLAUDE.md`. Nothing is shared or inherited between the two repos, and a `.claude/` in the parent planning folder is not read by either; see [../claude-code/claude-code-setup.md](../claude-code/claude-code-setup.md#parent-folder-claude--what-exists-today-and-what-to-do-with-it). Do not nest the repos inside a folder that has its own `CLAUDE.md`, because parent `CLAUDE.md` files are loaded into every session below them.
 
-Both files point at the same external `docs/` index rather than duplicating its content — this doc set doesn't live in either app repo, so neither `CLAUDE.md` needs to own it, just link to it.
+Each file points at its own repo's `docs/README.md` index and at the other repo's by its full GitHub address, and neither repeats the other's content. Which repo a document belongs in is the rule "Where docs live" in [../README.md](../README.md#where-docs-live); `scripts/check-docs.py` enforces the links.
 
 See [../claude-code/claude-code-setup.md](../claude-code/claude-code-setup.md) for how `CLAUDE.md` fits alongside skills, agents, hooks, and memory in each repo.

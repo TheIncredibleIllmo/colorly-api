@@ -101,7 +101,7 @@ Set up only when working on a feature that needs one. Secret values go in User S
 | **Entra External ID** (dev tenant) | `next-auth` + `Microsoft.Identity.Web` | API: ids in User Secrets, no secret. Web app: client ID and secret in `.env.local` | Localhost redirect URIs only on the dev app registrations ([../auth/authentication-strategy.md](../auth/authentication-strategy.md)) |
 | **Microsoft Graph** (dev tenant) | `IIdentityAdmin` implementation using an app registration | Graph permissions scoped narrowly | Role and account changes happen in the dev tenant only |
 | **Document Intelligence** | Endpoint in configuration, `az login` identity | Role **Cognitive Services User** | Free-tier quota is shared |
-| **SignalR** (dev instance) | `AddAzureSignalR` when a connection string is set | Secret | Set `ApplicationName` per developer ([../frontend/realtime-signalr.md](../frontend/realtime-signalr.md)) |
+| **SignalR** (dev instance) | `AddAzureSignalR` when a connection string is set | Secret | Set `ApplicationName` per developer ([colorly-web/docs/realtime-signalr.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/realtime-signalr.md)) |
 | **Application Insights** (dev) | OTel exporter when a connection string is set | Secret | Tag `developer`; never mix with prod ([../observability/telemetry-strategy.md](../observability/telemetry-strategy.md)) |
 | **Key Vault** `colorly-kv-dev` | `AddAzureKeyVault` when `KeyVaultUri` is set | Role **Key Vault Secrets User** (read-only). No access to the prod vault | Secrets are shared; developers never write them |
 

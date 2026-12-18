@@ -18,6 +18,6 @@ graph TB
     BackendAPI -->|Calls| ExternalAPI
 ```
 
-The only change from the original: "Web App" is annotated "Web App / PWA" — see [../docs/frontend/mobile-pwa-strategy.md](../frontend/mobile-pwa-strategy.md).
+The only change from the original: "Web App" is annotated "Web App / PWA" — see [colorly-web/docs/mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mobile-pwa-strategy.md).
 
 The label-OCR box, marked "Future" in the original doc, is now real: the Existences scanner reads printed brand codes through Azure AI Document Intelligence (see [existences.md](../architecture/existences.md)). Azure AI Vision's Image Analysis OCR was not used because it retires on 25 September 2028.

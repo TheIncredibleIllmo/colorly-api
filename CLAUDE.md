@@ -37,6 +37,7 @@ dotnet run --project Colorly.AppHost    # SQL Server, Flyway, Service Bus and st
 - Work on a feature branch and open a pull request. Never commit or push to `main`.
 - Never edit a merged versioned (`V`) migration; add a new one. Functions, views and procedures are repeatable (`R__`).
 - Package versions go only in `Directory.Packages.props`.
+- Docs live with the code they describe: web app docs in `colorly-web/docs`, API, database, infrastructure and product-wide docs in `docs/` here. Link to the other repo by its full GitHub address, never a `../` path. `./scripts/check-docs.py` (part of `build.sh`) checks it; see [docs/README.md](docs/README.md#where-docs-live).
 - Every Admin-only route implements `IAdminEndpoint`, which requires the Admin role. Routes for the caller's own data implement `IUserEndpoint`, which requires sign-in; take the user id from the token (`user.UserId()`), never from the request.
 - Every new validator and every pure helper gets a unit test in `tests/Colorly.Api.Tests`; every new route gets an integration test.
 - No unused `using` directives (build warning IDE0005). The `.claude/` folder has the rules, skills, agents and hooks for this repo.

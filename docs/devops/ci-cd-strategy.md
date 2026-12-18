@@ -200,7 +200,7 @@ steps:
   - script: npm run lint
   - script: npm run typecheck
   - script: npm run test
-    displayName: 'Vitest — see docs/frontend/unit-testing-strategy.md'
+    displayName: 'Vitest — see colorly-web/docs/unit-testing-strategy.md'
   - script: npm run build
     displayName: 'Production build'
     env:
