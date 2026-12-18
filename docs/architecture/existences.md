@@ -27,7 +27,7 @@ The list shows one row per owned paint, newest added first. It can be filtered a
 
 - **At the top**: a scan panel that opens the barcode scanner. It is there with or without paints in the list. On desktop it offers a QR code to open the scanner on a phone, and manual entry.
 - **Each row**: a color swatch filled with the paint's `HexCode`, the paint **name**, its **brand**, and its **brand code** (the manufacturer's product code, `Paints.BrandCode`).
-- **Right side of the row**: two icon buttons, **favorite** (`pi-heart` / `pi-heart-fill`) and then **remove** (`pi-trash`). Favorite is the same favorite-paints list used everywhere else (see [schema.md](../database/schema.md#favorite-paints)): favoriting from Existences and from the paint catalog are the same action.
+- **Right side of the row**: two icon buttons, **favorite** (Lucide `heart`, filled when on, and then **remove** (`trash-2`). Favorite is the same favorite-paints list used everywhere else (see [schema.md](../database/schema.md#favorite-paints)): favoriting from Existences and from the paint catalog are the same action.
 - Tapping a row opens the same paint detail `Sidebar`/`Dialog` as the catalog (equivalents in other brands included).
 - Screen-level details (states, empty list, desktop) are in [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#11-existences--localeexistences-authenticated).
 

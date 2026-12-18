@@ -291,7 +291,7 @@ Full resource diagram: [diagrams/azure-infrastructure.md](../diagrams/azure-infr
 
 **Frontend** (`colorly-web`):
 - [ ] Initialize NextJS 16 (`npx create-next-app`) — see [docs/frontend/nextjs-framework.md](../frontend/nextjs-framework.md)
-- [ ] Install PrimeReact v9 + PrimeFlex + PrimeIcons + Zustand + TanStack Query + Zod/React Hook Form + SignalR client + `next-intl`
+- [ ] Install shadcn/ui (Base UI) + Tailwind CSS v4 + Lucide + Zustand + TanStack Query + Zod/React Hook Form + SignalR client + `next-intl`
 - [ ] Create folder structure per [docs/frontend/folder-structure.md](../frontend/folder-structure.md): `/app/[locale]/...`, `/components`, `/features`, `/lib`, `/utils`, `/messages`
 - [ ] Setup Axios interceptors for Entra External ID auth tokens
 - [ ] Environment variables (.env.local)

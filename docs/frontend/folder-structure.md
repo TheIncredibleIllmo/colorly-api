@@ -11,9 +11,8 @@ The tree below was already rooted at `colorly-web/` as its own top-level project
 ```
 colorly-web/
 ├── public/                          # Static assets — icons, PWA manifest (see mobile-pwa-strategy.md)
-│   └── themes/                      # lara-light-indigo/, lara-dark-indigo/ theme.css, copied from primereact's
-│                                    # own resources — needed here so the runtime theme <link> can reference them,
-│                                    # see ui-styling-strategy.md#theming-lightdark-mode-mvp-requirement
+├── components.json                  # shadcn/ui CLI settings (base-nova style, Base UI, Lucide, aliases)
+├── postcss.config.mjs               # Tailwind CSS v4 as a PostCSS plugin
 ├── messages/                        # next-intl translation files — see i18n/localization-strategy.md
 │   ├── en.json
 │   └── es.json
@@ -34,14 +33,18 @@ colorly-web/
 │   │   │   │   ├── account/         # account settings — see mvp-mockup-spec.md screen 7
 │   │   │   │   └── admin/           # Admin-role-only — see auth/authentication-strategy.md#role-capabilities
 │   │   │   └── layout.tsx
-│   │   └── layout.tsx               # RootLayout — prefetches feature flags, wraps PrimeReactProvider, holds the theme <link> — see feature-flags-consumption.md, ui-styling-strategy.md#theming-lightdark-mode-mvp-requirement
+│   │   ├── layout.tsx               # RootLayout — prefetches feature flags, loads Geist, runs the dark-mode boot script, mounts the Toaster — see feature-flags-consumption.md, ui-styling-strategy.md#theming-lightdark-mode-mvp-requirement
+│   │   └── globals.css              # Tailwind, the shadcn theme: the design tokens as CSS variables, light and .dark
 │   │
-│   ├── components/                  # GLOBAL, feature-agnostic UI only — no ui/ subfolder: PrimeReact components
-│   │   │                            # are imported straight from the npm package, nothing to vendor
-│   │   ├── theme-provider.tsx       # PrimeReactProvider wrapper — see ui-styling-strategy.md#theming-lightdark-mode-mvp-requirement
-│   │   ├── theme-toggle.tsx         # nav sun/moon toggle, calls PrimeReact.changeTheme()
-│   │   ├── avatar-menu.tsx          # the header avatar Menu; its Admin item shows only for the Admin role
-│   │   └── app-toast.tsx            # single mounted PrimeReact <Toast>, see error-handling-strategy.md
+│   ├── components/                  # GLOBAL, feature-agnostic UI only
+│   │   ├── ui/                      # shadcn/ui components (Button, Card, Dialog, Select, …), added with
+│   │   │                            # `npx shadcn@latest add`; ours to edit — see ui-styling-strategy.md
+│   │   ├── app-header.tsx           # the top bar: logo, nav (+ Admin link for the Admin role), theme toggle, locale switch, avatar menu
+│   │   ├── theme.ts                 # the dark-mode boot script and applyTheme()
+│   │   ├── theme-toggle.tsx         # nav sun/moon toggle: flips the .dark class on <html>
+│   │   ├── locale-switcher.tsx      # EN | ES ToggleGroup
+│   │   ├── providers.tsx            # QueryClientProvider
+│   │   └── avatar-menu.tsx          # the header avatar DropdownMenu; its Admin item, like the top-bar Admin link, shows only for the Admin role
 │   │
 │   ├── features/                    # PRODUCT DOMAINS — one folder per bounded concern
 │   │   ├── paints/                  # the catalog: Explore and the paint list shared with Favorites and Existences
@@ -51,11 +54,13 @@ colorly-web/
 │   │   │   │   ├── useSearchPaints.ts           # GET /paints, infinite query, keepPreviousData
 │   │   │   │   └── useSearchPaints.test.ts
 │   │   │   ├── components/
-│   │   │   │   ├── BrandTile.tsx
+│   │   │   │   ├── BrandsView.tsx, BrandCategoriesView.tsx, PaintListView.tsx   # Explore's three levels
+│   │   │   │   ├── BrandTile.tsx                # + BrandTile.test.tsx
 │   │   │   │   ├── CategoryTile.tsx
-│   │   │   │   ├── PaintRow.tsx                 # the row Explore, Favorites and Existences all show
-│   │   │   │   ├── PaintFilterBar.tsx           # search, color chips, finish, availability, sort; state in the URL
-│   │   │   │   └── PaintRow.test.tsx
+│   │   │   │   ├── PaintRow.tsx                 # the row Explore, Favorites and Existences all show (+ test)
+│   │   │   │   ├── PaintFilterBar.tsx           # color chips, availability, brand, category, sort; state in the URL (+ test)
+│   │   │   │   ├── PaintDetailDialog.tsx        # bottles, barcodes, similar paints in other brands
+│   │   │   │   ├── SearchField.tsx, Swatch.tsx, LoadError.tsx
 │   │   │   └── types.ts
 │   │   ├── camera/                              # shared by camera-match and inventory (2 features → promoted, per the rule below)
 │   │   │   ├── hooks/useRearCamera.ts           # getUserMedia (rear camera), permission state, stop on unmount
@@ -157,25 +162,25 @@ One client-exposed variable, plus five server-only ones added alongside the toke
 
 ## Loading states
 
-Next.js App Router's `loading.tsx` file convention per route segment, paired with PrimeReact's `Skeleton` component — not a hand-rolled spinner:
+Next.js App Router's `loading.tsx` file convention per route segment, paired with shadcn/ui's `Skeleton` component — not a hand-rolled spinner:
 
 ```typescript
 // app/[locale]/(public)/recipes/[id]/loading.tsx
-import { Skeleton } from 'primereact/skeleton';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function RecipeDetailLoading() {
-  return <Skeleton width="100%" height="16rem" />;
+  return <Skeleton className="h-64 w-full rounded-xl" />;
 }
 ```
 
-PrimeReact's `Skeleton` takes `width`/`height` props directly (not a className), unlike shadcn's Tailwind-classed version — the shape still communicates the same thing (a full-width block roughly the size of the real content).
+The `Skeleton` is sized with Tailwind classes, shaped roughly like the real content (here a full-width card).
 
 Next.js renders this automatically while the route segment's server-side data fetch is in flight — no manual `isLoading` check needed at the page level. Inside a client component driven by TanStack Query instead (e.g. paint search results updating as the user types), the equivalent is the query's own `isPending`, rendering a `Skeleton` in place of the result list — same primitive, different trigger, since a `loading.tsx` only covers the initial route-level fetch, not every subsequent client-side query.
 
 ## Rules per folder
 
 - **`app/`** — routing only. A page component reads params/searchParams, maybe does a server-side fetch for non-interactive content, and renders components from `features/`. If a `page.tsx` has real business logic in it, that logic is in the wrong file.
-- **`components/`** — global and feature-agnostic *only*. Small by design: PrimeReact's own components are imported straight from the npm package (no vendored `ui/` subfolder the way shadcn required), so this folder holds only the hand-authored, genuinely app-wide compositions built on top of them — `theme-provider.tsx`, `theme-toggle.tsx`, `app-toast.tsx`. Same rule the backend applies to `Common/`: something moves here only once 2+ features genuinely need the identical component, never pre-emptively — see ["What's genuinely shared" in backend-architecture.md](../architecture/backend-architecture.md#whats-genuinely-shared-common-vs-what-looks-shared-but-isnt).
+- **`components/`** — global and feature-agnostic *only*. `components/ui/` holds the shadcn/ui components (generated, then ours to edit); the rest of the folder holds only the hand-authored, genuinely app-wide compositions built on them — `app-header.tsx`, `theme-toggle.tsx`, `locale-switcher.tsx`, `avatar-menu.tsx`. Same rule the backend applies to `Common/`: something moves here only once 2+ features genuinely need the identical component, never pre-emptively — see ["What's genuinely shared" in backend-architecture.md](../architecture/backend-architecture.md#whats-genuinely-shared-common-vs-what-looks-shared-but-isnt).
 - **`features/{domain}/`** — one folder per product domain, each self-contained: its own `api/` (TanStack Query hooks), `components/`, `schemas/` (Zod, where forms exist), and `store/` (Zustand, only where genuine client-only state exists — not every feature needs one; `paints/` and `favorites/` above don't). This is the same vertical-slice idea as the backend's `Features/{Area}/`, deliberately — a developer working on `recipes/` shouldn't need to open `favorites/` or `admin/` to finish a change. Feature folders here roughly mirror the backend's slices (`paints`, `recipes`, `admin`) but aren't required to match 1:1 — `camera-match` and `favorites` are frontend-only groupings because they're distinct enough UI concerns even though both call into the backend's `Paints` slices.
 - **`lib/`** — one file per third-party SDK, initialization only (client construction, interceptors, config). Not a dumping ground for logic — a hook that *uses* `lib/signalr.ts` belongs in the relevant feature's `api/` folder, not in `lib/` itself.
 - **`utils/`** — pure functions, no SDK imports, no side effects. If it needs to import something from `lib/`, it's not a utility, it belongs in a feature.
