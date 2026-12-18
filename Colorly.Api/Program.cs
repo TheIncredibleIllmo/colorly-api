@@ -1,5 +1,4 @@
 using System.Data;
-using Asp.Versioning;
 using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.ErrorHandling;

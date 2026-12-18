@@ -1,6 +1,5 @@
 using System.Data;
 using Colorly.Core;
-using JasperFx.CodeGeneration.Model;
 using Microsoft.Data.SqlClient;
 using Wolverine;
 using Wolverine.AzureServiceBus;

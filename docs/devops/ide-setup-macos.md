@@ -21,7 +21,10 @@ The closest thing to a literal "Visual Studio-like" full IDE experience on macOS
 ## Prerequisites
 
 ```
-.NET 10 SDK           — brew install --cask dotnet-sdk  (or the official installer)
+.NET 10 SDK           — 10.0.400 or newer: global.json pins it, and C# Dev Kit 11.x refuses an older SDK
+                         ("C# Doctor" reports it, and IntelliSense loses the analyzers). brew install --cask dotnet-sdk@10
+                         (or the official installer). Without admin rights: dotnet-install.sh --version <x> --install-dir ~/.dotnet,
+                         then set "dotnet.projectSdkPath" to ~/.dotnet/dotnet in your user settings (not in the repo) and reload the window
 Node.js 20+           — brew install node  (for the Next.js frontend, i.e. only needed if colorly-web is also cloned — see below)
 Docker Desktop        — required: Aspire's SQL Server, Redis, Service Bus emulator, and Seq
                          resources all run as containers (see docs/architecture/dotnet-aspire.md).

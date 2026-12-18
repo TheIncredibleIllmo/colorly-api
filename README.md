@@ -4,7 +4,7 @@ Backend, database and infrastructure for Colorly. Design docs: [docs/README.md](
 
 ## Running locally
 
-Needs the .NET 10 SDK, Docker and Azure Functions Core Tools (`npm i -g azure-functions-core-tools@4`, or Homebrew).
+Needs the .NET 10 SDK 10.0.400 or newer (`global.json` pins it; the C# Dev Kit also refuses an older one), Docker and Azure Functions Core Tools (`npm i -g azure-functions-core-tools@4`, or Homebrew).
 
 ```bash
 dotnet run --project Colorly.AppHost

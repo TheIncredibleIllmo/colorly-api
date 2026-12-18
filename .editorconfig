@@ -14,6 +14,7 @@ dotnet_style_qualification_for_field = false:suggestion
 csharp_style_var_for_built_in_types = true:suggestion
 dotnet_diagnostic.CS8600.severity = warning
 dotnet_diagnostic.CS8602.severity = warning
+dotnet_diagnostic.IDE0005.severity = warning
 
 [*.sql]
 indent_size = 4
