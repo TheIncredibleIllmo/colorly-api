@@ -17,6 +17,22 @@ public class CatalogTests(DatabaseFixture database) : DatabaseTest(database)
     }
 
     [Fact]
+    public void Brand_categories_are_distinct_sorted_and_only_from_paints_still_in_the_catalog()
+    {
+        var vallejo = BrandId("vallejo");
+        UpsertPaint(vallejo, "White", (255, 255, 255), code: "70.951", category: "Model Color");
+        UpsertPaint(vallejo, "Black", (0, 0, 0), code: "70.950", category: "Model Color");
+        UpsertPaint(vallejo, "Clear", (250, 250, 250), code: "72.002", category: "Inks");
+        UpsertPaint(vallejo, "Plain", (1, 2, 3), code: "99.1");
+        var gone = UpsertPaint(vallejo, "Old", (1, 1, 1), code: "1", category: "Retired Range");
+        Admin.Execute("UPDATE Paints SET IsDeleted = 1 WHERE Id = @gone", new { gone });
+
+        Assert.Equal(["Inks", "Model Color"],
+            Query("sp_ListBrandCategories", new { BrandId = vallejo }).Select(c => (string)c.Category));
+        Assert.Empty(Query("sp_ListBrandCategories", new { BrandId = BrandId("citadel") }));
+    }
+
+    [Fact]
     public void Upsert_matches_on_the_normalized_brand_code()
     {
         var vallejo = BrandId("vallejo");

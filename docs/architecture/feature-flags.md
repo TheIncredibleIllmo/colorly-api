@@ -86,7 +86,7 @@ A sentinel key (`Sentinel`) is watched with a short cache expiration (30s); the 
 
 ## Local development
 
-> **Current implementation:** `Microsoft.FeatureManagement` is wired to the `FeatureManagement` section of the committed `Colorly.Api/appsettings.json`, which holds `RecipeConversion.Enabled` (the only flag in use). The convert handler checks it through `IFeatureManager` and answers 503 when it is off. Azure App Configuration, the `/api/v1/feature-flags` endpoint and the other flags are not built.
+> **Current implementation:** `Microsoft.FeatureManagement` is wired to the `FeatureManagement` section of the committed `Colorly.Api/appsettings.json`, which holds all three flags (`RecipeConversion.Enabled` on, the other two off). The convert handler checks `RecipeConversion.Enabled` through `IFeatureManager` and answers 503 when it is off. `GET /api/v1/feature-flags` is built (`Features/FeatureFlags/`): anonymous, no database, and it returns every flag in `Flags.Names` as a name → boolean map, so a flag missing from configuration reads `false` and a key nobody listed is never shown. Adding a flag means adding it to `Flags.Names` and to `FeatureFlagsDto` together. Azure App Configuration is not built.
 
 Local development reads flags from **`appsettings.json`**, not from Azure App Configuration. `Microsoft.FeatureManagement` reads the `FeatureManagement` configuration section regardless of which provider filled it, so handler code, `IFeatureManager` calls and the `/api/v1/feature-flags` endpoint are identical locally and in Azure; only the source of the values differs:
 
