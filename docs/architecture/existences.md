@@ -31,7 +31,7 @@ The list shows one row per owned paint, newest added first. It can be filtered a
 - Tapping a row opens the same paint detail `Sidebar`/`Dialog` as the catalog (equivalents in other brands included).
 - Screen-level details (states, empty list, desktop) are in [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md#11-existences--localeexistences-authenticated).
 
-**One row per paint, no quantity.** A paint is either in your Existences or not; scanning a paint you already have says "Already in your Existences" instead of adding a duplicate. Counting pots ("I have 3 Leadbelchers") is a small later addition (a `Quantity` column) if users ask for it.
+**One row per paint, with a count.** A paint is either in your Existences or not, and the row says how many pots you own (`Quantity`, 1 to 999, one by default): "1 Shiny Skin, 2 Off-White, 1 Khaki". Scanning a paint you already have says "Already in your Existences" and leaves the count alone; the list shows the count and lets the user change it (`PUT /users/me/inventory/{paintId}?quantity=N`).
 
 Paints can be added three ways: **scan** (phone), **type the code** (any device), or **"Add to Existences"** from a paint's detail in the catalog.
 

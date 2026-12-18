@@ -44,6 +44,9 @@ public sealed record InventoryItemDto
     public required bool IsDiscontinued { get; init; }
     public required bool IsFavorite { get; init; }
     public required DateTime AddedAt { get; init; }
+
+    /// <summary>How many pots of this paint you own.</summary>
+    public required int Quantity { get; init; }
 }
 
 public sealed record PaginatedInventory(IReadOnlyList<InventoryItemDto> Items, int Total);
