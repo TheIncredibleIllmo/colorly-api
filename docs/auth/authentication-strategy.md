@@ -27,7 +27,7 @@ A browser test cannot use the Microsoft-hosted sign-in page (it asks for a real 
 - In any other environment the key is ignored, and a key shorter than 32 characters stops the API from starting. The test project has tests for both.
 - While the key is set the API does not accept Entra tokens, so unset it to sign in with a real account.
 
-The web side of this (how the app mints the token and the session) is in [colorly-web e2e](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/e2e-testing.md).
+The web side of this (how the app mints the token and the session) is in [colorly-web e2e](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/e2e-testing.md), and the tests that use it are in the [colorly-e2e](https://github.com/TheIncredibleIllmo/colorly-e2e/blob/main/docs/running-the-tests.md) repo.
 
 ## Sign-in methods by phase
 
