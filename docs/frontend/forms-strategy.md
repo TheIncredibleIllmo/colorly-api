@@ -6,23 +6,26 @@ Was folded into [validation-strategy.md](validation-strategy.md) as a supporting
 
 Every form that mutates data — create/edit recipe, admin create/edit paint, assign a role — uses React Hook Form for field state, submission, and error display. Not a new choice: this reaffirms and details what [validation-strategy.md](validation-strategy.md) already assumed a resolver for.
 
-Why React Hook Form specifically (PrimeReact, the current component library — see [ui-styling-strategy.md](ui-styling-strategy.md) — has no opinion on form state management the way shadcn's `<Form>` did, so this choice stands on its own merits, not "it's what the component library expects"):
+Why React Hook Form specifically (shadcn/ui, the component library — see [ui-styling-strategy.md](ui-styling-strategy.md) — documents its `Field` components with React Hook Form, but the choice stands on its own merits):
 
 - **Uncontrolled by default** — fields register via a ref, not a controlled `value`/`onChange` pair re-rendering the whole form on every keystroke. Matters concretely for the Create Recipe form: it has a dynamic, unbounded list of ingredient rows, and a controlled implementation re-renders every row on every field's keystroke anywhere in the form.
 - **`useFieldArray`** — the actual reason RHF was picked over "just `useState` a form object": recipe ingredients are an add/remove/reorder list, which is exactly what `useFieldArray` is for, and hand-rolling that on top of plain `useState` means reimplementing part of what RHF already does correctly (stable keys across reorders, in particular).
-- **`zodResolver`** — validation stays entirely in the Zod schema (see [validation-strategy.md](validation-strategy.md)); React Hook Form never duplicates a validation rule, it only asks the resolver "is this valid" and hands the resulting error back through `fieldState.error` for the field to render (see the `p-error` convention below).
+- **`zodResolver`** — validation stays entirely in the Zod schema (see [validation-strategy.md](validation-strategy.md)); React Hook Form never duplicates a validation rule, it only asks the resolver "is this valid" and hands the resulting error back through `fieldState.error` for the field to render (see the error display convention below).
 
 ## Full example: Create Recipe form with a dynamic ingredient list
 
 ```typescript
 // features/recipes/components/CreateRecipeForm.tsx
-import { useForm, useFieldArray, Controller } from 'react-hook-form';
+'use client';
+
 import { zodResolver } from '@hookform/resolvers/zod';
-import { classNames } from 'primereact/utils';
-import { createRecipeSchema, type CreateRecipeFormValues } from '../schemas/createRecipeSchema';
+import { LoaderCircleIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { Controller, useFieldArray, useForm } from 'react-hook-form';
+import { Button } from '@/components/ui/button';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { useCreateRecipe } from '../api/useCreateRecipe'; // TanStack Query mutation — see state-management-strategy.md
-import { Button } from 'primereact/button';
-import { InputText } from 'primereact/inputtext';
+import { createRecipeSchema, type CreateRecipeFormValues } from '../schemas/createRecipeSchema';
 
 export function CreateRecipeForm() {
   const form = useForm<CreateRecipeFormValues>({
@@ -40,46 +43,49 @@ export function CreateRecipeForm() {
   const onSubmit = form.handleSubmit((values) => createRecipe.mutate(values));
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-column gap-4">
+    <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <Controller
         control={form.control}
         name="name"
         render={({ field, fieldState }) => (
-          <div className="flex flex-column gap-1">
-            <label htmlFor={field.name} className={classNames({ 'p-error': fieldState.invalid })}>Recipe name</label>
-            <InputText id={field.name} {...field} className={classNames({ 'p-invalid': fieldState.invalid })} />
-            {fieldState.error && <small className="p-error">{fieldState.error.message}</small>}
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor={field.name}>Recipe name</FieldLabel>
+            <Input id={field.name} {...field} aria-invalid={fieldState.invalid} />
             {/* renders whatever createRecipeSchema rejected, e.g. "Name is required" */}
-          </div>
+            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+          </Field>
         )}
       />
 
-      {fields.map((field, index) => (
-        <div key={field.id} className="flex gap-2 align-items-center">
+      {fields.map((row, index) => (
+        <div key={row.id} className="flex items-center gap-2">
           <Controller
             control={form.control}
             name={`ingredients.${index}.ratio`}
             render={({ field, fieldState }) => (
-              <InputText
-                type="number" step="0.01" {...field}
-                className={classNames({ 'p-invalid': fieldState.invalid })}
-              />
+              <Input type="number" step="0.01" {...field} aria-invalid={fieldState.invalid} />
             )}
           />
-          <Button type="button" text onClick={() => remove(index)}>Remove</Button>
+          <Button type="button" variant="ghost" size="icon" aria-label="Remove" onClick={() => remove(index)}>
+            <Trash2Icon />
+          </Button>
         </div>
       ))}
       {/* the schema's cross-field .refine() (ratios sum to 1.0) surfaces on the "ingredients" path —
           rendered once, near the Add button, not per-row */}
       {form.formState.errors.ingredients?.root && (
-        <small className="p-error">{form.formState.errors.ingredients.root.message}</small>
+        <FieldError>{form.formState.errors.ingredients.root.message}</FieldError>
       )}
 
-      <Button type="button" outlined onClick={() => append({ paintId: 0, ratio: 0, order: fields.length })}>
+      <Button type="button" variant="outline" onClick={() => append({ paintId: 0, ratio: 0, order: fields.length })}>
+        <PlusIcon data-icon="inline-start" />
         Add paint
       </Button>
 
-      <Button type="submit" loading={createRecipe.isPending}>Save recipe</Button>
+      <Button type="submit" disabled={createRecipe.isPending}>
+        {createRecipe.isPending && <LoaderCircleIcon data-icon="inline-start" className="animate-spin" />}
+        Save recipe
+      </Button>
     </form>
   );
 }
@@ -89,7 +95,7 @@ Submission hands off to `useCreateRecipe()` — a plain TanStack Query `useMutat
 
 ## Error display convention
 
-Every field is wrapped in a `Controller`, whose `render` prop hands back both `field` (value/onChange/ref, spread onto the PrimeReact input) and `fieldState` (per-field validation state) — no manual `errors.name?.message` plumbing, since `fieldState.error` already carries exactly this field's Zod rejection. The convention is always the same pair of classes: `p-invalid` on the input itself (red border), `p-error` on the label and the `<small>` error text below it (red text) — both PrimeReact theme classes, not custom CSS. The one exception is a schema-level `.refine()` (like the ratio-sum check), which doesn't belong to a single field, so it's read explicitly off `form.formState.errors.ingredients?.root?.message` and rendered once, near the relevant UI, as shown above.
+Every field is wrapped in a `Controller`, whose `render` prop hands back both `field` (value/onChange/ref, spread onto the shadcn input) and `fieldState` (per-field validation state) — no manual `errors.name?.message` plumbing, since `fieldState.error` already carries exactly this field's Zod rejection. The convention is always the same: the field sits in shadcn's `Field` with `data-invalid` (the label turns `destructive`), the control gets `aria-invalid` (red border and ring, from the component's own `aria-invalid:` styles, which screen readers also announce), and `FieldError` below it shows the message. No custom CSS. The one exception is a schema-level `.refine()` (like the ratio-sum check), which doesn't belong to a single field, so it's read explicitly off `form.formState.errors.ingredients?.root?.message` and rendered once, near the relevant UI, as shown above.
 
 ## What doesn't use React Hook Form
 

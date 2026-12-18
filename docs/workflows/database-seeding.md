@@ -1,6 +1,6 @@
 # Workflow: Populate Paint Database (Admin/Setup)
 
-Admin only. An Admin uploads a CSV of paints on the **Import** tab of the Admin dashboard (avatar menu → Admin → Import, see [admin.md](admin.md)); the API splits it into batches on the `catalog-import` queue and an Azure Function imports them row by row. **A bad row never stops the import**: its line number and reason are recorded, and the other rows carry on. See [messaging.md](../architecture/messaging.md).
+Admin only. An Admin uploads a CSV of paints on the **Import** tab of the Admin dashboard (Admin in the top bar → Import, see [admin.md](admin.md)); the API splits it into batches on the `catalog-import` queue and an Azure Function imports them row by row. **A bad row never stops the import**: its line number and reason are recorded, and the other rows carry on. See [messaging.md](../architecture/messaging.md).
 
 ```mermaid
 sequenceDiagram

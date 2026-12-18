@@ -77,29 +77,32 @@ This is a deliberate scope call, not an oversight: a backend-persisted flag (a `
 
 A menu item, not a hidden gesture — discoverable from wherever the app's help/profile menu already lives:
 
-PrimeReact's `Menu` (used for the account/avatar dropdown, per [ui-styling-strategy.md](ui-styling-strategy.md)) takes a declarative `model` array of `MenuItem` objects rather than JSX children the way shadcn's `DropdownMenuItem` did — so instead of a standalone component rendering a menu item, this is a small hook contributing one entry to that array:
+The account/avatar menu is shadcn/ui's `DropdownMenu` (per [ui-styling-strategy.md](ui-styling-strategy.md)), whose items are JSX children, so the replay entry is a small component:
 
 ```typescript
-// features/onboarding/useReplayTourMenuItem.ts
-import { useNextStep } from 'nextstepjs';
-import { useOnboardingStore } from './store/useOnboardingStore';
+// features/onboarding/components/ReplayTourMenuItem.tsx
+'use client';
+import { RotateCwIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import type { MenuItem } from 'primereact/menuitem';
+import { useNextStep } from 'nextstepjs';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { useOnboardingStore } from '../store/useOnboardingStore';
 
-export function useReplayTourMenuItem(): MenuItem {
+export function ReplayTourMenuItem() {
   const { startNextStep } = useNextStep();
   const reset = useOnboardingStore((s) => s.reset);
   const t = useTranslations('onboarding');
 
-  return {
-    label: t('replayTour'),
-    icon: 'pi pi-refresh',
-    command: () => { reset(); startNextStep('mainTour'); },
-  };
+  return (
+    <DropdownMenuItem onClick={() => { reset(); startNextStep('mainTour'); }}>
+      <RotateCwIcon />
+      {t('replayTour')}
+    </DropdownMenuItem>
+  );
 }
 ```
 
-The account/avatar `Menu`'s own `model` array spreads this in alongside Profile/My Recipes/Sign out. Calling `reset()` isn't strictly required for `startNextStep()` to work (it starts the tour regardless of stored state), but it keeps the store's `hasCompletedTour` flag honest — otherwise a user who replays the tour and then reloads mid-tour would have a stale "completed" flag from before the replay.
+The avatar menu renders it alongside Account settings, My Recipes and Sign out. Calling `reset()` isn't strictly required for `startNextStep()` to work (it starts the tour regardless of stored state), but it keeps the store's `hasCompletedTour` flag honest — otherwise a user who replays the tour and then reloads mid-tour would have a stale "completed" flag from before the replay.
 
 ## Trigger on app load
 
@@ -129,18 +132,19 @@ Mounted once in `(authenticated)/layout.tsx` alongside the provider above. Runs 
 Steps target the app's core value props from the MVP doc's feature list, not every UI element — a tour that points at everything teaches nothing:
 
 ```typescript
-// features/onboarding/tourSteps.ts
+// features/onboarding/tourSteps.tsx
+import { BookOpenIcon, CameraIcon, CompassIcon, HeartIcon, PackageIcon } from 'lucide-react';
 import type { Tour } from 'nextstepjs';
 
 export const mainTourSteps: Tour[] = [
   {
     tour: 'mainTour',
     steps: [
-      { icon: 'pi pi-compass', title: 'onboarding.explore.title', content: 'onboarding.explore.content', selector: '#explore-nav', side: 'bottom' }, // the Explore tab; its search box is #paint-search
-      { icon: 'pi pi-camera', title: 'onboarding.match.title', content: 'onboarding.match.content', selector: '#camera-match-nav', side: 'bottom' },
-      { icon: 'pi pi-book', title: 'onboarding.recipes.title', content: 'onboarding.recipes.content', selector: '#create-recipe-button', side: 'left' },
-      { icon: 'pi pi-box', title: 'onboarding.existences.title', content: 'onboarding.existences.content', selector: '#existences-nav', side: 'top' },
-      { icon: 'pi pi-heart', title: 'onboarding.favorites.title', content: 'onboarding.favorites.content', selector: '#favorites-nav', side: 'bottom' },
+      { icon: <CompassIcon />, title: 'onboarding.explore.title', content: 'onboarding.explore.content', selector: '#explore-nav', side: 'bottom' }, // the Explore tab; its search box is #paint-search
+      { icon: <CameraIcon />, title: 'onboarding.match.title', content: 'onboarding.match.content', selector: '#camera-match-nav', side: 'bottom' },
+      { icon: <BookOpenIcon />, title: 'onboarding.recipes.title', content: 'onboarding.recipes.content', selector: '#create-recipe-button', side: 'left' },
+      { icon: <PackageIcon />, title: 'onboarding.existences.title', content: 'onboarding.existences.content', selector: '#existences-nav', side: 'top' },
+      { icon: <HeartIcon />, title: 'onboarding.favorites.title', content: 'onboarding.favorites.content', selector: '#favorites-nav', side: 'bottom' },
     ],
   },
 ];
@@ -148,7 +152,7 @@ export const mainTourSteps: Tour[] = [
 
 `title`/`content` hold **message keys**, not literal strings — resolved through `next-intl` inside `TourCard` (the custom `cardComponent` passed to `<NextStep>` above), the same pattern [localization-strategy.md](i18n/localization-strategy.md) already uses for the rest of the UI. Tour copy is application chrome, exactly the category that doc says gets translated.
 
-**`icon` holds a PrimeIcons class, not an emoji** — a previous version of this snippet used a literal emoji character per step (and one step used `🎨`, which isn't even in [mvp-mockup-spec.md](mvp-mockup-spec.md#icon-mapping)'s icon mapping at all). `TourCard` renders it as `<i className={step.icon} />`, same as every other icon in the app; each step now reuses the *exact same* PrimeIcons class as the nav element it's pointing at (`pi-search`, `pi-camera`, `pi-book`, `pi-box`, `pi-heart`), reinforcing the connection between the tour and the persistent nav rather than teaching a one-off glyph the tour invented for itself. NextStep's `Tour`/step type accepts `icon` as a `ReactNode`, so a PrimeIcons `<i>` element (or the class string `TourCard` turns into one) satisfies its type without a fork or workaround.
+**`icon` holds a Lucide icon, not an emoji** — a previous version of this snippet used a literal emoji character per step (and one step used `🎨`, which isn't even in [mvp-mockup-spec.md](mvp-mockup-spec.md#icon-mapping)'s icon mapping at all). Each step reuses the *exact same* Lucide icon as the nav element it points at (`compass`, `camera`, `book-open`, `package`, `heart`), reinforcing the connection between the tour and the persistent nav rather than teaching a one-off glyph the tour invented for itself. NextStep's step type accepts `icon` as a `ReactNode`, so the Lucide component goes straight in (which is why the file is `tourSteps.tsx`).
 
 ```json
 // messages/en.json (excerpt)
