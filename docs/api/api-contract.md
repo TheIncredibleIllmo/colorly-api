@@ -1481,7 +1481,9 @@ components:
           description: Read-only copy of the Entra External ID email, refreshed at sign-in; null if the token carried no email claim. PII — UserDto is only returned by Admin endpoints. See docs/auth/authentication-strategy.md
         role:
           type: string
+          nullable: true
           enum: [Painter, Admin]
+          description: Read from Entra through Microsoft Graph (the app does not store it). Null when Graph is not configured or not reachable.
         avatarUrlSmall:
           type: string
           nullable: true

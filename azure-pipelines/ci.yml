@@ -12,15 +12,23 @@ pool:
   vmImage: ubuntu-latest # x64 with Docker, which the database tests need
 
 steps:
-  # The hosted image has little free disk, and the test containers (SQL Server, the Service Bus emulator, Meilisearch,
-  # Flyway) pull several GB of images. These preinstalled tools are ones this build never uses.
+  # Started in the background, so they overlap the SDK install and the build instead of adding to them:
+  # - the test images (SQL Server, the Service Bus emulator, Flyway, Meilisearch), several GB to download;
+  # - removing preinstalled tools this build never uses, since the hosted image has little free disk (about a minute).
+  # Keep the image list in step with DatabaseFixture and MeilisearchFixture; one that is missing here is pulled by the
+  # tests instead, so a stale list is slower, not broken.
   - script: |
       echo "Before:"; df -h /
-      sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/share/boost /usr/share/swift \
-        /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/local/share/powershell /usr/local/share/chromium || true
-      sudo docker image prune --all --force || true
-      echo "After:"; df -h /
-    displayName: Free disk space for the test containers
+      pids="$(Agent.TempDirectory)/background-pids"
+      for image in mcr.microsoft.com/mssql/server:2022-latest mcr.microsoft.com/azure-messaging/servicebus-emulator:latest \
+                   flyway/flyway:13.15.0 getmeili/meilisearch:v1.11; do
+        nohup docker pull --quiet "$image" > /dev/null 2>&1 &
+        echo $! >> "$pids"
+      done
+      nohup sudo rm -rf /usr/local/lib/android /opt/ghc /usr/local/share/boost /usr/share/swift \
+        /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/local/share/powershell /usr/local/share/chromium > /dev/null 2>&1 &
+      echo $! >> "$pids"
+    displayName: Start the image pulls and disk cleanup
 
   - task: UseDotNet@2
     displayName: Install .NET SDK
@@ -30,8 +38,35 @@ steps:
   - script: ./scripts/build.sh
     displayName: Build (warnings are errors) and format check
 
-  - script: ./scripts/test.sh --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx
-    displayName: Tests
+  # The API and its tests load Wolverine's handler code from Colorly.Api/Internal/Generated instead of compiling it at
+  # startup, so it must match the handlers.
+  - script: |
+      ./scripts/codegen.sh Release
+      if [ -n "$(git status --porcelain -- Colorly.Api/Internal)" ]; then
+        git status --short -- Colorly.Api/Internal
+        echo "##vso[task.logissue type=error]The generated handler code is out of date: run ./scripts/codegen.sh and commit Colorly.Api/Internal."
+        exit 1
+      fi
+    displayName: Check the generated handler code is current
+
+  # build.sh built Release, so the tests run that build (--no-build). Two steps, so a hang shows which half it is in;
+  # a step that passes its timeout is stuck, not slow.
+  - script: dotnet test --project tests/Colorly.Api.Tests --configuration Release --no-build --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx
+    displayName: Unit tests
+    timeoutInMinutes: 5
+
+  - script: |
+      while read -r pid; do
+        while ps -p "$pid" > /dev/null; do sleep 2; done
+      done < "$(Agent.TempDirectory)/background-pids"
+      df -h /
+      docker images
+    displayName: Wait for the image pulls and disk cleanup
+    timeoutInMinutes: 10
+
+  - script: dotnet test --project tests/Colorly.Api.IntegrationTests --configuration Release --no-build --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx
+    displayName: Integration tests
+    timeoutInMinutes: 10
 
   # Shows what the agent had left, so a low-disk or low-memory warning can be traced to a cause.
   - script: |

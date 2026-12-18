@@ -1,5 +1,7 @@
 # User Profile Photos: Azure Blob Storage
 
+> **Current implementation:** `POST /api/v1/users/me/avatar` is built (`Features/Users/UploadProfilePhoto.cs`, `Common/Avatars/`). Differences from the sketch below: the image library is **SkiaSharp** (MIT), not ImageSharp, whose current license is not free for every use (check it before switching back); the check reads the file's first bytes (JPEG, PNG, WebP), the size (1 KB to 5 MB) and the dimensions (200 to 10,000 pixels a side); a photo is cut to a square from the middle and turned upright from its EXIF orientation; and the blobs are `{userId}/{uploadId}-sm.webp` and `-md.webp` in the `avatars` container, with `Users.AvatarPath` = `avatars/{userId}/{uploadId}`. The API gets a storage account from the connection string `avatars` (the AppHost passes the storage emulator's) or from `Avatars:ServiceUri` with its managed identity; with neither, uploading answers 503 and the rest of the API works. The `avatar-upload` rate limit is 5 a minute per user. Erasing an account deletes the photos too. The Terraform module and the managed-identity role assignment below are not built.
+
 New MVP feature: a user can upload a profile photo. Scoped deliberately narrow per the ask — "something that represents the user identity, nothing fancy" — this is not a photo-sharing feature, so the design below optimizes for small, cheap, and simple over flexible.
 
 ## Decision: Azure Blob Storage, a dedicated storage account — not the Functions storage account

@@ -1,4 +1,5 @@
 using System.Data;
+using Colorly.Api.Common.Avatars;
 using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Cors;
 using Colorly.Api.Common.Endpoints;
@@ -11,6 +12,7 @@ using Colorly.Api.Common.Wolverine;
 using Colorly.Api.Features.System;
 using Colorly.Core;
 using Colorly.Core.Search;
+using JasperFx;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FeatureManagement;
@@ -20,25 +22,27 @@ using Wolverine;
 var builder = WebApplication.CreateBuilder(args);
 
 // The AppHost injects the connection string; see docs/architecture/dotnet-aspire.md.
+// How long a dependency that does not answer may hold /health/ready.
+var healthTimeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("HealthChecks:TimeoutSeconds", 5));
 builder.Services.AddHealthChecks()
     .AddSqlServer(
         services => services.GetRequiredService<IConfiguration>().GetConnectionString("ColorlyDb")
             ?? throw new InvalidOperationException("Connection string 'ColorlyDb' is not configured."),
         name: "database",
         tags: ["ready"],
-        timeout: TimeSpan.FromSeconds(5))
+        timeout: healthTimeout)
     .AddAzureServiceBusQueue(
         services => services.GetRequiredService<IConfiguration>().GetConnectionString("servicebus")!,
         _ => CatalogImportQueue.Name,
         options => options.UsePeekMode = true, // reads the queue without needing management rights
         name: "servicebus",
         tags: ["ready"],
-        timeout: TimeSpan.FromSeconds(5));
+        timeout: healthTimeout);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IDbConnection>(services =>
     new SqlConnection(services.GetRequiredService<IConfiguration>().GetConnectionString("ColorlyDb")));
-builder.Host.UseWolverine(options => WolverineSetup.Configure(options, builder.Configuration));
+builder.Host.UseWolverine(options => WolverineSetup.Configure(options, builder.Configuration, builder.Environment));
 
 builder.Services.AddApiVersioning(options => options.ReportApiVersions = true)
     .AddApiExplorer(options =>
@@ -52,6 +56,8 @@ builder.AddColorlyCors();
 builder.AddColorlyAuthentication();
 builder.Services.AddColorlyRateLimiting();
 builder.Services.AddCatalogCache(builder.Configuration); // see docs/architecture/caching-strategy.md
+builder.Services.AddAvatarStore(builder.Configuration);   // profile photos, see docs/architecture/user-avatar-storage.md
+builder.Services.AddIdentityAdmin(builder.Configuration); // roles and account deletion through Microsoft Graph
 
 // Flags come from the FeatureManagement section of appsettings.json; see docs/architecture/feature-flags.md.
 builder.Services.AddFeatureManagement();
@@ -97,4 +103,11 @@ app.MapHealthEndpoints();
 app.MapVersionEndpoint();
 app.MapEndpoints(typeof(Program).Assembly);
 
-app.Run();
+// Given a command such as `codegen write`, runs that JasperFx command instead of the app (see
+// docs/architecture/backend-architecture.md). Only then: the command runner scans every assembly in the output folder,
+// and the test host passes only options (--name=value).
+if (args is [var command, ..] && !command.StartsWith('-'))
+    return await app.RunJasperFxCommands(args);
+
+await app.RunAsync();
+return 0;

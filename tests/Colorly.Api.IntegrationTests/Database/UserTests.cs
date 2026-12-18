@@ -98,4 +98,39 @@ public class UserTests(DatabaseFixture database) : DatabaseTest(database)
         Assert.Equal(1, Count("UserPaintInventory WHERE UserId = 'user-2'"));
         Assert.Equal(1, Count("vw_ActiveRecipes WHERE UserId = 'user-2'"));
     }
+
+    [Fact]
+    public void Search_finds_suspended_and_erased_users_too_and_pages_newest_first()
+    {
+        AddUser("user-1", "one@test.invalid", "Alice");
+        AddUser("user-2", "two@test.invalid", "Bob");
+        AddUser("user-3", "three@test.invalid", "Carol");
+        Execute("sp_SuspendUser", new { UserId = "user-2", SuspendedBy = "user-1" });
+        Execute("sp_EraseUser", new { UserId = "user-3" });
+
+        Assert.Equal(3, Query("sp_SearchUsers", new { Q = (string?)null, Skip = 0, Take = 20 }).Count);
+        Assert.Equal(["user-2"], Query("sp_SearchUsers", new { Q = "bob", Skip = 0, Take = 20 }).Select(u => (string)u.Id));
+        Assert.Equal(["user-1"], Query("sp_SearchUsers", new { Q = "one@test", Skip = 0, Take = 20 }).Select(u => (string)u.Id));
+        Assert.Single(Query("sp_SearchUsers", new { Q = "  ", Skip = 2, Take = 20 }));
+        Assert.Empty(Query("sp_SearchUsers", new { Q = "%", Skip = 0, Take = 20 })); // a wildcard is plain text
+    }
+
+    [Fact]
+    public void GetUserById_returns_the_user_even_when_suspended_and_nothing_for_an_unknown_id()
+    {
+        AddUser("user-1", "one@test.invalid", "Alice");
+        Execute("sp_SuspendUser", new { UserId = "user-1", SuspendedBy = "user-1" });
+
+        Assert.True((bool)Query("sp_GetUserById", new { UserId = "user-1" }).Single().IsDeleted);
+        Assert.Empty(Query("sp_GetUserById", new { UserId = "nobody" }));
+    }
+
+    [Fact]
+    public void Suspend_says_how_many_users_it_suspended()
+    {
+        AddUser("user-1");
+
+        Assert.Equal(1, (int)Query("sp_SuspendUser", new { UserId = "user-1", SuspendedBy = "user-1" }).Single().Suspended);
+        Assert.Equal(0, (int)Query("sp_SuspendUser", new { UserId = "nobody", SuspendedBy = "user-1" }).Single().Suspended);
+    }
 }

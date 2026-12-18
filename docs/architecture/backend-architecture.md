@@ -425,12 +425,13 @@ public static class WolverineSetup
         opts.Policies.OnException<SqlException>()
             .RetryWithCooldown(50.Milliseconds(), 100.Milliseconds(), 250.Milliseconds());
 
-        // 3. The IDbConnection registration in Program.cs is a lambda — see "Wolverine codegen caveat".
+        // 3. The IDbConnection registration in Program.cs is a lambda — see "Wolverine codegen caveat". Services whose
+        //    lifetime depends on configuration (IPaintSearch, IIdentityAdmin, IAvatarStore, ITextReader) are also
+        //    resolved by service location, so the pre-generated code below works with either registration.
         opts.CodeGeneration.AlwaysUseServiceLocationFor<IDbConnection>();
 
-        // 4. Production: pre-generate handler code at build time (see below) instead of compiling at first use.
-        if (!env.IsDevelopment())
-            opts.CodeGeneration.TypeLoadMode = TypeLoadMode.Static;
+        // 4. Pre-generated handler code (see below) instead of compiling at startup. Wolverine:TypeLoadMode overrides it.
+        opts.CodeGeneration.TypeLoadMode = env.IsDevelopment() ? TypeLoadMode.Auto : TypeLoadMode.Static;
     }
 }
 ```
@@ -447,7 +448,12 @@ Handlers are discovered from the application assembly automatically; there is no
 
 **PII rule (unchanged in spirit)**: never log a whole command or query object. A future edit that enables message-body logging, adds a middleware that logs `{@Message}`, or adds `Log.Information("Handling {@Request}", message)` would write `Users.Email`/`Username` into Seq/Application Insights for `CreateRecipeCommand`, `AssignRoleCommand`, etc. Log the message **type name** and named non-PII fields (`message.RecipeId`, not `message`). Any custom Wolverine middleware added later follows the same rule, and the `dotnet-modernization-reviewer` agent checks for it.
 
-**Pre-generated code in production.** By default (`TypeLoadMode.Dynamic`) Wolverine compiles handler adapters with Roslyn on first use, which is fine in development and a cold-start cost in production. CI runs `dotnet run -- codegen write` in the build stage (the generated sources land in `Internal/Generated/WolverineHandlers` and compile into the assembly), and production runs with `TypeLoadMode.Static`, with `AssertAllPreGeneratedTypesExist` enabled so a missing pre-generated handler fails at startup instead of silently compiling at runtime. See [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md).
+**Pre-generated handler code.** By default (`TypeLoadMode.Dynamic`) Wolverine compiles handler adapters with Roslyn in every host it starts. That is a cold-start cost in production, and in the integration tests, which start a host per test, it took several GB of memory that is never freed and made CI crawl. So the generated sources are committed in `Colorly.Api/Internal/Generated/WolverineHandlers` and compile into the assembly:
+
+- `./scripts/codegen.sh` rewrites them; run it after adding a handler or changing what one takes, and commit the result. It runs `dotnet run --project Colorly.Api -- codegen write` (`Program.cs` runs a JasperFx command instead of the app only when the first argument is a command, not an option).
+- Production and the integration tests use `TypeLoadMode.Static`: a handler with no generated code fails at startup, or in its test.
+- Development (the AppHost) uses `TypeLoadMode.Auto`: missing code is compiled and also written to `Internal/Generated`, ready to commit.
+- CI runs `./scripts/codegen.sh` after the build and fails if `Colorly.Api/Internal` changed. See [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md).
 
 ## Error handling: the Result pattern
 
