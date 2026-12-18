@@ -4,7 +4,8 @@ namespace Colorly.Core;
 public sealed record CatalogRow(
     int RowNumber, string Brand, string Name, string BrandCode, string Barcode,
     string RgbR, string RgbG, string RgbB, string Finish, string ReleasedYear,
-    string Category = ""); // last, and optional, so a message queued before categories still reads
+    string Category = "",       // the last five are optional, so a message queued before they existed still reads
+    string VolumeMl = "", string PackageCode = "", string Hex = "", string NameEs = "");
 
 /// <summary>The queue message: the API publishes it as JSON, the Function reads it.</summary>
 public sealed record ImportCatalogBatch(int ImportId, CatalogRow[] Rows);

@@ -97,7 +97,7 @@ public class CatalogTests(DatabaseFixture database) : DatabaseTest(database)
         UpsertPaint(vallejo, "Red", (200, 20, 20), "70.951", "0000000000017", "Matt");
         UpsertPaint(vallejo, "Red", (200, 20, 20), "70.951");
 
-        Assert.Equal(1, Count("Paints WHERE Barcode = '0000000000017' AND Finish = 'Matt'"));
+        Assert.Equal(1, Count("Paints p JOIN PaintPackages pk ON pk.PaintId = p.Id WHERE pk.Barcode = '0000000000017' AND p.Finish = 'Matt'"));
     }
 
     [Fact]
@@ -107,6 +107,7 @@ public class CatalogTests(DatabaseFixture database) : DatabaseTest(database)
 
         Assert.Equal(2601, SqlError(() => UpsertPaint(BrandId("ak"), "Other", (1, 2, 3), "2", "0000000000017")));
         Assert.Equal(1, Count("Paints"));
+        Assert.Equal(1, Count("PaintPackages"));
     }
 
     [Fact]

@@ -32,6 +32,15 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
         await ReceiveAsync(_ => Task.CompletedTask); // drop anything an earlier test left on the queue
     }
 
+    // The API holds a Service Bus connection, and the emulator allows only so many at once.
+    public override async ValueTask DisposeAsync()
+    {
+        _client?.Dispose();
+        if (_api is not null)
+            await _api.DisposeAsync();
+        await base.DisposeAsync();
+    }
+
     private async Task<int> ReceiveAsync(Func<ServiceBusReceivedMessage, Task> handle)
     {
         await using var bus = new ServiceBusClient(_database.ServiceBusConnectionString);
@@ -102,7 +111,7 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
         Assert.Equal("Unknown brand 'Nobody'.", import.Errors[0].Error);
         Assert.Contains("already used", import.Errors[4].Error);
         Assert.Equal(2, Count("Paints"));
-        Assert.Equal(1, Count("Paints WHERE Name = 'Red, deep' AND Barcode = '0036000291452' AND HexCode = '#9A1115'"));
+        Assert.Equal(1, Count("Paints p JOIN PaintPackages pk ON pk.PaintId = p.Id WHERE p.Name = 'Red, deep' AND pk.Barcode = '0036000291452' AND p.HexCode = '#9A1115'"));
         Assert.Equal(1, Count("Paints WHERE Name = 'White' AND ABS(LabL - 100) < 0.01"));
     }
 
@@ -123,6 +132,67 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
 
         await ImportAsync(withCategory + "Vallejo,White,70.951,,255,255,255,,,");
         Assert.Equal(1, Count("Paints WHERE BrandCode = '70.951' AND Category = 'Model Color'"));
+    }
+
+    [Fact]
+    public async Task Volume_and_package_code_columns_add_a_bottle_and_vallejos_formula_fills_a_blank_barcode()
+    {
+        const string withBottles = "brand,name,brandCode,barcode,rgbR,rgbG,rgbB,finish,releasedYear,volumeMl,packageCode\n";
+        var import = await ImportAsync(withBottles + string.Join('\n',
+            "Vallejo,Black Primer,70.602,,0,0,0,,,17,",
+            "Vallejo,Black Primer,70.602,,0,0,0,,,60,73.602",
+            "Vallejo,White,70.951,,255,255,255,,,,",
+            "Citadel,Mephiston Red,21-03,036000291452,154,17,21,,,12,",
+            "Citadel,Corax White,21-04,,240,240,240,,,,",
+            "Vallejo,Bad volume,70.999,,1,1,1,,,lots,"));
+
+        Assert.Equal((6, 5, 1), (import.TotalRows, import.Succeeded, import.Failed));
+        Assert.Contains("volumeMl", import.Errors.Single().Error);
+        Assert.Equal(4, Count("Paints"));
+        Assert.Equal(1, Count("PaintPackages WHERE VolumeMl = 17 AND Barcode = '8429551706025' AND BarcodeDerived = 1"));
+        Assert.Equal(1, Count("PaintPackages WHERE VolumeMl = 60 AND PackageCode = '73.602' AND Barcode = '8429551736022' AND BarcodeDerived = 1"));
+        Assert.Equal(1, Count("PaintPackages WHERE VolumeMl IS NULL AND Barcode = '8429551709514' AND BarcodeDerived = 1"));
+        Assert.Equal(1, Count("PaintPackages WHERE VolumeMl = 12 AND Barcode = '0036000291452' AND BarcodeDerived = 0")); // the file's barcode
+        Assert.Equal(0, Count("PaintPackages pk JOIN Paints p ON p.Id = pk.PaintId WHERE p.Name = 'Corax White'")); // no formula for Citadel
+    }
+
+    [Fact]
+    public async Task Vallejos_chart_columns_import_with_hex_a_spanish_name_and_clear_products_without_color()
+    {
+        // As the chart extractor writes it: a byte order mark first, hex instead of RGB, no barcode, a blank hex for a varnish.
+        var csv = "\uFEFFbrand,category,brandCode,name,nameEs,hex\n" + string.Join('\n',
+            "Vallejo,Model Color,70.951,White,Blanco,#ffffff",
+            "Vallejo,Game Color,72.001,Dead White,,#9A1115",
+            "Vallejo,Auxiliary Products,70.510,Gloss Varnish,Barniz Brillante,");
+
+        var import = await ImportAsync(csv);
+
+        Assert.Equal((3, 3, 0), (import.TotalRows, import.Succeeded, import.Failed));
+        Assert.Equal(1, Count("Paints WHERE BrandCode = '70.951' AND NameEs = 'Blanco' AND HexCode = '#FFFFFF' AND RgbR = 255 AND RgbG = 255 AND ABS(LabL - 100) < 0.01 AND ColorFamily = 'White'"));
+        Assert.Equal(1, Count("Paints WHERE BrandCode = '72.001' AND NameEs IS NULL AND RgbR = 154 AND RgbG = 17 AND RgbB = 21"));
+        Assert.Equal(1, Count("Paints WHERE BrandCode = '70.510' AND NameEs = 'Barniz Brillante' AND HexCode IS NULL AND RgbR IS NULL AND LabL IS NULL AND ColorFamily IS NULL"));
+        // Vallejo's formula filled the barcodes the file does not have, and says so.
+        Assert.Equal(1, Count("PaintPackages pk JOIN Paints p ON p.Id = pk.PaintId WHERE p.BrandCode = '70.951' AND pk.Barcode = '8429551709514' AND pk.BarcodeDerived = 1"));
+        Assert.Equal(1, Count("PaintPackages pk JOIN Paints p ON p.Id = pk.PaintId WHERE p.BrandCode = '70.510' AND pk.Barcode = '8429551705103' AND pk.BarcodeDerived = 1"));
+
+        // A line with no color or no Spanish name leaves a stored one alone.
+        await ImportAsync("brand,category,brandCode,name,nameEs,hex\nVallejo,Model Color,70.951,White,,");
+        Assert.Equal(1, Count("Paints WHERE BrandCode = '70.951' AND NameEs = 'Blanco' AND HexCode = '#FFFFFF'"));
+    }
+
+    [Fact]
+    public async Task A_color_that_is_half_given_or_disagrees_with_itself_fails_only_its_row()
+    {
+        var import = await ImportAsync("brand,name,hex,rgbR,rgbG,rgbB\n" + string.Join('\n',
+            "Vallejo,Half,,255,,",
+            "Vallejo,Disagrees,#000000,255,255,255",
+            "Vallejo,Bad hex,red,,,",
+            "Vallejo,Agrees,#FFFFFF,255,255,255",
+            "Vallejo,Only rgb,,10,20,30"));
+
+        Assert.Equal((5, 2, 3), (import.TotalRows, import.Succeeded, import.Failed));
+        Assert.Equal([2, 3, 4], import.Errors.Select(error => error.RowNumber));
+        Assert.Equal(1, Count("Paints WHERE Name = 'Only rgb' AND HexCode = '#0A141E'"));
     }
 
     [Fact]
@@ -198,7 +268,8 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
 
     [Theory]
     [InlineData("", "The file is empty.")]
-    [InlineData("brand,name\nCitadel,Red", "Missing columns: brandCode, barcode, rgbR, rgbG, rgbB, finish, releasedYear.")]
+    [InlineData("brand,rgbR\nCitadel,1", "Missing columns: name.")]
+    [InlineData("brand,name,brand_code\nCitadel,Red,1", "Unknown columns: brand_code.")] // a misspelled header must not import the file without that data
     public async Task Rejects_a_file_that_cannot_be_imported(string csv, string reason)
     {
         using var response = await UploadAsync(Encoding.UTF8.GetBytes(csv));

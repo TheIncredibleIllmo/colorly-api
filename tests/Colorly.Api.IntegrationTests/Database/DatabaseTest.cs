@@ -22,6 +22,7 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
             DELETE FROM PaintRecipes;
             DELETE FROM UserFavorites;
             DELETE FROM UserPaintInventory;
+            DELETE FROM PaintPackages;
             DELETE FROM Paints;
             DELETE FROM Users;
             UPDATE Brands SET IsActive = 1, IsDeleted = 0;
@@ -51,7 +52,8 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
         Execute("sp_UpsertUser", new { UserId = id, Email = email, DisplayName = name ?? id });
 
     protected int UpsertPaint(int brandId, string name, (int R, int G, int B) rgb,
-        string? code = null, string? barcode = null, string? finish = null, string? category = null)
+        string? code = null, string? barcode = null, string? finish = null, string? category = null,
+        decimal? volumeMl = null, string? packageCode = null, bool barcodeDerived = false)
     {
         var lab = Admin.QuerySingle("SELECT * FROM dbo.fn_RGBtoLAB(@R, @G, @B)", new { rgb.R, rgb.G, rgb.B });
         return (int)Query("sp_UpsertPaint", new
@@ -66,7 +68,10 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
             B = Math.Round((decimal)(double)lab.B, 2),
             HexCode = $"#{rgb.R:X2}{rgb.G:X2}{rgb.B:X2}",
             BrandCode = code,
+            VolumeMl = volumeMl,
+            PackageCode = packageCode,
             Barcode = barcode,
+            BarcodeDerived = barcodeDerived,
             Finish = finish,
             Category = category
         }).Single().PaintId;

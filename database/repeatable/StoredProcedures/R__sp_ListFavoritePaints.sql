@@ -7,7 +7,7 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_ListFavoritePaints] @UserId NVARCHAR(450), @
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[BrandCode], x.[Barcode], x.[Category], x.[Finish], x.[ColorFamily],
+    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[NameEs], x.[BrandCode], x.[Category], x.[Finish], x.[ColorFamily],
            x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued], f.[SavedAt]
     FROM [dbo].[UserFavorites] f
     JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = f.[PaintId]

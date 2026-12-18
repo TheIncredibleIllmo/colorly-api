@@ -6,6 +6,15 @@ The Admin dashboard (`/[locale]/admin`) manages the paint catalog and user accou
 
 ## Paints
 
+An Admin adds paints **one at a time or in bulk**:
+
+| How many | How | Details |
+|---|---|---|
+| One paint | `POST /api/v1/paints` (and `PUT /api/v1/paints/{id}` to edit), with the bottles of the paint if it has any | The diagram below |
+| Many paints | Upload a CSV to `POST /api/v1/admin/paints/imports`; each line is checked and imported on its own, and the import can be repeated safely | [database-seeding.md](database-seeding.md) |
+
+Both need the `Admin` role.
+
 ```mermaid
 sequenceDiagram
     participant Admin
@@ -13,11 +22,11 @@ sequenceDiagram
     participant DB as SQL Server
 
     Admin->>API: POST /api/v1/paints
-    API->>API: Validate fields, normalize the barcode
+    API->>API: Validate fields and bottles, normalize the barcodes
     API->>DB: EXEC sp_CreatePaint
     alt Saved
-        API-->>Admin: 201 PaintDto
-    else Brand code, barcode or name already taken
+        API-->>Admin: 201 paint with its packages
+    else Brand code, a bottle's barcode or name already taken
         API-->>Admin: 409
     else Invalid field or unknown brand
         API-->>Admin: 400
@@ -25,7 +34,7 @@ sequenceDiagram
 
     Admin->>API: PUT /api/v1/paints/{id} (all fields, incl. isDiscontinued)
     API->>DB: EXEC sp_UpdatePaint
-    API-->>Admin: 200 PaintDto, or 400, 404, 409
+    API-->>Admin: 200 paint with its packages, or 400, 404, 409
 ```
 
 There is no delete. An Admin marks a paint discontinued.

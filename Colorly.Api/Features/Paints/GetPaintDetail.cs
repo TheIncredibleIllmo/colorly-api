@@ -11,7 +11,7 @@ namespace Colorly.Api.Features.Paints;
 
 public sealed record GetPaintDetailQuery(int Id) : IQuery;
 
-public sealed record PaintDetailDto : PaintDto
+public sealed record PaintDetailDto : PaintWithPackagesDto
 {
     public IReadOnlyList<PaintMatchDto> TopEquivalencies { get; init; } = [];
 }
@@ -27,12 +27,19 @@ public static class GetPaintDetailHandler
         if (paint is null)
             return Result<PaintDetailDto>.Failure(Error.NotFound("Paint.NotFound", "The paint does not exist."));
 
-        var equivalents = await db.QueryAsync<PaintMatchDto>(new CommandDefinition(
-            "sp_FindEquivalentPaints",
-            new { paint.RgbR, paint.RgbG, paint.RgbB, ExcludeBrandId = paint.BrandId, Take = Equivalents },
-            commandType: CommandType.StoredProcedure, cancellationToken: ct));
+        // A paint with no color (a varnish, a medium) has no equivalents.
+        var equivalents = paint.RgbR is null
+            ? []
+            : await db.QueryAsync<PaintMatchDto>(new CommandDefinition(
+                "sp_FindEquivalentPaints",
+                new { paint.RgbR, paint.RgbG, paint.RgbB, ExcludeBrandId = paint.BrandId, Take = Equivalents },
+                commandType: CommandType.StoredProcedure, cancellationToken: ct));
 
-        return Result<PaintDetailDto>.Success(paint with { TopEquivalencies = [.. equivalents] });
+        return Result<PaintDetailDto>.Success(paint with
+        {
+            Packages = await PaintWrites.ListPackagesAsync(db, paint.Id, ct),
+            TopEquivalencies = [.. equivalents]
+        });
     }
 }
 

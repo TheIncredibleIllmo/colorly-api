@@ -1,4 +1,5 @@
 -- The closest paints to a color, nearest first. Used by camera match, paint detail and recipe conversion.
+-- A paint with no color (a varnish, a medium) is never a match, and a color of NULL finds nothing.
 -- There is no distance cut-off: when nothing is close the nearest paints still come back, marked PoorMatch.
 CREATE OR ALTER PROCEDURE [dbo].[sp_FindEquivalentPaints]
     @RgbR INT, @RgbG INT, @RgbB INT,
@@ -22,7 +23,8 @@ BEGIN
                [dbo].[fn_DeltaE2000](@L, @A, @B, p.[LabL], p.[LabA], p.[LabB]) AS [DeltaE]
         FROM [dbo].[vw_ActivePaints] p
         JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
-        WHERE (@TargetBrandId IS NULL OR p.[BrandId] = @TargetBrandId)
+        WHERE p.[LabL] IS NOT NULL AND @RgbR IS NOT NULL
+          AND (@TargetBrandId IS NULL OR p.[BrandId] = @TargetBrandId)
           AND (@ExcludeBrandId IS NULL OR p.[BrandId] <> @ExcludeBrandId)
     ) m
     ORDER BY m.[DeltaE], m.[PaintId];

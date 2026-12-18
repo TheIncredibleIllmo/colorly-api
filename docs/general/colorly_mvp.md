@@ -17,7 +17,7 @@ Full technical doc index: [docs/README.md](../README.md). Open items and how eac
 - Favorite paints, to find the paints you use again quickly
 - **No community features**: recipes are private to their owner; no comments, sharing, following or public recipe browse (removed in [pendings.md](pendings.md) #49)
 - Installable, phone-usable PWA (see [docs/frontend/mobile-pwa-strategy.md](../frontend/mobile-pwa-strategy.md))
-- English (default) + Spanish localization (see [docs/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md))
+- English (default) + Spanish localization (see [docs/frontend/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md))
 
 **Timeline:** 8-10 weeks
 **Team:** 1 Full-stack .NET dev + 1 React/NextJS dev (or 1 full-stack developer)
@@ -45,7 +45,7 @@ i18n:             next-intl (English default + Spanish, URL-prefixed locales)
 Feature flags:    Reads evaluated flags from the backend's /api/feature-flags via TanStack Query, no direct Azure App Configuration access from the browser — see docs/frontend/feature-flags-consumption.md
 ```
 
-Details: [docs/frontend/nextjs-framework.md](../frontend/nextjs-framework.md), [docs/frontend/ui-styling-strategy.md](../frontend/ui-styling-strategy.md), [docs/frontend/state-management-strategy.md](../frontend/state-management-strategy.md), [docs/frontend/validation-strategy.md](../frontend/validation-strategy.md), [docs/frontend/forms-strategy.md](../frontend/forms-strategy.md), [docs/frontend/folder-structure.md](../frontend/folder-structure.md), [docs/frontend/unit-testing-strategy.md](../frontend/unit-testing-strategy.md), [docs/frontend/feature-flags-consumption.md](../frontend/feature-flags-consumption.md), [docs/frontend/onboarding-strategy.md](../frontend/onboarding-strategy.md), [docs/frontend/mobile-pwa-strategy.md](../frontend/mobile-pwa-strategy.md), [docs/frontend/realtime-signalr.md](../frontend/realtime-signalr.md), [docs/testing/testing-strategy.md](../testing/testing-strategy.md), [docs/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md)
+Details: [docs/frontend/nextjs-framework.md](../frontend/nextjs-framework.md), [docs/frontend/ui-styling-strategy.md](../frontend/ui-styling-strategy.md), [docs/frontend/state-management-strategy.md](../frontend/state-management-strategy.md), [docs/frontend/validation-strategy.md](../frontend/validation-strategy.md), [docs/frontend/forms-strategy.md](../frontend/forms-strategy.md), [docs/frontend/folder-structure.md](../frontend/folder-structure.md), [docs/frontend/unit-testing-strategy.md](../frontend/unit-testing-strategy.md), [docs/frontend/feature-flags-consumption.md](../frontend/feature-flags-consumption.md), [docs/frontend/onboarding-strategy.md](../frontend/onboarding-strategy.md), [docs/frontend/mobile-pwa-strategy.md](../frontend/mobile-pwa-strategy.md), [docs/frontend/realtime-signalr.md](../frontend/realtime-signalr.md), [docs/testing/testing-strategy.md](../testing/testing-strategy.md), [docs/frontend/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md)
 
 **Frontend Deployment:**
 - **Azure App Service (Linux, Node)**, deployed from Azure Pipelines (Next.js `standalone` build) with Admin approval for Production; custom domain `www.<domain>` at GoDaddy with a free managed certificate. See [docs/devops/hosting-and-domain.md](../devops/hosting-and-domain.md)
@@ -77,7 +77,7 @@ Feature flags:   Azure App Configuration + Feature Management (IFeatureManager)
 Testing:         xUnit + Moq + Testcontainers (integration)
 ```
 
-Details: [docs/architecture/backend-architecture.md](../architecture/backend-architecture.md), [docs/architecture/dotnet-aspire.md](../architecture/dotnet-aspire.md), [docs/architecture/messaging.md](../architecture/messaging.md), [docs/architecture/resiliency.md](../architecture/resiliency.md), [docs/architecture/feature-flags.md](../architecture/feature-flags.md), [docs/api/openapi-tooling.md](../api/openapi-tooling.md), [docs/auth/authentication-strategy.md](../auth/authentication-strategy.md), [docs/observability/telemetry-strategy.md](../observability/telemetry-strategy.md), [docs/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md)
+Details: [docs/architecture/backend-architecture.md](../architecture/backend-architecture.md), [docs/architecture/dotnet-aspire.md](../architecture/dotnet-aspire.md), [docs/architecture/messaging.md](../architecture/messaging.md), [docs/architecture/resiliency.md](../architecture/resiliency.md), [docs/architecture/feature-flags.md](../architecture/feature-flags.md), [docs/api/openapi-tooling.md](../api/openapi-tooling.md), [docs/auth/authentication-strategy.md](../auth/authentication-strategy.md), [docs/observability/telemetry-strategy.md](../observability/telemetry-strategy.md), [docs/frontend/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md)
 
 **Backend Deployment:**
 - **Azure App Service** (Linux container, auto-scale)
@@ -187,7 +187,7 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 - Entire app chrome (labels, buttons, validation/error messages) available in English (default) and Spanish
 - Language switcher persists to the user's profile (`PreferredLocale`) when logged in, to a cookie otherwise
 - Locale-prefixed URLs (`/en/...`, `/es/...`) so a link to the paint catalog renders in the intended language
-- **Tech:** `next-intl` (frontend) + `IStringLocalizer` (backend) — see [docs/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md)
+- **Tech:** `next-intl` (frontend) + `IStringLocalizer` (backend) — see [docs/frontend/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md)
 
 ---
 

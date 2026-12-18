@@ -63,9 +63,9 @@ Implementation notes:
 - **Self-host the `.wasm` file** (copy it into `public/` at build time and point the library's `locateFile` hook at it). By default it downloads from the jsDelivr CDN, which the app's Content Security Policy doesn't allow and which would be a third party seeing every scanner session. WebAssembly compilation also needs `'wasm-unsafe-eval'` in the CSP's `script-src` (see [nextjs-framework.md](../frontend/nextjs-framework.md#content-security-policy)).
 - Load the scanner code and the `.wasm` file **only when the scanner opens** (dynamic `import()`), so the rest of the PWA doesn't pay for it.
 - Restrict formats to `ean_13`, `ean_8`, `upc_a`, `upc_e`, and scan only the on-screen guide box, a few times per second; stop at the first successful read and give feedback (`navigator.vibrate` where supported, a short sound).
-- The API **normalizes** the code before lookup: UPC-A becomes EAN-13 with a leading zero, UPC-E is expanded, and the check digit is verified. `Paints.Barcode` stores the normalized value.
+- The API **normalizes** the code before lookup: UPC-A becomes EAN-13 with a leading zero, UPC-E is expanded, and the check digit is verified. `PaintPackages.Barcode` stores the normalized value; a barcode belongs to one bottle (size) of a paint, not to the paint (see below).
 
-`GET /api/v1/paints/lookup?barcode={code}` returns the paint or 404. A 404 (a barcode the catalog doesn't know) drops the user to step 2 with a "We don't know this barcode yet — try reading the code" message, and the API logs a structured `UnknownBarcodeScanned` event with the code only (no user id) so an Admin can see which barcodes are missing from the catalog.
+`GET /api/v1/paints/lookup?barcode={code}` returns the paint, with the size of the bottle that was scanned (`matchedVolumeMl`), or 404. A 404 (a barcode the catalog doesn't know) drops the user to step 2 with a "We don't know this barcode yet — try reading the code" message, and the API logs a structured `UnknownBarcodeScanned` event with the code only (no user id) so an Admin can see which barcodes are missing from the catalog.
 
 ### 2. Brand code, read by OCR on the server
 
@@ -83,7 +83,7 @@ How text becomes paints — **the database does the identifying**, so there are 
 
 1. Document Intelligence returns the text lines it found (code, name, volume, lot number, warnings…).
 2. The API turns them into **candidate tokens**: every word, plus every pair of adjacent words joined (so `70 951` also yields `70951`), each **normalized** the same way as the stored codes (upper case, spaces, dots and dashes removed). Tokens shorter than 3 characters are dropped; at most 50 are kept.
-3. All candidates go to `sp_FindPaintsByBrandCode` in one call, which matches them against `Paints.BrandCodeNormalized`. Text that isn't a product code ("17ML", a lot number) simply matches nothing. If a brand's name also appears in the text, that brand's matches rank first.
+3. All candidates go to `sp_FindPaintsByBrandCode` in one call, which matches them against `Paints.BrandCodeNormalized` and the codes printed on a paint's bottles (`PaintPackages.PackageCodeNormalized`, such as the 60 ml primer's `73.602`). Text that isn't a product code ("17ML", a lot number) simply matches nothing. If a brand's name also appears in the text, that brand's matches rank first.
 4. The response lists the candidates: one match → a confirmation card; several (two brands share a code) → the user picks; none → step 3 with the recognized text shown, so the user can see what was read.
 
 **The photo is never stored**: it's processed in memory, sent to Document Intelligence, and discarded. Document Intelligence doesn't keep it either beyond processing *(confirm the data-retention statement for the service and region)*.
@@ -103,10 +103,10 @@ The live scanner renders only on phone-class devices, for the same reason as cam
 Details and DDL in [schema.md](../database/schema.md#existences-the-users-paint-stock):
 
 - **`Paints.BrandCode`** (renamed from `SKU`): the manufacturer's product code; **`Paints.BrandCodeNormalized`** (computed, indexed) for matching.
-- **`Paints.Barcode`**: normalized EAN/UPC, unique when present.
+- **`PaintPackages`** (`PaintId`, `VolumeMl`, `PackageCode`, `Barcode`, `BarcodeDerived`): the bottles a paint is sold in. Most paints have one size, so the size only matters here, for matching a scanned barcode or a printed code to the right bottle. Primers and auxiliary products come in several (17, 60, 250 ml), each with its own barcode and often its own printed code. `Barcode` is normalized EAN/UPC, unique across all bottles. Details in [schema.md](../database/schema.md#paint-packages-one-paint-several-bottles). Existences stays one row per paint, whatever the size.
 - **`UserPaintInventory`** (`UserId`, `PaintId`, `AddedAt`): one row per owned paint. Removing a paint is a hard delete (a list toggle, like favorites, not authored content). GDPR erasure deletes the user's rows.
 
-**The catalog must carry barcodes and brand codes** for scanning to work, so the catalog import CSV gains `Barcode` and `BrandCode` columns (see [database-seeding.md](../workflows/database-seeding.md)). **Open item:** where barcode data comes from. Brands don't publish one uniform list; options are brand or distributor catalogs, retailer data, and an Admin scanning pots with the Admin paint form (which accepts a scanned barcode). The `UnknownBarcodeScanned` log tells the Admin which ones real users are missing.
+**The catalog must carry barcodes and brand codes** for scanning to work, so the catalog import CSV gains `Barcode` and `BrandCode` columns, and `VolumeMl` and `PackageCode` for the bottle (see [database-seeding.md](../workflows/database-seeding.md)). For Vallejo the import can compute a blank barcode from the product code and marks it as derived until a bottle confirms it. **Open item:** where barcode data comes from. Brands don't publish one uniform list; options are brand or distributor catalogs, retailer data, and an Admin scanning pots with the Admin paint form (which accepts a scanned barcode). The `UnknownBarcodeScanned` log tells the Admin which ones real users are missing.
 
 ## API
 
