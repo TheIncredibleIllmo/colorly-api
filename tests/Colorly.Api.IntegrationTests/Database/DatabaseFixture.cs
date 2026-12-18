@@ -46,11 +46,29 @@ public sealed class DatabaseFixture : IAsyncLifetime
             .WithNetwork(_network)
             .WithNetworkAliases("sql")
             .Build();
-        await _sql.StartAsync();
+        _flyway = new ContainerBuilder("flyway/flyway:13.15.0")
+            .WithNetwork(_network)
+            .WithResourceMapping(DirectoryPath.Of(DatabaseFolder), DirectoryPath.Of("/flyway/sql"))
+            .WithEnvironment("FLYWAY_URL", "jdbc:sqlserver://sql:1433;databaseName=ColorlyDb;encrypt=true;trustServerCertificate=true")
+            .WithEnvironment("FLYWAY_USER", "sa")
+            .WithEnvironment("FLYWAY_PASSWORD", Password)
+            .WithEntrypoint("sleep", "infinity") // keep it up so the exit code and output can be read
+            .Build();
+        // Flyway connects only when it migrates, so its container starts with SQL Server's.
+        await Task.WhenAll(_sql.StartAsync(), _flyway.StartAsync());
 
         var master = new SqlConnectionStringBuilder(_sql.GetConnectionString());
         await using (var connection = new SqlConnection(master.ConnectionString))
             await connection.ExecuteAsync("CREATE DATABASE ColorlyDb");
+
+        // The emulator keeps its data in databases of its own on the same server, so it starts while ColorlyDb migrates.
+        // Running the emulator accepts Microsoft's license for it, as the AppHost does.
+        _serviceBus = new ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:latest")
+            .WithAcceptLicenseAgreement(true)
+            .WithMsSqlContainer(_network, _sql, "sql", Password)
+            .WithConfig(Path.Combine(AppContext.BaseDirectory, "TestData", "servicebus-config.json"))
+            .Build();
+        var serviceBusStarted = _serviceBus.StartAsync();
 
         await MigrateAsync();
 
@@ -65,27 +83,11 @@ public sealed class DatabaseFixture : IAsyncLifetime
         master.UserID = AppLogin;
         AppConnectionString = master.ConnectionString;
 
-        // Running the emulator accepts Microsoft's license for it, as the AppHost does.
-        _serviceBus = new ServiceBusBuilder("mcr.microsoft.com/azure-messaging/servicebus-emulator:latest")
-            .WithAcceptLicenseAgreement(true)
-            .WithMsSqlContainer(_network, _sql, "sql", Password)
-            .WithConfig(Path.Combine(AppContext.BaseDirectory, "TestData", "servicebus-config.json"))
-            .Build();
-        await _serviceBus.StartAsync();
+        await serviceBusStarted;
     }
 
     private async Task MigrateAsync()
     {
-        _flyway = new ContainerBuilder("flyway/flyway:13.15.0")
-            .WithNetwork(_network)
-            .WithResourceMapping(DirectoryPath.Of(DatabaseFolder), DirectoryPath.Of("/flyway/sql"))
-            .WithEnvironment("FLYWAY_URL", "jdbc:sqlserver://sql:1433;databaseName=ColorlyDb;encrypt=true;trustServerCertificate=true")
-            .WithEnvironment("FLYWAY_USER", "sa")
-            .WithEnvironment("FLYWAY_PASSWORD", Password)
-            .WithEntrypoint("sleep", "infinity") // keep it up so the exit code and output can be read
-            .Build();
-        await _flyway.StartAsync();
-
         var result = await _flyway.ExecAsync(["flyway", "migrate"]);
         if (result.ExitCode != 0)
             throw new InvalidOperationException($"flyway migrate failed:\n{result.Stdout}\n{result.Stderr}");
