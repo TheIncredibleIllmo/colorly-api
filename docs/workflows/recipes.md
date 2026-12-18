@@ -2,7 +2,7 @@
 
 A recipe is an ordered list of paints with ratios. Recipes are private to their owner. Screens: [My Recipes, Detail and Create](../frontend/mvp-mockup-spec.md#3-my-recipes--localerecipes-authenticated). Converting a recipe to another brand is a [separate workflow](recipe-brand-conversion.md).
 
-> **Current implementation:** the API is built: create, view, edit, delete and list your own recipes, signed in with Entra. The web screens are not built. Converting a recipe to another brand is not built either.
+> **Current implementation:** the API is built: create, view, edit, delete and list your own recipes, signed in with Entra. The web screens are not built. Converting a recipe to another brand is built as well ([recipe-brand-conversion.md](recipe-brand-conversion.md)).
 
 ```mermaid
 sequenceDiagram

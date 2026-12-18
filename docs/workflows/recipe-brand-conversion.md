@@ -2,7 +2,7 @@
 
 Moved from the original MVP doc; updated to route through the Wolverine pipeline ([../docs/architecture/backend-architecture.md](../architecture/backend-architecture.md)). Still shown as synchronous here since a single recipe's ingredient list is small enough to convert inline — see [../docs/architecture/messaging.md](../architecture/messaging.md) for when this instead gets queued (a recipe with a large ingredient count, or a batch conversion of many recipes at once). Recipes are private (pendings #49), so a user can only convert their own recipe; the recipe read is owner-scoped. Also updated: `targetBrand` (a hardcoded string enum) is now `targetBrandId`, a real FK into the new `Brands` table — see [../docs/database/schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column).
 
-> **Current implementation:** not built. The procedures it reuses exist. It needs [sign-in](sign-in-and-account.md), [recipes](recipes.md) and the `RecipeConversion.Enabled` [feature flag](../architecture/feature-flags.md).
+> **Current implementation:** the API is built: `GET /api/v1/recipes/{id}/convert?targetBrandId=`, synchronous, behind the `RecipeConversion.Enabled` [feature flag](../architecture/feature-flags.md) (on in `appsettings.json`; 503 when off). The queued path (`RecipeConversion.AsyncViaQueue`), the web screens and the SignalR completion event are not built.
 
 ```mermaid
 sequenceDiagram
@@ -49,3 +49,11 @@ sequenceDiagram
 ```
 
 **When nothing is very close**, `sp_FindEquivalentPaints` still returns the target brand's nearest paint, marked `PoorMatch`. The app should flag that ingredient before the user saves. A target brand with no paints returns nothing, and saving must not produce ratios that no longer add up to 1.0.
+
+## How the API handles it
+
+- **Owner only.** The recipe is read through the owner-scoped `sp_GetRecipeById`, so someone else's recipe, a deleted one and a missing one are all 404, and an Admin gets no exception: converting is working with a recipe, not reading it for support.
+- **Target brand.** `targetBrandId` is required and must be an active brand from `GET /brands`; missing, unknown or retired is a 400.
+- **Per ingredient**, in the recipe's order and with its ratio and order unchanged, the nearest paint of the target brand by ΔE2000 comes back as `equivalentPaint` (brand, category, name, color, ΔE, `confidence`, `matchQuality`). A paint the recipe already holds from the target brand maps to itself. A paint later removed from the catalog still converts, but is never offered as the answer.
+- **Two flags on the result** save the client from reading every ingredient: `hasPoorMatch` (some equivalent is `PoorMatch`) and `isComplete` (every ingredient has an equivalent; false when the target brand has no paints).
+- **Saving is the client's step.** The endpoint stores nothing. The client posts the converted ingredients to `POST /recipes`, which checks the ratios as for any recipe. Two ingredients can map to the same target paint; the recipe then lists that paint twice, which is allowed.

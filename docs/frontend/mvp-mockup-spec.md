@@ -49,7 +49,7 @@ The ASCII wireframes in this doc use emoji as compact placeholders (for this doc
 | 📋 | Recipes nav | `pi pi-book` |
 | 👤 | Account / avatar fallback | `pi pi-user` |
 | ♥ | Favorite paint (toggle on a paint card or paint detail, and the Favorites nav tab) | `pi pi-heart` (outline default, `pi-heart-fill` when active) |
-| 🔄 | Convert brand (Phase 2) | `pi pi-sync` |
+| 🔄 | Convert brand | `pi pi-sync` |
 | 🚫 | Discontinue / suspend | `pi pi-ban` |
 | 🗑 | Delete / remove from Existences | `pi pi-trash` |
 | 📦 | Existences nav (owned paints) | `pi pi-box` |
@@ -251,7 +251,7 @@ check in camera-color-match.md) — hand-off screen, not a capture UI
 
 ### 4. Recipe Detail — `/[locale]/recipes/[id]` (authenticated, owner only)
 
-**Purpose**: one of your recipes — ingredients, description, edit/delete, and (Phase 2) brand conversion.
+**Purpose**: one of your recipes — ingredients, description, edit/delete, and brand conversion (behind the `RecipeConversion.Enabled` flag).
 
 ```
 ┌─────────────────────────┐
@@ -259,7 +259,7 @@ check in camera-color-match.md) — hand-off screen, not a capture UI
 │ created 12 Mar · edited 2d │
 ├─────────────────────────┤
 │ [Edit] [🗑 Delete]          │
-│ [🔄 Convert brand] (Phase 2)│  target brand picked from a Dropdown
+│ [🔄 Convert brand]          │  target brand picked from a Dropdown
 │                                │  sourced from GET /api/v1/brands
 ├─────────────────────────┤
 │ Ingredients                │
@@ -271,7 +271,7 @@ check in camera-color-match.md) — hand-off screen, not a capture UI
 └─────────────────────────┘
 ```
 
-- **Components**: `RecipeIngredientList` (each row: swatch, paint name, brand — `RecipeIngredientDto.paint.brand` — and ratio), `Button` ("Edit" → `/recipes/[id]/edit`, reusing screen 5's form pre-filled, saved with `PUT /api/v1/recipes/{id}`), `Button` (`severity="danger"`, "Delete" → confirmation `Dialog` → `DELETE /api/v1/recipes/{id}`), `Button` + `Dropdown` ("Convert brand", Phase 2, shown only when the `RecipeConversion.Enabled` flag is on — see [feature-flags-consumption.md](feature-flags-consumption.md)).
+- **Components**: `RecipeIngredientList` (each row: swatch, paint name, brand — `RecipeIngredientDto.paint.brand` — and ratio), `Button` ("Edit" → `/recipes/[id]/edit`, reusing screen 5's form pre-filled, saved with `PUT /api/v1/recipes/{id}`), `Button` (`severity="danger"`, "Delete" → confirmation `Dialog` → `DELETE /api/v1/recipes/{id}`), `Button` + `Dropdown` ("Convert brand", shown only when the `RecipeConversion.Enabled` flag is on — see [feature-flags-consumption.md](feature-flags-consumption.md)).
 - **Data**: `GET /api/v1/recipes/{id}`; conversion via `GET /api/v1/recipes/{id}/convert?targetBrandId=` (see [recipe-brand-conversion.md](../workflows/recipe-brand-conversion.md)).
 - **States**: loading (`Skeleton`), not-found (404 → "This recipe doesn't exist or was removed" — also what any other user's recipe id returns, by design, see [schema.md](../database/schema.md#recipe-visibility-owner-only)), deleting (confirm `Dialog`, then redirect to screen 3 — no success toast, the list itself shows the result), delete error (toast, stay on the page), conversion pending (inline `Skeleton` in the comparison panel; if conversion runs async, a toast arrives when it's ready, see [realtime-signalr.md](realtime-signalr.md)), render-time error handled by this route's own `error.tsx` per [error-handling-strategy.md](error-handling-strategy.md#render-time-errors-nextjs-errortsx).
 
