@@ -23,11 +23,17 @@ sequenceDiagram
     API-->>App: 204
 
     User->>App: Opens Favorites
-    App->>API: GET /api/v1/users/me/favorite-paints?skip=0&take=20
+    App->>API: GET /api/v1/users/me/favorite-paints?skip=0&take=20 (+ the filters)
     API->>DB: EXEC sp_ListFavoritePaints
     DB-->>API: Newest first
     API-->>App: Paints
 ```
+
+## Filtering the list
+
+The Favorites list takes the same filters as [Explore](explore.md#filters): `q` (name or brand code), `brandId`, `category`, `finish`, `colorFamily`, `discontinued` and `sort` (newest saved first by default, or `name`, `code`, `color`). It adds one of its own, `owned`: `true` for the favorites already in the user's Existences, `false` for the ones still to buy. It is not cached (it changes with every heart); it is fast because every query starts from the user's own rows.
+
+On the catalog list the app does not need this list to know which hearts to fill: `GET /api/v1/paints` marks each paint `isFavorite` and `inExistences` for a signed-in caller.
 
 ## Rules
 

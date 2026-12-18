@@ -209,7 +209,10 @@ This table is an onboarding aid, not a second architecture decision — it maps 
 
 | Use case | Kind | File |
 |---|---|---|
-| Search paints by brand/name | Query | `Features/Paints/SearchPaints.cs` |
+| Explore the catalog: paints with filters, marks and paging | Query | `Features/Paints/SearchPaints.cs` |
+| Explore: brands with counts; a brand's categories | Query | `Features/Explore/ListExploreBrands.cs`, `Features/Explore/GetExploreBrand.cs` |
+| The evaluated feature flags | Query | `Features/FeatureFlags/GetFeatureFlags.cs` |
+| A brand's category names (paint form suggestions) | Query | `Features/Brands/ListBrandCategories.cs` |
 | Get a single paint's detail (incl. top 3 equivalencies) | Query | `Features/Paints/GetPaintDetail.cs` |
 | Match color via camera RGB input | Query | `Features/Paints/MatchColor.cs` |
 | List brands (for dropdowns) | Query | `Features/Brands/ListBrands.cs` |

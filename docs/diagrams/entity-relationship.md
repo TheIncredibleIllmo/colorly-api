@@ -36,6 +36,7 @@ erDiagram
         string Name
         string Category
         string Finish
+        string ColorFamily "computed from LAB"
         int RgbR
         int RgbG
         int RgbB

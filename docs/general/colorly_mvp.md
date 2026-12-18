@@ -135,12 +135,14 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 
 ### Phase 1: Core (Weeks 1-4)
 
-#### 1. **Paint Database & Browse**
+#### 1. **Paint Database & Explore**
 - Display 500+ paints (Vallejo, AK, Monument, Citadel, Green Stuff World — now normalized `Brands` rows, not free text; see docs/database/schema.md#why-a-brands-table-not-a-free-text-column)
-- Typo-tolerant search by brand, name, color family (Meilisearch — see docs/architecture/search-strategy.md)
+- **Explore**: brands, then a brand's categories (Vallejo's Model Color, Game Color, Xpress Color, Inks…), then its paints as a list like the Existences list — see docs/workflows/explore.md
+- **Filters** (also on Favorites and Existences): search by name or brand code, color family, finish, available/discontinued, in my Existences, favorites, sort by code, name or color. Today a SQL `LIKE`; typo tolerance (Meilisearch — docs/architecture/search-strategy.md) comes later
+- **Fast**: server cache, `ETag` and `Cache-Control` on the catalog reads — see docs/architecture/caching-strategy.md
 - Display paint details: RGB hex, the brand's category (range, such as Model Color or Base), finish type, release year, discontinued status, and its **top 3 equivalencies in other brands** with a confidence % (see docs/database/schema.md#top-paint-equivalencies-a-view-capped-at-3)
 - Paginated, DB/index-level (not app-level slicing) — see docs/database/schema.md#pagination
-- **Tech:** GET `/api/paints` → `SearchPaintsQueryHandler` → Meilisearch index; GET `/api/paints/{id}` → `GetPaintDetailQueryHandler` → `sp_GetTopEquivalencies`
+- **Tech:** GET `/api/explore/brands`, GET `/api/explore/brands/{id}` and GET `/api/paints` → `Features/Explore/` and `Features/Paints/SearchPaints.cs` → `ICatalogCache` → `sp_ListExploreBrands`, `sp_ListExploreCategories`, `sp_ListPaints`; GET `/api/paints/{id}` → `GetPaintDetailQueryHandler` → `sp_FindEquivalentPaints`
 
 #### 2. **Color Matching (Camera)**
 - User points phone at paint pot or color swatch
@@ -310,7 +312,7 @@ Full resource diagram: [diagrams/azure-infrastructure.md](../diagrams/azure-infr
 **Color Matching Query** (Most critical):
 - Stored procedure pre-converts all 500 paints to LAB on first run
 - Query uses indexed access on LabL + LabA + LabB for approximate NN search
-- Redis caches results by RGB input (TTL: 1 hour)
+- Redis would cache results by RGB input (TTL: 1 hour); not built yet, see [docs/architecture/caching-strategy.md](../architecture/caching-strategy.md)
 - Expected query time: **< 200ms**
 - Regression protection: Query Store + Azure SQL Insights — see [docs/observability/database-telemetry.md](../observability/database-telemetry.md)
 
@@ -322,8 +324,8 @@ Full resource diagram: [diagrams/azure-infrastructure.md](../diagrams/azure-infr
 
 | Data | Cache Layer | TTL | Reason |
 |------|---|---|---|
-| Paint search results | Redis | 24 hours | Paint data doesn't change often |
-| Color match results | Redis | 1 hour | User might repeat same color |
+| Explore: brands, a brand's categories, pages of paints (`/explore/brands`, `/explore/brands/{id}`, `/paints`) | The browser and CDN via `ETag` + `Cache-Control` (all three); server memory (`HybridCache`) only for browse pages of `/paints` | 60 seconds in the browser; 5 minutes on the server (cleared at once by a catalog edit through the API) | Everyone sees the same catalog and it changes rarely; the database part is only a few milliseconds, so the server cache is kept small; see [docs/architecture/caching-strategy.md](../architecture/caching-strategy.md) |
+| Color match results | Redis | 1 hour | User might repeat same color (not built yet) |
 | Recipe details | Browser (React Query) | 5 minutes | User viewing their own recipes |
 | User session | Browser (JWT) | 7 days | Minimize auth calls |
 

@@ -36,7 +36,8 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
         var past = await _client.GetFromJsonAsync<PaginatedPaints>("/api/v1/paints?skip=50", Ct);
 
         Assert.Equal(3, page!.Total);
-        Assert.Equal((ids[1], "Citadel"), (Assert.Single(page.Items).Id, page.Items[0].Brand));
+        // Paints without a brand code are listed by name: One, Three, Two.
+        Assert.Equal((ids[2], "Citadel"), (Assert.Single(page.Items).Id, page.Items[0].Brand));
         Assert.Equal((4, 4), (all!.Total, all.Items.Count));
         Assert.Equal((4, 0), (past!.Total, past.Items.Count));
     }

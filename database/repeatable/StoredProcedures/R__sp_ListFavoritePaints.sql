@@ -1,19 +1,35 @@
--- First result: one page of favorites, newest first. Second result: how many there are in total.
-CREATE OR ALTER PROCEDURE [dbo].[sp_ListFavoritePaints] @UserId NVARCHAR(450), @Skip INT = 0, @Take INT = 20
+-- First result: one page of favorites, newest first unless @Sort says otherwise. Second result: how many pass the filters.
+-- Filters as in fn_FilteredPaints, plus @Owned (1 = only paints in the user's Existences, 0 = only the others).
+-- @Sort: 0 newest saved, 1 name, 2 brand code, 3 color (by family, then light to dark).
+CREATE OR ALTER PROCEDURE [dbo].[sp_ListFavoritePaints] @UserId NVARCHAR(450), @Skip INT = 0, @Take INT = 20,
+    @BrandId INT = NULL, @Category NVARCHAR(64) = NULL, @Q NVARCHAR(64) = NULL, @Finish NVARCHAR(64) = NULL,
+    @ColorFamily NVARCHAR(16) = NULL, @Discontinued BIT = NULL, @Owned BIT = NULL, @Sort TINYINT = 0
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT p.*, b.[Name] AS [Brand], f.[SavedAt]
+    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[BrandCode], x.[Barcode], x.[Category], x.[Finish], x.[ColorFamily],
+           x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued], f.[SavedAt]
     FROM [dbo].[UserFavorites] f
-    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = f.[PaintId]
-    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = f.[PaintId]
+    LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = f.[UserId] AND i.[PaintId] = f.[PaintId]
     WHERE f.[UserId] = @UserId
-    ORDER BY f.[SavedAt] DESC, p.[Id] DESC
+      AND (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL))
+    ORDER BY
+        CASE WHEN @Sort = 1 THEN x.[Name] END,
+        CASE WHEN @Sort = 2 THEN x.[BrandCodeNormalized] END,
+        CASE WHEN @Sort = 3 THEN CASE x.[ColorFamily]
+            WHEN N'Red' THEN 1 WHEN N'Orange' THEN 2 WHEN N'Yellow' THEN 3 WHEN N'Green' THEN 4 WHEN N'Blue' THEN 5
+            WHEN N'Purple' THEN 6 WHEN N'Pink' THEN 7 WHEN N'Brown' THEN 8 WHEN N'White' THEN 9 WHEN N'Grey' THEN 10
+            ELSE 11 END END,
+        CASE WHEN @Sort = 3 THEN x.[LabL] END DESC,
+        CASE WHEN @Sort = 0 THEN f.[SavedAt] END DESC,
+        x.[Name], x.[Id] DESC
     OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
 
     SELECT COUNT(*) AS [Total]
     FROM [dbo].[UserFavorites] f
-    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = f.[PaintId]
-    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
-    WHERE f.[UserId] = @UserId;
+    JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = f.[PaintId]
+    LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = f.[UserId] AND i.[PaintId] = f.[PaintId]
+    WHERE f.[UserId] = @UserId
+      AND (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL));
 END

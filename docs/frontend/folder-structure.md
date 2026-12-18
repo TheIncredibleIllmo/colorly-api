@@ -21,8 +21,8 @@ colorly-web/
 │   ├── app/                         # STRICTLY routing, layouts, page shells — no business logic
 │   │   ├── [locale]/                # next-intl URL-prefixed locale routing (/en/..., /es/...)
 │   │   │   ├── (public)/            # route group: no auth required
-│   │   │   │   ├── page.tsx         # home / paint browse
-│   │   │   │   ├── paints/
+│   │   │   │   ├── page.tsx         # redirects to explore/
+│   │   │   │   ├── explore/         # brands (page.tsx), [brandSlug]/ (categories), paints/ (the list, filters in the query string) — see workflows/explore.md
 │   │   │   │   └── match/           # camera color-match page
 │   │   │   ├── (authenticated)/     # route group: requires session — see auth/authentication-strategy.md
 │   │   │   │   ├── recipes/         # every recipe is private to its owner (pendings #49)
@@ -43,13 +43,18 @@ colorly-web/
 │   │   └── app-toast.tsx            # single mounted PrimeReact <Toast>, see error-handling-strategy.md
 │   │
 │   ├── features/                    # PRODUCT DOMAINS — one folder per bounded concern
-│   │   ├── paints/
+│   │   ├── paints/                  # the catalog: Explore and the paint list shared with Favorites and Existences
 │   │   │   ├── api/                 # TanStack Query hooks — see state-management-strategy.md
-│   │   │   │   ├── useSearchPaints.ts
+│   │   │   │   ├── useExploreBrands.ts          # GET /explore/brands
+│   │   │   │   ├── useExploreBrand.ts           # GET /explore/brands/{id}
+│   │   │   │   ├── useSearchPaints.ts           # GET /paints, infinite query, keepPreviousData
 │   │   │   │   └── useSearchPaints.test.ts
 │   │   │   ├── components/
-│   │   │   │   ├── PaintCard.tsx
-│   │   │   │   └── PaintCard.test.tsx
+│   │   │   │   ├── BrandTile.tsx
+│   │   │   │   ├── CategoryTile.tsx
+│   │   │   │   ├── PaintRow.tsx                 # the row Explore, Favorites and Existences all show
+│   │   │   │   ├── PaintFilterBar.tsx           # search, color chips, finish, availability, sort; state in the URL
+│   │   │   │   └── PaintRow.test.tsx
 │   │   │   └── types.ts
 │   │   ├── camera/                              # shared by camera-match and inventory (2 features → promoted, per the rule below)
 │   │   │   ├── hooks/useRearCamera.ts           # getUserMedia (rear camera), permission state, stop on unmount

@@ -6,7 +6,7 @@ New MVP feature (pendings #50). **Existences** is the list of paints a user owns
 
 ## What the user sees
 
-The list shows one row per owned paint:
+The list shows one row per owned paint, newest added first. It can be filtered and sorted like [Explore](../workflows/explore.md#filters) (name or code, brand, category, finish, color family, available or discontinued, favorites only, sort by name, code or color):
 
 ```
 ┌──────────────────────────────────────┐

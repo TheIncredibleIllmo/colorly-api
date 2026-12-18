@@ -1,5 +1,6 @@
 using System.Data;
 using Asp.Versioning;
+using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.ErrorHandling;
 using Colorly.Api.Common.Identity;
@@ -46,6 +47,7 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.AddColorlyAuthentication();
 builder.Services.AddColorlyRateLimiting();
+builder.Services.AddCatalogCache(builder.Configuration); // see docs/architecture/caching-strategy.md
 
 // Flags come from the FeatureManagement section of appsettings.json; see docs/architecture/feature-flags.md.
 builder.Services.AddFeatureManagement();
