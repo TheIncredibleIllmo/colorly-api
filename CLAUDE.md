@@ -14,6 +14,7 @@ Baseline: .NET 10 LTS / C# 14.
 dotnet test --project tests/Colorly.Api.Tests   # the unit tests alone: fast, no Docker
 dotnet run --project Colorly.AppHost    # SQL Server, Flyway, Service Bus and storage emulators, Meilisearch, API, Functions
 ./scripts/migrate.sh                    # re-apply database changes while the AppHost runs
+./scripts/codegen.sh                    # regenerate Wolverine handler code after adding or changing a handler; commit it
 ```
 
 ## Decisions

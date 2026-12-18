@@ -38,6 +38,17 @@ steps:
   - script: ./scripts/build.sh
     displayName: Build (warnings are errors) and format check
 
+  # The API and its tests load Wolverine's handler code from Colorly.Api/Internal/Generated instead of compiling it at
+  # startup, so it must match the handlers.
+  - script: |
+      ./scripts/codegen.sh Release
+      if [ -n "$(git status --porcelain -- Colorly.Api/Internal)" ]; then
+        git status --short -- Colorly.Api/Internal
+        echo "##vso[task.logissue type=error]The generated handler code is out of date: run ./scripts/codegen.sh and commit Colorly.Api/Internal."
+        exit 1
+      fi
+    displayName: Check the generated handler code is current
+
   # build.sh built Release, so the tests run that build (--no-build). Two steps, so a hang shows which half it is in;
   # a step that passes its timeout is stuck, not slow.
   - script: dotnet test --project tests/Colorly.Api.Tests --configuration Release --no-build --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx

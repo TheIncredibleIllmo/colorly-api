@@ -18,4 +18,5 @@ Read `docs/architecture/backend-architecture.md` and one similar slice first (`F
    - unit: `tests/Colorly.Api.Tests/Features/{Area}/{UseCase}Tests.cs` for the validator (`FluentValidation.TestHelper`), and for any pure logic;
    - integration: `tests/Colorly.Api.IntegrationTests/Api/{Area}Tests.cs` for the route, with a real SQL Server.
 5. Update the file list in `docs/architecture/backend-architecture.md` and the workflow doc in `docs/workflows/` if the behaviour is user-facing.
-6. Run `./scripts/build.sh` and `./scripts/test.sh`, then use the `cqrs-reviewer` agent on the result.
+6. Run `./scripts/codegen.sh` and commit `Colorly.Api/Internal/Generated`: the tests and production load the handler code from there, and CI fails when it is out of date.
+7. Run `./scripts/build.sh` and `./scripts/test.sh`, then use the `cqrs-reviewer` agent on the result.

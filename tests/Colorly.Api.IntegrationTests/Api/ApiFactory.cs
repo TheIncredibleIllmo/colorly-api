@@ -23,6 +23,9 @@ internal static class ApiFactory
             // No search engine unless a test gives one, whatever a developer has in user secrets. Settings below win.
             host.UseSetting("Meilisearch:Url", "");
             host.UseSetting("Meilisearch:BootstrapOnStart", "false");
+            // The pre-generated handlers, never compiled per host: each test starts a host, and on a CI agent compiling
+            // in every one of them used most of its memory. A handler without generated code fails its test here.
+            host.UseSetting("Wolverine:TypeLoadMode", "Static");
             foreach (var (key, value) in settings ?? new Dictionary<string, string>())
                 host.UseSetting(key, value);
 
