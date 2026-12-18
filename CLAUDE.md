@@ -22,7 +22,7 @@ dotnet run --project Colorly.AppHost    # SQL Server, Flyway, Service Bus and st
 | Area | Use | Details |
 |---|---|---|
 | Endpoints | Minimal APIs, `TypedResults`, versioned route group | [backend-architecture](docs/architecture/backend-architecture.md) |
-| CQRS | Wolverine, not MediatR; `Wolverine.Http` is not used | same |
+| CQRS | Wolverine, not MediatR; `Wolverine.Http` is not used. Under review: may be replaced mid-term | same |
 | Layout | Vertical slices, one file per use case in `Colorly.Api/Features/` | same |
 | Validation | FluentValidation only | same |
 | Data access | Dapper and stored procedures, no EF Core | [schema](docs/database/schema.md) |
