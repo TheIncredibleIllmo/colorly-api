@@ -9,6 +9,7 @@ using Colorly.Api.Common.Wolverine;
 using Colorly.Api.Features.System;
 using Colorly.Core;
 using Microsoft.Data.SqlClient;
+using Microsoft.FeatureManagement;
 using Scalar.AspNetCore;
 using Wolverine;
 
@@ -45,6 +46,9 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.AddColorlyAuthentication();
 builder.Services.AddColorlyRateLimiting();
+
+// Flags come from the FeatureManagement section of appsettings.json; see docs/architecture/feature-flags.md.
+builder.Services.AddFeatureManagement();
 
 // Reading a code from a photo needs a Document Intelligence resource. Without one the route answers 503.
 if (builder.Configuration[DocumentIntelligenceTextReader.EndpointSetting] is { Length: > 0 } ocrEndpoint)

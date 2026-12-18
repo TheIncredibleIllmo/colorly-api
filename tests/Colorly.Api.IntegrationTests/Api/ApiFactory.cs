@@ -17,8 +17,13 @@ internal static class ApiFactory
 
     public static WebApplicationFactory<Program> Create(
         string connectionString = Unreachable, string environment = "Development", string serviceBus = UnreachableServiceBus,
-        Action<IServiceCollection>? configureServices = null) =>
-        new WebApplicationFactory<Program>().WithWebHostBuilder(host => host
+        Action<IServiceCollection>? configureServices = null, IReadOnlyDictionary<string, string>? settings = null) =>
+        new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
+        {
+            foreach (var (key, value) in settings ?? new Dictionary<string, string>())
+                host.UseSetting(key, value);
+
+            host
             .UseEnvironment(environment)
             .UseSetting("ConnectionStrings:ColorlyDb", connectionString)
             .UseSetting("ConnectionStrings:servicebus", serviceBus)
@@ -34,5 +39,6 @@ internal static class ApiFactory
             .ConfigureTestServices(services => services
                 .AddAuthentication(TestAuthHandler.SchemeName)
                 .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.SchemeName, _ => { }))
-            .ConfigureTestServices(services => configureServices?.Invoke(services)));
+            .ConfigureTestServices(services => configureServices?.Invoke(services));
+        });
 }

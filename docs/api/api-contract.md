@@ -363,8 +363,10 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 
 /api/v1/recipes/{id}/convert:
   get:
-    summary: Convert recipe to target paint brand
-    description: 'targetBrandId replaces the previous hardcoded targetBrand string enum — see docs/database/schema.md ("Why a Brands table") for why a free-standing enum was replaced by a real Brands table; the frontend populates this selector from GET /api/v1/brands rather than a compiled-in list.'
+    summary: Convert your recipe to a target paint brand
+    security:
+      - entraId: [access_as_user]
+    description: 'Owner only, even for an Admin; someone else''s recipe is 404. Reads and computes, saves nothing: to keep the result the client posts it to POST /api/v1/recipes. Each ingredient gets the nearest paint of the target brand by ΔE2000, however far; a distant one is marked PoorMatch and the target brand having no paints leaves equivalentPaint null. Behind the RecipeConversion.Enabled feature flag (503 when off). targetBrandId replaces the previous hardcoded targetBrand string enum — see docs/database/schema.md ("Why a Brands table") for why a free-standing enum was replaced by a real Brands table; the frontend populates this selector from GET /api/v1/brands rather than a compiled-in list.'
     parameters:
       - name: id
         in: path
@@ -374,7 +376,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       - name: targetBrandId
         in: query
         required: true
-        description: A Brands.Id from GET /api/v1/brands
+        description: A Brands.Id from GET /api/v1/brands (an active brand)
         schema:
           type: integer
     responses:
@@ -384,6 +386,12 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
           application/json:
             schema:
               $ref: '#/components/schemas/ConvertedRecipeDto'
+      400:
+        description: targetBrandId missing, unknown, or a retired brand
+      404:
+        description: Recipe doesn't exist, was removed, or belongs to someone else
+      503:
+        description: Conversion is switched off (feature flag RecipeConversion.Enabled)
 
 /api/v1/users/me/avatar:
   post:
@@ -922,21 +930,40 @@ components:
     ConvertedRecipeDto:
       type: object
       properties:
+        recipeId:
+          type: integer
         originalRecipeName:
           type: string
+        targetBrandId:
+          type: integer
         targetBrand:
           type: string
+        isComplete:
+          type: boolean
+          description: Every ingredient has an equivalent. False when the target brand has no paints; saving such a conversion would drop ingredients and break the 1.0 ratio total, so the client should not offer it
+        hasPoorMatch:
+          type: boolean
+          description: At least one equivalent is a PoorMatch (ΔE above 5). The client should flag it before the user saves
         ingredients:
           type: array
+          description: In the recipe's order, with its ratios unchanged
           items:
             type: object
             properties:
+              order:
+                type: integer
+              ratio:
+                type: number
               originalPaint:
                 $ref: '#/components/schemas/PaintDto'
               equivalentPaint:
-                $ref: '#/components/schemas/PaintDto'
+                allOf:
+                  - $ref: '#/components/schemas/PaintMatchDto'
+                nullable: true
               confidence:
-                type: number
+                type: integer
+                nullable: true
+                description: The equivalent's confidence, 0 to 100 (same as equivalentPaint.confidence); null when there is none
 
     RecipeSummaryDto:
       type: object
