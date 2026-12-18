@@ -1,7 +1,10 @@
 var builder = DistributedApplication.CreateBuilder(args);
 
 // The host port is fixed so scripts/migrate.sh and the VS Code SQL Server extension can reconnect.
+// SQL Server takes most of the memory it can see, and Docker Desktop's VM is small (it also runs the Service Bus
+// emulator with its own SQL Server, Azurite and Meilisearch). A cap keeps the VM from running out of free memory.
 var sql = builder.AddSqlServer("sql", port: 14333)
+    .WithEnvironment("MSSQL_MEMORY_LIMIT_MB", "2048")
     .WithDataVolume();
 var db = sql.AddDatabase("ColorlyDb");
 

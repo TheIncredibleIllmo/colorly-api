@@ -1,5 +1,6 @@
 using System.Data;
 using Colorly.Api.Common.Caching;
+using Colorly.Api.Common.Cors;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.ErrorHandling;
 using Colorly.Api.Common.Identity;
@@ -47,6 +48,7 @@ builder.Services.AddApiVersioning(options => options.ReportApiVersions = true)
     });
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.AddColorlyCors();
 builder.AddColorlyAuthentication();
 builder.Services.AddColorlyRateLimiting();
 builder.Services.AddCatalogCache(builder.Configuration); // see docs/architecture/caching-strategy.md
@@ -78,6 +80,7 @@ builder.Services.AddOpenApi("v1", options => options.AddSignIn(builder.Configura
 var app = builder.Build();
 
 app.UseExceptionHandler();
+app.UseCors(); // before sign-in: a browser's preflight request carries no token
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseRateLimiter();
@@ -91,6 +94,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapHealthEndpoints();
+app.MapVersionEndpoint();
 app.MapEndpoints(typeof(Program).Assembly);
 
 app.Run();

@@ -92,6 +92,8 @@ Key points:
 
 — which is what `../../colorly-web`, seen from `colorly-api/Colorly.AppHost/`, resolves to by default. A developer working only on the backend who hasn't cloned the frontend repo can still run the AppHost; `AddNpmApp` on a missing path fails that one resource, not the whole run, so SQL/Redis/Service Bus/API still start normally. [ide-setup-macos.md](../devops/ide-setup-macos.md) covers the VS Code side of running both repos together.
 
+**Memory:** the AppHost caps SQL Server at 2 GB (`MSSQL_MEMORY_LIMIT_MB`), because it otherwise takes most of what Docker Desktop's VM has, and the VM also runs the Service Bus emulator with its own SQL Server, Azurite and Meilisearch. If Docker or a container still reports low free memory, raise Docker Desktop's memory (Settings, Resources) to 10 GB or more, and run `docker system prune` for old images.
+
 **Apple Silicon Macs**: `AddSqlServer()`'s default container image (`mcr.microsoft.com/mssql/server`) has no native ARM64 build and runs under x86 emulation (Docker Desktop with Rosetta enabled) on M-series chips — functional, but slower to start and query than on Intel/cloud. The previously suggested `azure-sql-edge` swap is no longer an option: Azure SQL Edge was retired on 2025-09-30. If it becomes a real friction point, use a shared Azure SQL Basic database from the dev environment. See [../local-setup/local-development-platforms.md](../local-setup/local-development-platforms.md) for what runs locally vs. what needs Azure, plus run profiles.
 
 ## Flyway integration
