@@ -75,6 +75,21 @@ public sealed class LookupTests(DatabaseFixture database) : DatabaseTest(databas
     }
 
     [Fact]
+    public async Task A_primer_found_by_the_barcode_or_the_printed_code_of_a_bottle_says_which_bottle()
+    {
+        var primer = UpsertPaint(_vallejoBrand, "Black Primer", (0, 0, 0), code: "70.602", barcode: "8429551706025", volumeMl: 17);
+        UpsertPaint(_vallejoBrand, "Black Primer", (0, 0, 0), code: "70.602", barcode: "8429551736022", volumeMl: 60, packageCode: "73.602");
+
+        var byBarcode = Assert.Single((await GetAsync(_anonymous, "barcode=8429551736022")).Paints);
+        var byPrinted = Assert.Single((await GetAsync(_anonymous, $"brandId={_vallejoBrand}&code=73.602")).Paints);
+        var byOwn = Assert.Single((await GetAsync(_anonymous, $"brandId={_vallejoBrand}&code=70.602")).Paints);
+
+        Assert.Equal((primer, 60m, "73.602"), (byBarcode.Id, byBarcode.MatchedVolumeMl, byBarcode.MatchedPackageCode));
+        Assert.Equal((primer, 60m), (byPrinted.Id, byPrinted.MatchedVolumeMl));
+        Assert.Equal((primer, (decimal?)null), (byOwn.Id, byOwn.MatchedVolumeMl));
+    }
+
+    [Fact]
     public async Task The_result_carries_the_whole_paint()
     {
         var (_, paints) = await GetAsync(_anonymous, $"barcode={Barcode}");

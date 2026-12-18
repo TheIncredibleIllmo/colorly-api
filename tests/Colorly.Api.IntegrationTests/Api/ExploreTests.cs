@@ -145,7 +145,7 @@ public sealed class ExploreTests(DatabaseFixture database) : DatabaseTest(databa
         Assert.Equal(1, page.Total);
         Assert.Equal(("White", "Vallejo", "70.951", "Model Color", "Matt", "White"),
             (paint.Name, paint.Brand, paint.BrandCode, paint.Category, paint.Finish, paint.ColorFamily));
-        Assert.Equal("#FFFFFF", paint.HexCode.ToUpperInvariant());
+        Assert.Equal("#FFFFFF", paint.HexCode);
         Assert.Null(paint.IsFavorite); // not signed in
     }
 

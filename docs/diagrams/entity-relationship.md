@@ -15,6 +15,7 @@ erDiagram
     PAINT_RECIPES ||--o{ RECIPE_INGREDIENTS : "has"
     USERS ||--o{ USER_FAVORITES : has
     PAINTS ||--o{ USER_PAINT_INVENTORY : "owned_as"
+    PAINTS ||--o{ PAINT_PACKAGES : "sold_in"
     USERS ||--o{ USER_PAINT_INVENTORY : owns
 
     BRANDS {
@@ -27,12 +28,21 @@ erDiagram
         bit IsDeleted
     }
 
+    PAINT_PACKAGES {
+        int Id PK
+        int PaintId FK
+        decimal VolumeMl "ml, null when unknown"
+        string PackageCode "printed on this bottle, if not the paint's"
+        string PackageCodeNormalized
+        string Barcode "unique when present"
+        bit BarcodeDerived "computed by the import"
+    }
+
     PAINTS {
         int Id PK
         int BrandId FK
         string BrandCode
         string BrandCodeNormalized
-        string Barcode
         string Name
         string Category
         string Finish

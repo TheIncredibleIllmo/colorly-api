@@ -12,7 +12,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[BrandCode], x.[Barcode], x.[Category], x.[Finish], x.[ColorFamily],
+    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[NameEs], x.[BrandCode], x.[Category], x.[Finish], x.[ColorFamily],
            x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued],
            CASE WHEN @UserId IS NULL THEN NULL WHEN f.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [IsFavorite],
            CASE WHEN @UserId IS NULL THEN NULL WHEN i.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [InExistences]

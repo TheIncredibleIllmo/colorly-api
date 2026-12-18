@@ -31,15 +31,48 @@ sequenceDiagram
 
 ## CSV format
 
-UTF-8, at most 5 MB, first line is the header: `brand,name,brandCode,barcode,rgbR,rgbG,rgbB,finish,releasedYear,category`. The columns `brandCode`, `barcode`, `finish`, `releasedYear` and `category` may be empty. The `category` column (the brand's range, such as `Model Color`, up to 64 characters) may also be left out of the file altogether, so a file made before categories existed still imports. An empty cell never erases a stored value. Brands are seeded by a migration ([schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column)); the import never creates one.
+UTF-8 (a leading byte order mark is fine), at most 5 MB, first line is the header. Header names are not case sensitive. Only `brand` and `name` must be there; every other column may be left out of the file, or left empty in a line. **A column the import does not know is rejected** (the response lists the ones it knows), so a misspelled header cannot import a whole file without that data. An empty cell never erases a stored value.
+
+| Column | Meaning |
+|---|---|
+| `brand` | Required. The brand's name as seeded, such as `Vallejo`. The import never creates a brand ([schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column)) |
+| `name` | Required. The English name, up to 64 characters |
+| `nameEs` | The Spanish name, when the brand gives one, up to 64 characters |
+| `brandCode` | The brand's own product code (`70.951`). A paint with a code is matched on brand + code, so importing again updates it |
+| `category` | The brand's range (`Model Color`, `Game Air`, `Auxiliary Products`), up to 64 characters |
+| `hex` | The color as `#RRGGBB`. Or give `rgbR`, `rgbG` and `rgbB` (0 to 255), or both if they agree. **Leave the color empty for a clear product** (a varnish, a medium, a thinner): it is kept with no color and never appears as a color match or an equivalent |
+| `barcode` | EAN-13, EAN-8, UPC-A or UPC-E. For Vallejo it may be left empty, see below |
+| `finish` | Optional, up to 64 characters (Matt, Metallic). Explore's finish filter is empty without it |
+| `releasedYear` | Optional, 1900 to next year |
+| `volumeMl`, `packageCode` | The bottle, see below |
+
+Brands are seeded by a migration; the import never creates one.
+
+**The chart extractor** (the `colorly-extractor` repo, which reads Vallejo's PDF charts) writes `brand,category,brandCode,name,nameEs,hex`, one CSV per range and a master `vallejo_all.csv`. It writes no barcode: for Vallejo the import works the barcode out from the code, and says so (below).
+
+### One line per bottle
+
+A line describes one paint and **at most one of its bottles** (`barcode`, `volumeMl`, `packageCode`). Most paints come in one size, so most paints are one line, and `volumeMl` can stay empty. A paint sold in several sizes (primers, varnishes, thinners) takes one line per size, repeating the same `brand`, `name` and `brandCode` (the paint's own code, the one of the standard size), and giving each line its own size, barcode and, when the bottle prints a different code, `packageCode`:
+
+```csv
+brand,name,brandCode,barcode,rgbR,rgbG,rgbB,finish,releasedYear,category,volumeMl,packageCode
+Vallejo,Black Primer,70.602,8429551706025,0,0,0,Matt,,Surface Primer,17,
+Vallejo,Black Primer,70.602,8429551736022,0,0,0,Matt,,Surface Primer,60,73.602
+Vallejo,Black Primer,70.602,,0,0,0,Matt,,Surface Primer,250,74.602
+```
+
+- `volumeMl` is a plain number of millilitres (`17`, `17.5`), not `17 ml`. A line with a bottle already stored for that barcode or size updates it; the paint's other bottles are never touched or removed.
+- Keep the paint's `name` the same on every line, because each line also updates the paint.
+- **Vallejo barcodes can be left blank.** For a Vallejo line without a `barcode`, the import computes Vallejo's EAN-13 from `packageCode` (else `brandCode`): `8429551` + the five digits of the code + the check digit, so `70.951` gives `8429551709514` and `74.602` gives `8429551746021`. These are stored as **derived** (`barcodeDerived: true`): a real barcode in the file always replaces one later, and a derived one never replaces a real one. Other brands have no formula, so their barcodes come from the file.
+- **How far the formula can be trusted.** It matches every Vallejo barcode that could be found on retailer listings (checked 2026-12-17): `70.790` Liquid Silver 35 ml (`8429551707909`), `70.510` and `70.520` varnishes, `77.724` Metal Color Silver 32 ml (`8429551777247`), the `73.602` 60 ml and `74.602` 200 ml primers and Mecha Color `73.660`, besides the examples in the barcode guide. It is still not a published rule: a product could break it, in which case its derived barcode matches no bottle (a scan of the real one finds nothing) until an Admin or a later file gives the real one, which replaces the derived one.
 
 ## What happens when something is wrong
 
 | Problem | Result |
 |---|---|
-| The file isn't a readable CSV, is over 5 MB, or a column is missing from the header | The upload is rejected with `400`; nothing is imported |
+| The file isn't a readable CSV, is over 5 MB, `brand` or `name` is missing from the header, or the header has a column the import doesn't know | The upload is rejected with `400`; nothing is imported |
 | The upload comes from another website in a browser | Rejected with `403` |
-| A row is invalid: unknown brand, empty or too long name, RGB outside 0–255, bad or duplicate barcode, unreadable number | That row is recorded as failed with the reason; all other rows are imported |
+| A row is invalid: unknown brand, empty or too long name, RGB outside 0–255, a color given half (some of `rgbR`, `rgbG`, `rgbB`) or a `hex` that disagrees with the RGB, bad or duplicate barcode, `volumeMl` that is not a number, unreadable number | That row is recorded as failed with the reason; all other rows are imported |
 | A temporary database failure | The batch is retried. Importing a row twice is safe |
 | Any other unexpected error on a row | The row is recorded as failed and the rest carry on |
 | The failure persists to the last delivery attempt | The affected rows are recorded as failed with the error, so the import still finishes |
@@ -55,6 +88,7 @@ The import is `Completed` when succeeded + failed equals the total. If it stays 
 | Upload endpoint and batching | `Colorly.Api/Features/Admin/StartCatalogImport.cs`, `CatalogCsv.cs` |
 | Queue message and retry limit (10 deliveries) | `Colorly.Core/CatalogImportMessages.cs` |
 | Row rules and import | `Colorly.Core/CatalogImporter.cs`, `PaintFields.cs` |
+| Vallejo's barcode formula | `Colorly.Core/VallejoBarcodes.cs` |
 | Queue consumer | `Colorly.Functions/ImportCatalogBatchFunction.cs` |
 
-`sp_UpsertPaint` (SQL in [schema.md](../database/schema.md#catalog-brands-paint-reads-and-import)) matches an existing paint on **brand + normalized brand code** when the row has a code (else brand + category + name, and a row with no category only meets paints with none), updates it instead of duplicating it, restores it if it was soft-deleted, and fills `BrandCode` and `Barcode`, which the [Existences scanner](../architecture/existences.md) needs.
+`sp_UpsertPaint` (SQL in [schema.md](../database/schema.md#catalog-brands-paint-reads-and-import)) matches an existing paint on **brand + normalized brand code** when the row has a code (else brand + category + name, and a row with no category only meets paints with none), updates it instead of duplicating it, restores it if it was soft-deleted, and fills `BrandCode`, and adds or updates the line's bottle in `PaintPackages` (size, printed code, barcode), which the [Existences scanner](../architecture/existences.md) needs.

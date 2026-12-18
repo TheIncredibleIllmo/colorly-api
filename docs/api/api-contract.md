@@ -120,11 +120,11 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PaintDto'
+              $ref: '#/components/schemas/PaintWithPackagesDto'
       400:
         description: Invalid field, unknown brand, or unreadable body
       409:
-        description: The brand code, barcode, or (without a brand code) name in the same category is already taken
+        description: The brand code, a barcode of any package, or (without a brand code) name in the same category is already taken
 
 /api/v1/paints/{id}:
   get:
@@ -167,13 +167,13 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PaintDto'
+              $ref: '#/components/schemas/PaintWithPackagesDto'
       400:
         description: Invalid field, unknown brand, or unreadable body
       404:
         description: Paint doesn't exist or was removed
       409:
-        description: The brand code, barcode, or (without a brand code) name is already taken
+        description: The brand code, a barcode of any package, or (without a brand code) name is already taken
 
 /api/v1/brands:
   get:
@@ -946,15 +946,16 @@ components:
           type: string
           nullable: true
           description: The manufacturer's own product code printed on the pot (Paints.BrandCode, formerly SKU) — shown next to brand and name
-        barcode:
-          type: string
-          nullable: true
-          description: Retail barcode, normalized to EAN-13 (or EAN-8)
         brand:
           type: string
           description: Denormalized Brands.Name at read time (Paints.BrandId is the real FK — see docs/database/schema.md). Kept as a flat string here, same as before Brands was introduced, so this is not a breaking change to the read shape.
         name:
           type: string
+          description: The English name
+        nameEs:
+          type: string
+          nullable: true
+          description: The Spanish name, when the brand gives one. Show it in the Spanish locale and fall back to name when null.
         category:
           type: string
           nullable: true
@@ -968,18 +969,56 @@ components:
           description: The family a painter would call its color, worked out from the LAB color (Paints.ColorFamily). A guide; a paint near a border can land on either side.
         hexCode:
           type: string
+          nullable: true
+          description: '#RRGGBB. Null for a paint with no color (a varnish, a medium): it has no hex, RGB or color family, and no equivalents'
         rgbR:
           type: integer
+          nullable: true
         rgbG:
           type: integer
+          nullable: true
         rgbB:
           type: integer
+          nullable: true
         isDiscontinued:
           type: boolean
 
-    PaintDetailDto:
+    PaintPackageDto:
+      type: object
+      description: One bottle of a paint — see docs/database/schema.md ("Paint packages")
+      properties:
+        id:
+          type: integer
+        volumeMl:
+          type: number
+          nullable: true
+          description: Millilitres; null when not known
+        packageCode:
+          type: string
+          nullable: true
+          description: The code printed on this bottle when it differs from the paint's brandCode (the 60 ml primer 73.602 of paint 70.602)
+        barcode:
+          type: string
+          nullable: true
+          description: Retail barcode, normalized to EAN-13 (or EAN-8); unique across all bottles
+        barcodeDerived:
+          type: boolean
+          description: The catalog import worked the barcode out from the brand's code instead of reading it from a bottle, so it may be wrong
+
+    PaintWithPackagesDto:
       allOf:
         - $ref: '#/components/schemas/PaintDto'
+        - type: object
+          properties:
+            packages:
+              type: array
+              description: The bottles the paint is sold in, smallest first (unknown size first). Lists carry none.
+              items:
+                $ref: '#/components/schemas/PaintPackageDto'
+
+    PaintDetailDto:
+      allOf:
+        - $ref: '#/components/schemas/PaintWithPackagesDto'
         - type: object
           properties:
             topEquivalencies:
@@ -1272,6 +1311,14 @@ components:
             isInInventory:
               type: boolean
               description: Whether the caller already owns this paint; always false for anonymous calls
+            matchedVolumeMl:
+              type: number
+              nullable: true
+              description: The size of the bottle that was scanned, or whose printed code matched. Null when not known, or when the paint's own brand code matched.
+            matchedPackageCode:
+              type: string
+              nullable: true
+              description: The code printed on that bottle when it differs from the paint's brandCode
 
     PaintIdentifyResponse:
       type: object
@@ -1331,16 +1378,35 @@ components:
 
     CreatePaintRequest:
       type: object
-      required: [brandId, name, rgbR, rgbG, rgbB, hexCode]
+      required: [brandId, name]
       properties:
         brandCode:
           type: string
           maxLength: 32
           description: The manufacturer's product code; unique per brand (after normalization)
-        barcode:
-          type: string
-          maxLength: 14
-          description: EAN-13, EAN-8, UPC-A or UPC-E; the API validates the check digit and stores it normalized. Unique across paints. The Admin paint form can fill it with the phone scanner
+        packages:
+          type: array
+          maxItems: 10
+          description: The bottles, as a whole set (an edit replaces them; leaving it out removes them). Most paints have one or none; primers and auxiliary products have one per size. No two share a size or a barcode.
+          items:
+            type: object
+            properties:
+              volumeMl:
+                type: number
+                nullable: true
+                minimum: 0.1
+                maximum: 5000
+                description: Millilitres, at most one decimal
+              packageCode:
+                type: string
+                maxLength: 32
+                nullable: true
+                description: The code printed on this bottle when it differs from brandCode
+              barcode:
+                type: string
+                maxLength: 14
+                nullable: true
+                description: EAN-13, EAN-8, UPC-A or UPC-E; the API validates the check digit and stores it normalized. Unique across all bottles of all paints. The Admin paint form can fill it with the phone scanner
         brandId:
           type: integer
           description: A Brands.Id from GET /api/v1/brands — replaces the previous free-text brand string now that Brands is a normalized table. This is an Admin-only, not-yet-shipped endpoint, so the field is corrected in place rather than versioned; see docs/database/schema.md ("Why a Brands table").
@@ -1351,16 +1417,27 @@ components:
           maxLength: 64
           nullable: true
           description: The brand's range (Paints.Category). Optional; blank is stored as none, and on edit leaving it out clears it. Without a brand code, a paint is unique by brand, category and name.
+        nameEs:
+          type: string
+          maxLength: 64
+          nullable: true
+          description: The Spanish name. On edit, leaving it out clears it.
         finish:
           type: string
         rgbR:
           type: integer
+          nullable: true
         rgbG:
           type: integer
+          nullable: true
         rgbB:
           type: integer
+          nullable: true
+          description: The color is rgbR, rgbG and rgbB together, or hexCode, or both if they agree. Leave all of them out for a paint with no color (a varnish, a medium); an edit that leaves them out clears the color.
         hexCode:
           type: string
+          nullable: true
+          description: '#RRGGBB, any case. The RGB values are worked out from it when they are left out.'
         releasedYear:
           type: integer
 

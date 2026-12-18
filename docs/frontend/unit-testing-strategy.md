@@ -76,7 +76,7 @@ import { http, HttpResponse } from 'msw';
 
 export const handlers = [
   http.get('*/api/paints', () => HttpResponse.json([
-    { id: 1, brandCode: '21-03', barcode: null, brand: 'Citadel', name: 'Mephiston Red', hexCode: '#9B0F15', rgbR: 155, rgbG: 15, rgbB: 21, isDiscontinued: false },
+    { id: 1, brandCode: '21-03', brand: 'Citadel', name: 'Mephiston Red', hexCode: '#9B0F15', rgbR: 155, rgbG: 15, rgbB: 21, isDiscontinued: false },
   ])),
 ];
 ```

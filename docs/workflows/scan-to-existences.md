@@ -25,9 +25,9 @@ sequenceDiagram
     App->>API: GET /api/v1/paints/lookup?barcode=8429551709514
     API->>DB: EXEC sp_FindPaintByBarcode (normalized GTIN)
     alt Known barcode
-        DB-->>API: Paint
-        API-->>App: PaintDto (+ isInInventory)
-        App->>User: Confirmation card: swatch · name · brand · category · brand code [Add]
+        DB-->>API: Paint + the bottle that matched
+        API-->>App: PaintDto (+ isInInventory, matchedVolumeMl)
+        App->>User: Confirmation card: swatch · name · brand · category · brand code · size [Add]
         User->>App: Add
         App->>API: PUT /api/v1/users/me/inventory/{paintId}
         API->>DB: EXEC sp_AddToInventory (idempotent)
@@ -38,6 +38,8 @@ sequenceDiagram
         App->>User: "We don't know this barcode yet — try Read code"
     end
 ```
+
+A paint can be sold in several bottles, each with its own barcode (primers and auxiliary products: 17, 60 and 250 ml). The barcode identifies the **bottle**, and the card shows its size from `matchedVolumeMl` so the user can see they scanned the 60 ml one. The Existences list itself stays per paint: owning either size is owning the paint. See [schema.md](../database/schema.md#paint-packages-one-paint-several-bottles).
 
 ## Path 2: brand code (one photo, OCR on the server)
 
@@ -66,6 +68,8 @@ sequenceDiagram
         App->>User: Shows what was read + manual entry (brand + code, or search)
     end
 ```
+
+A code printed on a bottle that differs from the paint's own code (the 60 ml primer says `73.602`, the paint is `70.602`) is matched too, through the bottle's `PackageCode`, and the candidate says which bottle it was (`matchedVolumeMl`, `matchedPackageCode`).
 
 ## Path 3: manual entry
 

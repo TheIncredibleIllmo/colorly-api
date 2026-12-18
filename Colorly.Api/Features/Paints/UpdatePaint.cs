@@ -25,9 +25,10 @@ public sealed class UpdatePaintValidator(TimeProvider time) : PaintFieldsValidat
 
 public static class UpdatePaintHandler
 {
-    public static Task<Result<PaintDto>> Handle(UpdatePaintCommand command, IDbConnection db, ICatalogCache cache, CancellationToken ct)
+    public static Task<Result<PaintWithPackagesDto>> Handle(UpdatePaintCommand command, IDbConnection db, ICatalogCache cache, CancellationToken ct)
     {
         var parameters = new DynamicParameters(command.ToParameters());
+        parameters.Add("Packages", command.PackagesTable());
         parameters.Add("PaintId", command.Id);
         parameters.Add("IsDiscontinued", command.IsDiscontinued);
         return PaintWrites.SaveAsync(db, cache, "sp_UpdatePaint", parameters, ct);
@@ -38,11 +39,11 @@ public sealed class UpdatePaintEndpoint : IAdminEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapPut("/paints/{id:int}", async (int id, UpdatePaintCommand command, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<PaintDto>>(command with { Id = id }, ct)).ToHttpResult())
+                (await bus.InvokeAsync<Result<PaintWithPackagesDto>>(command with { Id = id }, ct)).ToHttpResult())
             .WithName("UpdatePaint")
             .WithTags("Paints")
             .WithSummary("Edit, discontinue or restore a paint (Admin)")
-            .Produces<PaintDto>()
+            .Produces<PaintWithPackagesDto>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound)
             .ProducesProblem(StatusCodes.Status409Conflict);

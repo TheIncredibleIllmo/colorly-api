@@ -9,11 +9,14 @@ namespace Colorly.Api.Features.Admin;
 
 public static class CatalogCsv
 {
-    private static readonly string[] Columns =
-        ["brand", "name", "brandCode", "barcode", "rgbR", "rgbG", "rgbB", "finish", "releasedYear"];
+    // Only these two are needed on every file. The rest may be left out, and a missing column reads as blank cells.
+    private static readonly string[] RequiredColumns = ["brand", "name"];
 
-    // Not required, so a file made before categories existed still imports.
-    private const string CategoryColumn = "category";
+    private static readonly string[] OptionalColumns =
+    [
+        "nameEs", "brandCode", "category", "hex", "rgbR", "rgbG", "rgbB", "barcode", "finish", "releasedYear",
+        "volumeMl", "packageCode"
+    ];
 
     // Longer than any valid value, so a cut field still fails validation, and one row always fits in a message.
     private const int MaxFieldLength = 200;
@@ -63,22 +66,30 @@ public static class CatalogCsv
                 return ([], "The file is empty.");
 
             var header = csv.HeaderRecord!.Select(column => column.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var missing = Columns.Where(column => !header.Contains(column)).ToList();
+            var missing = RequiredColumns.Where(column => !header.Contains(column)).ToList();
             if (missing.Count > 0)
                 return ([], $"Missing columns: {string.Join(", ", missing)}.");
 
-            var hasCategory = header.Contains(CategoryColumn);
+            // A column the import does not know is an error, not something to skip: a misspelled header would
+            // otherwise import the whole file without that data.
+            var known = RequiredColumns.Concat(OptionalColumns).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var unknown = header.Where(column => !known.Contains(column)).ToList();
+            if (unknown.Count > 0)
+                return ([], $"Unknown columns: {string.Join(", ", unknown)}. Known columns: {string.Join(", ", RequiredColumns.Concat(OptionalColumns))}.");
+
             var rows = new List<CatalogRow>();
             while (csv.Read())
             {
                 string Field(string column)
                 {
+                    if (!header.Contains(column))
+                        return "";
                     var value = csv.GetField(column) ?? "";
                     return value.Length > MaxFieldLength ? value[..MaxFieldLength] : value;
                 }
                 rows.Add(new CatalogRow(csv.Parser.RawRow, Field("brand"), Field("name"), Field("brandCode"),
                     Field("barcode"), Field("rgbR"), Field("rgbG"), Field("rgbB"), Field("finish"), Field("releasedYear"),
-                    hasCategory ? Field(CategoryColumn) : ""));
+                    Field("category"), Field("volumeMl"), Field("packageCode"), Field("hex"), Field("nameEs")));
             }
             return (rows, null);
         }

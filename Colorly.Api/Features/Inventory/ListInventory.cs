@@ -24,12 +24,13 @@ public sealed record InventoryItemDto
 {
     public required int PaintId { get; init; }
     public required string Name { get; init; }
+    public string? NameEs { get; init; }
     public required string Brand { get; init; }
     public string? BrandCode { get; init; }
     public string? Category { get; init; }
     public string? Finish { get; init; }
     public string? ColorFamily { get; init; }
-    public required string HexCode { get; init; }
+    public string? HexCode { get; init; }
     public required bool IsDiscontinued { get; init; }
     public required bool IsFavorite { get; init; }
     public required DateTime AddedAt { get; init; }

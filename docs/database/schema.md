@@ -19,6 +19,7 @@ erDiagram
     PAINT_RECIPES ||--o{ RECIPE_INGREDIENTS : "has"
     USERS ||--o{ USER_FAVORITES : has
     PAINTS ||--o{ USER_PAINT_INVENTORY : "owned_as"
+    PAINTS ||--o{ PAINT_PACKAGES : "sold_in"
     USERS ||--o{ USER_PAINT_INVENTORY : owns
 
     BRANDS {
@@ -31,12 +32,21 @@ erDiagram
         bit IsDeleted
     }
 
+    PAINT_PACKAGES {
+        int Id PK
+        int PaintId FK
+        decimal VolumeMl "ml, null when unknown"
+        string PackageCode "printed on this bottle, if not the paint's"
+        string PackageCodeNormalized
+        string Barcode "unique when present"
+        bit BarcodeDerived "computed by the import"
+    }
+
     PAINTS {
         int Id PK
         int BrandId FK
         string BrandCode
         string BrandCodeNormalized
-        string Barcode
         string Name
         string Category
         string Finish
@@ -173,17 +183,17 @@ CREATE TABLE [dbo].[Paints] (
     [BrandId] INT NOT NULL,
     [BrandCode] NVARCHAR(32) NULL,       -- the manufacturer's own product code printed on the pot (e.g. a Vallejo-style '70.951'); shown in the UI
     [BrandCodeNormalized] AS CAST(UPPER(REPLACE(REPLACE(REPLACE([BrandCode], ' ', ''), '.', ''), '-', '')) AS NVARCHAR(32)) PERSISTED,  -- what lookups match on
-    [Barcode] NVARCHAR(14) NULL,         -- retail barcode, normalized to EAN-13 (or EAN-8) by the API before it's stored or looked up
-    [Name] NVARCHAR(64) NOT NULL,
+    [Name] NVARCHAR(64) NOT NULL,        -- the English name
+    [NameEs] NVARCHAR(64) NULL,          -- the Spanish name when the brand publishes one (V10); the es locale shows it and falls back to Name
     [Category] NVARCHAR(64) NULL,        -- the range the brand sells it in: Vallejo's Model Color, Game Color, Xpress Color, Inks; Citadel's Base, Layer, Shade. Free text per brand. Not the finish
     [Finish] NVARCHAR(64) NULL,
-    [RgbR] SMALLINT NOT NULL,
+    [RgbR] SMALLINT NULL,                -- the color columns are NULL together for a paint with no color: a varnish, a medium (V10)
     [RgbG] SMALLINT NOT NULL,
     [RgbB] SMALLINT NOT NULL,
-    [LabL] DECIMAL(5,2) NOT NULL,
+    [LabL] DECIMAL(5,2) NULL,
     [LabA] DECIMAL(5,2) NOT NULL,
     [LabB] DECIMAL(5,2) NOT NULL,
-    [HexCode] NVARCHAR(8) NOT NULL,
+    [HexCode] NVARCHAR(8) NULL,
     [ReleasedYear] SMALLINT NULL,
     [IsDiscontinued] BIT DEFAULT 0,
     [Position] INT NULL,
@@ -253,6 +263,22 @@ CREATE TABLE [dbo].[UserFavorites] (
     -- paint drops out of the favorites list through vw_ActivePaints instead.
 );
 
+-- Paint packages: the bottles a paint is sold in (size, printed code, barcode) — see "Paint packages" below
+CREATE TABLE [dbo].[PaintPackages] (
+    [Id] INT IDENTITY(1,1) PRIMARY KEY,
+    [PaintId] INT NOT NULL,
+    [VolumeMl] DECIMAL(6,1) NULL,        -- millilitres; NULL when not known
+    [PackageCode] NVARCHAR(32) NULL,     -- the code printed on this bottle when it differs from Paints.BrandCode
+    [PackageCodeNormalized] AS CAST(UPPER(REPLACE(REPLACE(REPLACE([PackageCode], ' ', ''), '.', ''), '-', '')) AS NVARCHAR(32)) PERSISTED,
+    [Barcode] NVARCHAR(14) NULL,         -- retail barcode, normalized to EAN-13 (or EAN-8) by the API before it's stored or looked up
+    [BarcodeDerived] BIT NOT NULL CONSTRAINT [DF_PaintPackage_BarcodeDerived] DEFAULT 0,  -- 1 = computed by the catalog import, not read from a bottle
+    CONSTRAINT [FK_PaintPackagePaint] FOREIGN KEY ([PaintId]) REFERENCES [Paints]([Id]),
+    CONSTRAINT [CK_PaintPackage_Volume] CHECK ([VolumeMl] IS NULL OR [VolumeMl] > 0)
+);
+CREATE UNIQUE INDEX [ux_package_barcode] ON [dbo].[PaintPackages] ([Barcode]) WHERE [Barcode] IS NOT NULL;
+CREATE UNIQUE INDEX [ux_package_paint_volume] ON [dbo].[PaintPackages] ([PaintId], [VolumeMl]) WHERE [VolumeMl] IS NOT NULL;
+CREATE INDEX [idx_package_code] ON [dbo].[PaintPackages] ([PackageCodeNormalized]) INCLUDE ([PaintId]);
+
 -- Existences: the paints a user owns — see "Existences" below and docs/architecture/existences.md
 CREATE TABLE [dbo].[UserPaintInventory] (
     [UserId] NVARCHAR(450) NOT NULL,
@@ -263,9 +289,9 @@ CREATE TABLE [dbo].[UserPaintInventory] (
     CONSTRAINT [FK_InventoryPaint] FOREIGN KEY ([PaintId]) REFERENCES [Paints]([Id])
 );
 
--- A barcode or a brand code identifies at most one paint. Filtered, so paints without one don't collide.
+-- A brand code identifies at most one paint of a brand. Filtered, so paints without one don't collide.
 -- (Filtered-index predicates can't reference computed columns, hence BrandCode IS NOT NULL.)
-CREATE UNIQUE INDEX [ux_paint_barcode] ON [dbo].[Paints] ([Barcode]) WHERE [Barcode] IS NOT NULL;
+-- Barcodes are not here: a barcode identifies a bottle, see PaintPackages and "Paint packages" below.
 CREATE UNIQUE INDEX [ux_paint_brand_code] ON [dbo].[Paints] ([BrandId], [BrandCodeNormalized]) WHERE [BrandCode] IS NOT NULL;
 
 -- Spatial-locality index for ΔE nearest-neighbor lookups — see docs/observability/database-telemetry.md
@@ -355,6 +381,16 @@ A brand sells its paints in ranges: Vallejo has Model Color, Game Color, Xpress 
 - **It tells same-named paints apart.** A paint with a brand code is still found by brand and code. A paint without one is found by **brand + category + name**: `White` in Base and `White` in Layer are two paints, and a row with no category only meets paints with no category. Creating or editing a paint refuses a duplicate in the same brand and category (409).
 - **Filter.** `sp_ListPaints` takes `@Category`, an exact match that ignores case, used with or without the brand (`@BrandId`). A blank filter is no filter. `idx_brand_category (BrandId, Category)` (`V8`) serves the Explore path brand, then category.
 - **Where it shows.** Every paint read returns it (`PaintDto`, favorites, scanner results, the Existences list, equivalents and color matches).
+
+## Paints with no color
+
+Varnishes, mediums and thinners are clear: the brand's chart shows no swatch for them. `V10__colorless_paints_and_spanish_names.sql` makes the color columns (`RgbR/G/B`, `LabL/A/B`, `HexCode`) nullable, instead of storing a made-up color that would make a varnish look like a match for white. A paint with no color has all of them `NULL`, and:
+
+- it has no `ColorFamily` (the computed column returns `NULL`, so it is in no family filter and sorts last in a sort by color);
+- it never appears in a color match or as an equivalent (`sp_FindEquivalentPaints` skips it, and a `NULL` color finds nothing), and its detail has an empty `topEquivalencies`;
+- everything else works as for any paint: code, barcode and bottles, lookups, favorites, Existences, recipes.
+
+The catalog import takes it from an empty `hex` and empty RGB cells; the Admin API from leaving the color out. SQL Server will not change a column an index or computed column uses, so `V10` drops `idx_lab_space`, `idx_rgb` and `ColorFamily`, changes the columns, and creates them again.
 
 ## Color family: a computed guide for the Explore filter
 
@@ -550,7 +586,8 @@ BEGIN
                [dbo].[fn_DeltaE2000](@L, @A, @B, p.[LabL], p.[LabA], p.[LabB]) AS [DeltaE]
         FROM [dbo].[vw_ActivePaints] p
         JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
-        WHERE (@TargetBrandId IS NULL OR p.[BrandId] = @TargetBrandId)
+        WHERE p.[LabL] IS NOT NULL AND @RgbR IS NOT NULL          -- a paint with no color is never a match
+          AND (@TargetBrandId IS NULL OR p.[BrandId] = @TargetBrandId)
           AND (@ExcludeBrandId IS NULL OR p.[BrandId] <> @ExcludeBrandId)
     ) m
     ORDER BY m.[DeltaE], m.[PaintId];
@@ -688,7 +725,7 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_ListFavoritePaints] @UserId NVARCHAR(450), @
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[BrandCode], x.[Barcode], x.[Category], x.[Finish], x.[ColorFamily],
+    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[NameEs], x.[BrandCode], x.[Category], x.[Finish], x.[ColorFamily],
            x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued], f.[SavedAt]
     FROM [dbo].[UserFavorites] f
     JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = f.[PaintId]
@@ -719,22 +756,49 @@ END
 - A paint an Admin later **removes** from the catalog (`IsDeleted = 1`) silently drops out of every favorites list through the `vw_ActivePaints` join; nothing needs to clean up `UserFavorites`.
 - A **discontinued** paint (`IsDiscontinued = 1`) stays in the list and shows its "Discontinued" tag, which is exactly when a painter wants to find its equivalents.
 
+## Paint packages: one paint, several bottles
+
+A **paint** is a color in a brand's range (Vallejo Model Color 70.951 White). A **package** is a bottle it is sold in. Most paints come in one size, so most have one package or none. Primers and auxiliary products (varnishes, thinners) come in several (17, 60 and 250 ml), each with **its own barcode** and often **its own printed code**: Vallejo's Black Primer is `70.602` at 17 ml and `73.602` at 60 ml. Colors, favorites, Existences and recipes stay per paint; the size only matters when a bottle is scanned or its code is typed.
+
+| Column | Meaning |
+|---|---|
+| `VolumeMl` | Millilitres, `DECIMAL(6,1)`, above 0; `NULL` when not known (rows moved from the old `Paints.Barcode` start this way). One bottle per size per paint (`ux_package_paint_volume`) |
+| `PackageCode` | The code printed on this bottle when it differs from the paint's `BrandCode` (`73.602`). Normalized like `BrandCode` into `PackageCodeNormalized` and searched by the same code lookup |
+| `Barcode` | Normalized EAN-13/EAN-8, unique across all bottles (`ux_package_barcode`): one barcode is one bottle |
+| `BarcodeDerived` | `1` when the catalog import worked the barcode out from the brand's code instead of reading it from a bottle (see below) |
+
+**Why not a size on `Paints`, or only on the barcode.** A size column on `Paints` can't hold two sizes of one paint. A size that lives only next to a barcode can't be recorded for a bottle whose barcode isn't known. So the size, the printed code and the barcode live on the bottle.
+
+**Reading.** `sp_FindPaintByBarcode` returns the paint and the matched bottle (`MatchedVolumeMl`, `MatchedPackageCode`). `sp_FindPaintsByBrandCode` matches the paint's `BrandCode` *or* a bottle's `PackageCode`, so a photo or a typed `73.602` finds the 70.602 primer and says it is the 60 ml bottle. `sp_ListPaintPackages` lists a paint's bottles for the detail view and the Admin form. The lists (Explore, Favorites, Existences) carry no bottles.
+
+**Writing.**
+
+- Admin create and edit (`sp_CreatePaint`, `sp_UpdatePaint`) take the whole set as a `dbo.PaintPackageTableType` table-valued parameter; an edit **replaces** the paint's bottles. An Admin saving a barcode counts as confirming it, so it is no longer "derived".
+- The catalog import (`sp_UpsertPaint`) handles **one bottle per CSV line** and never touches the paint's other bottles. It updates the bottle with that barcode, else with that size, else the one of unknown size, and adds one when none fits. A blank cell never erases a stored value.
+
+**Derived barcodes (Vallejo).** Vallejo's EAN-13 follows its product code: `8429551` + the five digits of the code without the dot + the check digit (`70.951` becomes `8429551709514`). When a Vallejo line has no barcode, the import computes it (`Colorly.Core/VallejoBarcodes.cs`) from the line's `packageCode`, else its `brandCode`, and stores it with `BarcodeDerived = 1`. The formula is confirmed on the standard 17/18 ml Model Color, Model Air, Game Color, Xpress Color, Game Air and Surface Primer ranges; for 60 and 250 ml bottles it is a guess until a bottle has been scanned. Therefore a derived barcode only **fills** a bottle that has none, never replaces a real one, is dropped when another paint already has it, and is replaced by a real barcode from a later file. Nothing else in the catalog depends on the flag; it tells an Admin which barcodes still need a real bottle to confirm them.
+
+**Migration `V9`.** Creates the table, moves every stored `Paints.Barcode` to a bottle of unknown size (no scan stops working), drops the old column and its index and refreshes `vw_ActivePaints`. The API no longer sends `barcode` on a paint; it sends `packages` (see [api-contract.md](../api/api-contract.md)).
+
 ## Existences: the user's paint stock
 
 `UserPaintInventory` holds the paints a user owns, filled mostly by the phone scanner (design: [existences.md](../architecture/existences.md)). Like favorites it's private to its user and every procedure takes the caller's `@UserId`.
 
 ```sql
--- database/repeatable/StoredProcedures/R__sp_FindPaintByBarcode.sql — @Barcode arrives already normalized by the API
+-- database/repeatable/StoredProcedures/R__sp_FindPaintByBarcode.sql — @Barcode arrives already normalized by the API.
+-- The paint that has a bottle with this barcode, and which bottle it is (size and printed code).
 CREATE OR ALTER PROCEDURE [dbo].[sp_FindPaintByBarcode] @Barcode NVARCHAR(14), @UserId NVARCHAR(450) = NULL
 AS
 BEGIN
     SET NOCOUNT ON;
     SELECT p.*, b.[Name] AS [Brand],
-           CAST(CASE WHEN i.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsInInventory]
-    FROM [dbo].[vw_ActivePaints] p
+           CAST(CASE WHEN i.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsInInventory],
+           pk.[VolumeMl] AS [MatchedVolumeMl], pk.[PackageCode] AS [MatchedPackageCode]
+    FROM [dbo].[PaintPackages] pk
+    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = pk.[PaintId]
     JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
     LEFT JOIN [dbo].[UserPaintInventory] i ON i.[PaintId] = p.[Id] AND i.[UserId] = @UserId
-    WHERE p.[Barcode] = @Barcode;
+    WHERE pk.[Barcode] = @Barcode;
 END
 
 -- database/migrations/V2__add_code_list_type.sql
@@ -742,6 +806,8 @@ CREATE TYPE [dbo].[CodeListTableType] AS TABLE ([Code] NVARCHAR(32) NOT NULL);
 
 -- database/repeatable/StoredProcedures/R__sp_FindPaintsByBrandCode.sql — used by OCR (every candidate token, up to 50) and manual entry (one).
 -- No per-brand rules: tokens that aren't product codes (volumes, lot numbers) simply match nothing.
+-- A code matches the paint's own BrandCode, or the code printed on one of its bottles (Vallejo's 60 ml primer says
+-- 73.602, the paint is 70.602); a bottle that matched says so in MatchedVolumeMl and MatchedPackageCode.
 CREATE OR ALTER PROCEDURE [dbo].[sp_FindPaintsByBrandCode]
     @Codes [dbo].[CodeListTableType] READONLY,   -- normalized: upper case, no spaces/dots/dashes
     @BrandId INT = NULL,                         -- manual entry: the chosen brand; OCR: NULL
@@ -751,13 +817,16 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SELECT TOP (10) p.*, b.[Name] AS [Brand],
-           CAST(CASE WHEN i.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsInInventory]
+           CAST(CASE WHEN i.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsInInventory],
+           pk.[VolumeMl] AS [MatchedVolumeMl], pk.[PackageCode] AS [MatchedPackageCode]
     FROM [dbo].[vw_ActivePaints] p
     JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
-    JOIN @Codes c ON c.[Code] = p.[BrandCodeNormalized]
+    LEFT JOIN [dbo].[PaintPackages] pk ON pk.[PaintId] = p.[Id]
+        AND pk.[PackageCodeNormalized] IN (SELECT [Code] FROM @Codes)
     LEFT JOIN [dbo].[UserPaintInventory] i ON i.[PaintId] = p.[Id] AND i.[UserId] = @UserId
-    WHERE @BrandId IS NULL OR p.[BrandId] = @BrandId
-    ORDER BY CASE WHEN p.[BrandId] = @PreferredBrandId THEN 0 ELSE 1 END, b.[Name], p.[Name];
+    WHERE (p.[BrandCodeNormalized] IN (SELECT [Code] FROM @Codes) OR pk.[Id] IS NOT NULL)
+      AND (@BrandId IS NULL OR p.[BrandId] = @BrandId)
+    ORDER BY CASE WHEN p.[BrandId] = @PreferredBrandId THEN 0 ELSE 1 END, b.[Name], p.[Name], pk.[VolumeMl];
 END
 
 -- database/repeatable/StoredProcedures/R__sp_AddToInventory.sql
@@ -823,8 +892,8 @@ END
 
 - **Favorite and owned are independent.** A paint can be owned, favorited, both or neither; the heart on an Existences row writes to `UserFavorites` through the normal favorite-paint procedures.
 - A paint **removed from the catalog** drops out of everyone's Existences through `vw_ActivePaints` (the row stays, invisible, like favorites). A **discontinued** paint stays and shows its tag.
-- `Paints.Barcode` and `Paints.BrandCode` are only useful if the catalog import fills them; see [database-seeding.md](../workflows/database-seeding.md) and the open item in [existences.md](../architecture/existences.md#data).
-- The unique indexes also apply to soft-deleted paints, so re-importing a paint that was removed must restore the old row (`sp_UpsertPaint` does, by matching on brand + brand code) rather than insert a second one.
+- `PaintPackages.Barcode` and `Paints.BrandCode` are only useful if the catalog import fills them; see [database-seeding.md](../workflows/database-seeding.md) and the open item in [existences.md](../architecture/existences.md#data).
+- The unique indexes (brand code, barcode, size) also apply to soft-deleted paints, so re-importing a paint that was removed must restore the old row (`sp_UpsertPaint` does, by matching on brand + brand code) rather than insert a second one.
 
 ## Soft-delete filtering: query the views, not the tables
 
@@ -999,7 +1068,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
 
-    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[BrandCode], x.[Barcode], x.[Category], x.[Finish], x.[ColorFamily],
+    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[NameEs], x.[BrandCode], x.[Category], x.[Finish], x.[ColorFamily],
            x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued],
            CASE WHEN @UserId IS NULL THEN NULL WHEN f.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [IsFavorite],
            CASE WHEN @UserId IS NULL THEN NULL WHEN i.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [InExistences]
@@ -1032,15 +1101,23 @@ END
 ```sql
 -- database/repeatable/StoredProcedures/R__sp_UpsertPaint.sql — catalog import; returns the paint's Id.
 -- Matches on brand + normalized brand code when there is a code, else brand + category + name.
--- A line without a category only matches paints without one.
+-- A line without a category only matches paints without one. A line without a color leaves a stored color alone.
+-- One line describes at most one bottle (@VolumeMl, @PackageCode, @Barcode). It updates the paint's bottle with that
+-- barcode, else with that size, else the one of unknown size, and adds one when none fits; the paint's other bottles
+-- stay. @BarcodeDerived = 1 marks a barcode the import computed: it only fills a bottle that has none, and is dropped
+-- when another paint already has it. A blank value never erases a stored one.
 CREATE OR ALTER PROCEDURE [dbo].[sp_UpsertPaint]
     @BrandId INT,
     @Name NVARCHAR(64),
-    @RgbR SMALLINT, @RgbG SMALLINT, @RgbB SMALLINT,
-    @L DECIMAL(5,2), @A DECIMAL(5,2), @B DECIMAL(5,2),
-    @HexCode NVARCHAR(8),
+    @NameEs NVARCHAR(64) = NULL,
+    @RgbR SMALLINT = NULL, @RgbG SMALLINT = NULL, @RgbB SMALLINT = NULL,     -- all three, or none for a paint with no color
+    @HexCode NVARCHAR(8) = NULL,
+    @L DECIMAL(5,2) = NULL, @A DECIMAL(5,2) = NULL, @B DECIMAL(5,2) = NULL,  -- computed from RGB when left out
     @BrandCode NVARCHAR(32) = NULL,
+    @VolumeMl DECIMAL(6,1) = NULL,
+    @PackageCode NVARCHAR(32) = NULL,
     @Barcode NVARCHAR(14) = NULL,
+    @BarcodeDerived BIT = 0,
     @Category NVARCHAR(64) = NULL,
     @Finish NVARCHAR(64) = NULL,
     @ReleasedYear SMALLINT = NULL
@@ -1049,6 +1126,9 @@ BEGIN
     SET NOCOUNT ON;
     DECLARE @Id INT;
     DECLARE @Code NVARCHAR(32) = UPPER(REPLACE(REPLACE(REPLACE(@BrandCode, ' ', ''), '.', ''), '-', ''));
+    IF @L IS NULL AND @RgbR IS NOT NULL
+        SELECT @L = [L], @A = [A], @B = [B] FROM [dbo].[fn_RGBtoLAB](@RgbR, @RgbG, @RgbB);
+
     BEGIN TRANSACTION;
 
     BEGIN TRY
@@ -1062,24 +1142,56 @@ BEGIN
 
         IF @Id IS NULL
         BEGIN
-            INSERT INTO [dbo].[Paints] ([BrandId], [Name], [RgbR], [RgbG], [RgbB], [LabL], [LabA], [LabB],
-                                        [HexCode], [BrandCode], [Barcode], [Category], [Finish], [ReleasedYear])
-            VALUES (@BrandId, @Name, @RgbR, @RgbG, @RgbB, @L, @A, @B,
-                    @HexCode, @BrandCode, @Barcode, @Category, @Finish, @ReleasedYear);
+            INSERT INTO [dbo].[Paints] ([BrandId], [Name], [NameEs], [RgbR], [RgbG], [RgbB], [LabL], [LabA], [LabB],
+                                        [HexCode], [BrandCode], [Category], [Finish], [ReleasedYear])
+            VALUES (@BrandId, @Name, @NameEs, @RgbR, @RgbG, @RgbB, @L, @A, @B,
+                    @HexCode, @BrandCode, @Category, @Finish, @ReleasedYear);
             SET @Id = SCOPE_IDENTITY();
         END
         ELSE
             -- IsDeleted = 0 restores a removed paint. A blank CSV cell never erases a stored value.
             UPDATE [dbo].[Paints]
-            SET [Name] = @Name, [RgbR] = @RgbR, [RgbG] = @RgbG, [RgbB] = @RgbB,
-                [LabL] = @L, [LabA] = @A, [LabB] = @B, [HexCode] = @HexCode,
+            SET [Name] = @Name, [NameEs] = COALESCE(@NameEs, [NameEs]),
+                [RgbR] = COALESCE(@RgbR, [RgbR]), [RgbG] = COALESCE(@RgbG, [RgbG]), [RgbB] = COALESCE(@RgbB, [RgbB]),
+                [LabL] = COALESCE(@L, [LabL]), [LabA] = COALESCE(@A, [LabA]), [LabB] = COALESCE(@B, [LabB]),
+                [HexCode] = COALESCE(@HexCode, [HexCode]),
                 [BrandCode] = COALESCE(@BrandCode, [BrandCode]),
-                [Barcode] = COALESCE(@Barcode, [Barcode]),
                 [Category] = COALESCE(@Category, [Category]),
                 [Finish] = COALESCE(@Finish, [Finish]),
                 [ReleasedYear] = COALESCE(@ReleasedYear, [ReleasedYear]),
                 [IsDeleted] = 0, [UpdatedAt] = GETUTCDATE()
             WHERE [Id] = @Id;
+
+        IF @Barcode IS NOT NULL AND @BarcodeDerived = 1
+           AND EXISTS (SELECT 1 FROM [dbo].[PaintPackages] WHERE [Barcode] = @Barcode AND [PaintId] <> @Id)
+            SET @Barcode = NULL;
+
+        IF @VolumeMl IS NOT NULL OR @PackageCode IS NOT NULL OR @Barcode IS NOT NULL
+        BEGIN
+            DECLARE @PackageId INT;
+            SELECT TOP (1) @PackageId = [Id] FROM [dbo].[PaintPackages] WITH (UPDLOCK, HOLDLOCK)
+            WHERE [PaintId] = @Id
+              AND ((@Barcode IS NOT NULL AND [Barcode] = @Barcode)
+                   OR (@VolumeMl IS NOT NULL AND [VolumeMl] = @VolumeMl)
+                   OR (@VolumeMl IS NULL AND [VolumeMl] IS NULL))
+            ORDER BY CASE WHEN @Barcode IS NOT NULL AND [Barcode] = @Barcode THEN 0
+                          WHEN @VolumeMl IS NOT NULL AND [VolumeMl] = @VolumeMl THEN 1 ELSE 2 END, [Id];
+
+            IF @PackageId IS NULL
+                INSERT INTO [dbo].[PaintPackages] ([PaintId], [VolumeMl], [PackageCode], [Barcode], [BarcodeDerived])
+                VALUES (@Id, @VolumeMl, @PackageCode, @Barcode, CASE WHEN @Barcode IS NOT NULL THEN @BarcodeDerived ELSE 0 END);
+            ELSE
+                UPDATE [dbo].[PaintPackages]
+                SET [VolumeMl] = COALESCE(@VolumeMl, [VolumeMl]),
+                    [PackageCode] = COALESCE(@PackageCode, [PackageCode]),
+                    [BarcodeDerived] = CASE WHEN @Barcode IS NULL THEN [BarcodeDerived]
+                                            WHEN @BarcodeDerived = 1 THEN CASE WHEN [Barcode] IS NULL THEN 1 ELSE [BarcodeDerived] END
+                                            ELSE 0 END,
+                    [Barcode] = CASE WHEN @Barcode IS NULL THEN [Barcode]
+                                     WHEN @BarcodeDerived = 1 THEN COALESCE([Barcode], @Barcode)
+                                     ELSE @Barcode END
+                WHERE [Id] = @PackageId;
+        END
 
         COMMIT TRANSACTION;
     END TRY

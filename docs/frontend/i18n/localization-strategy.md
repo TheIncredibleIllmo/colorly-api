@@ -1,6 +1,6 @@
 # Localization Strategy (i18n)
 
-New requirement, not in the original pendings list — added as pendings #19. Scope: English (default/main) and Spanish at launch, structured so adding a third language later is a translation-file exercise, not a re-architecture.
+New requirement, not in the original pendings list — added as pendings #19 ("i18n" is short for internationalization: the 18 letters between the *i* and the *n*; pendings #18 is the unrelated Claude skills and MCP item). Scope: English (default/main) and Spanish at launch, structured so adding a third language later is a translation-file exercise, not a re-architecture.
 
 ## Decision: `next-intl` (frontend) + ASP.NET Core built-in localization (backend)
 
@@ -8,7 +8,7 @@ New requirement, not in the original pendings list — added as pendings #19. Sc
 |---|---|---|
 | Frontend | `next-intl` | Purpose-built for the Next.js **App Router**, with first-class React Server Component support — `next-i18next` (the older, more commonly known option) was built around the Pages Router and its App Router support is bolted-on. Since the stack is already committed to App Router, `next-intl` avoids fighting the framework. |
 | Backend | `Microsoft.Extensions.Localization` (`IStringLocalizer<T>`) | Already built into ASP.NET Core, no extra package beyond what's implicitly there — resource files (`.resx`) or JSON-backed localizers cover API error/validation messages without a new dependency |
-| Database | No translation at the data layer | Paint and brand names (Leadbelcher, Citadel) are proper nouns — they are not translated in any locale. See "What does NOT get localized" below for the one place this needed an actual design change (`MatchQuality`). |
+| Database | One optional Spanish paint name, no other translation at the data layer | Brand names (Citadel) and most paint names (Leadbelcher) are proper nouns and are not translated. Some brands, Vallejo among them, publish a Spanish name for each paint next to the English one, so `Paints.NameEs` holds it when the catalog has it: the `es` locale shows `nameEs` and falls back to `name`, and search looks at both. `Name` stays the English name. See "What does NOT get localized" below for the one place this needed an actual design change (`MatchQuality`). |
 
 ## Locale routing
 
@@ -94,4 +94,4 @@ Add a P1 Playwright scenario: switch language via the UI locale switcher, reload
 
 - Right-to-left layout support — not needed for English/Spanish, revisit if a RTL language (Arabic, Hebrew) is ever added.
 - Machine translation of user-generated recipes.
-- Locale-specific paint catalogs (e.g. region-specific brand names) — the paint data itself is brand/product-name data, not translatable text.
+- Locale-specific paint catalogs (e.g. region-specific brand names) — apart from the one Spanish name a brand publishes (`NameEs`), the paint data is brand/product-name data, not translatable text, and nothing is machine-translated.

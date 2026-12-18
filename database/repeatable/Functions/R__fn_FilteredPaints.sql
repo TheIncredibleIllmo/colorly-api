@@ -11,7 +11,7 @@ CREATE OR ALTER FUNCTION [dbo].[fn_FilteredPaints](
 RETURNS TABLE
 AS RETURN
 (
-    SELECT p.[Id], p.[BrandId], b.[Name] AS [Brand], p.[Name], p.[BrandCode], p.[BrandCodeNormalized], p.[Barcode],
+    SELECT p.[Id], p.[BrandId], b.[Name] AS [Brand], p.[Name], p.[NameEs], p.[BrandCode], p.[BrandCodeNormalized],
            p.[Category], p.[Finish], p.[ColorFamily], p.[HexCode], p.[RgbR], p.[RgbG], p.[RgbB], p.[ReleasedYear],
            p.[IsDiscontinued], p.[Position], p.[LabL]
     FROM [dbo].[Paints] p
