@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.Json.Serialization;
 using Colorly.Api.Common.Avatars;
 using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Cqrs;
@@ -62,6 +63,9 @@ builder.Services.AddApiVersioning(options => options.ReportApiVersions = true)
         options.GroupNameFormat = "'v'VVV";
         options.SubstituteApiVersionInUrl = true;
     });
+// Numbers are numbers: the Web defaults also accept "12" for 12, which made every integer "integer or string" in the
+// OpenAPI document and so `number | string` in the web app's generated types.
+builder.Services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.AddColorlyCors();

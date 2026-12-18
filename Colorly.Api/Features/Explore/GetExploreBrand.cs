@@ -58,5 +58,6 @@ public sealed class GetExploreBrandEndpoint : IEndpoint
             .WithTags("Explore")
             .WithSummary("A brand and its categories with paint counts and preview colors: the second level of Explore")
             .Produces<ExploreBrandPageDto>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
 }

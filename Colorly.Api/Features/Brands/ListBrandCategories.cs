@@ -50,5 +50,6 @@ public sealed class ListBrandCategoriesEndpoint : IEndpoint
             .WithTags("Brands")
             .WithSummary("The categories (ranges) a brand's paints are in")
             .Produces<IReadOnlyList<string>>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
 }

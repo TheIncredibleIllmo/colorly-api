@@ -7,6 +7,22 @@ namespace Colorly.Api.IntegrationTests.Api;
 public sealed class OpenApiTests
 {
     [Fact]
+    public async Task Integers_are_integers_in_the_document()
+    {
+        // The web app's types are generated from this document: "integer or string" would make them number | string.
+        await using var api = ApiFactory.Create();
+        using var client = api.CreateClient();
+
+        var document = await client.GetStringAsync("/openapi/v1.json", TestContext.Current.CancellationToken);
+        using var json = JsonDocument.Parse(document);
+        var id = json.RootElement.GetProperty("components").GetProperty("schemas").GetProperty("ExploreBrandDto")
+            .GetProperty("properties").GetProperty("id");
+
+        Assert.Equal("integer", id.GetProperty("type").GetString());
+        Assert.DoesNotContain("\"string\"]", document.Replace(" ", ""));
+    }
+
+    [Fact]
     public async Task Document_describes_every_endpoint_with_its_real_path()
     {
         await using var api = ApiFactory.Create();
@@ -19,26 +35,26 @@ public sealed class OpenApiTests
         AssertOperation(paths, "/api/v1/brands", "ListBrands", ["200"]);
         AssertOperation(paths, "/api/v1/paints", "CreatePaint", ["201", "400", "401", "403", "409"], method: "post");
         AssertOperation(paths, "/api/v1/paints/{id}", "UpdatePaint", ["200", "400", "401", "403", "404", "409"], method: "put");
-        AssertOperation(paths, "/api/v1/brands/{id}/categories", "ListBrandCategories", ["200", "404"]);
+        AssertOperation(paths, "/api/v1/brands/{id}/categories", "ListBrandCategories", ["200", "400", "404"]);
         AssertOperation(paths, "/api/v1/feature-flags", "GetFeatureFlags", ["200"]);
         AssertOperation(paths, "/api/v1/paints", "SearchPaints", ["200", "400", "401"]);
         AssertOperation(paths, "/api/v1/explore/brands", "ListExploreBrands", ["200"]);
-        AssertOperation(paths, "/api/v1/explore/brands/{id}", "GetExploreBrand", ["200", "404"]);
-        AssertOperation(paths, "/api/v1/paints/{id}", "GetPaintDetail", ["200", "404"]);
+        AssertOperation(paths, "/api/v1/explore/brands/{id}", "GetExploreBrand", ["200", "400", "404"]);
+        AssertOperation(paths, "/api/v1/paints/{id}", "GetPaintDetail", ["200", "400", "404"]);
         AssertOperation(paths, "/api/v1/admin/paints/imports", "StartCatalogImport", ["202", "400", "401", "403"], method: "post");
-        AssertOperation(paths, "/api/v1/admin/paints/imports/{id}", "GetCatalogImport", ["200", "401", "403", "404"]);
+        AssertOperation(paths, "/api/v1/admin/paints/imports/{id}", "GetCatalogImport", ["200", "400", "401", "403", "404"]);
         AssertOperation(paths, "/api/v1/users/me/favorite-paints", "ListFavoritePaints", ["200", "400", "401", "403"]);
-        AssertOperation(paths, "/api/v1/users/me/favorite-paints/{paintId}", "FavoritePaint", ["204", "401", "403", "404"], method: "put");
-        AssertOperation(paths, "/api/v1/users/me/favorite-paints/{paintId}", "UnfavoritePaint", ["204", "401", "403"], method: "delete");
+        AssertOperation(paths, "/api/v1/users/me/favorite-paints/{paintId}", "FavoritePaint", ["204", "400", "401", "403", "404"], method: "put");
+        AssertOperation(paths, "/api/v1/users/me/favorite-paints/{paintId}", "UnfavoritePaint", ["204", "400", "401", "403"], method: "delete");
         AssertOperation(paths, "/api/v1/users/me/inventory", "ListInventory", ["200", "400", "401", "403"]);
-        AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}", "AddToInventory", ["204", "401", "403", "404"], method: "put");
-        AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}", "RemoveFromInventory", ["204", "401", "403"], method: "delete");
+        AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}", "AddToInventory", ["204", "400", "401", "403", "404"], method: "put");
+        AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}", "RemoveFromInventory", ["204", "400", "401", "403"], method: "delete");
         AssertOperation(paths, "/api/v1/recipes", "CreateRecipe", ["201", "400", "401", "403"], method: "post");
         AssertOperation(paths, "/api/v1/recipes", "ListMyRecipes", ["200", "400", "401", "403"]);
-        AssertOperation(paths, "/api/v1/recipes/{id}", "GetRecipe", ["200", "401", "403", "404"]);
+        AssertOperation(paths, "/api/v1/recipes/{id}", "GetRecipe", ["200", "400", "401", "403", "404"]);
         AssertOperation(paths, "/api/v1/recipes/{id}", "UpdateRecipe", ["200", "400", "401", "403", "404"], method: "put");
         AssertOperation(paths, "/api/v1/recipes/{id}/convert", "ConvertRecipe", ["200", "400", "401", "403", "404", "503"]);
-        AssertOperation(paths, "/api/v1/recipes/{id}", "DeleteRecipe", ["204", "401", "403", "404"], method: "delete");
+        AssertOperation(paths, "/api/v1/recipes/{id}", "DeleteRecipe", ["204", "400", "401", "403", "404"], method: "delete");
         AssertOperation(paths, "/api/v1/paints/lookup", "LookupPaint", ["200", "400", "404"]);
         AssertOperation(paths, "/api/v1/paints/identify", "IdentifyPaint", ["200", "400", "401", "403", "429", "503"], method: "post");
         AssertOperation(paths, "/health/live", "GetLiveness", ["200"]);

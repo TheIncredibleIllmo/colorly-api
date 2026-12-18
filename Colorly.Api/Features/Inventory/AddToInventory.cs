@@ -44,5 +44,6 @@ public sealed class AddToInventoryEndpoint : IUserEndpoint
             .WithTags("Existences")
             .WithSummary("Add a paint to your Existences (adding it again does nothing)")
             .Produces(StatusCodes.Status204NoContent)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
 }

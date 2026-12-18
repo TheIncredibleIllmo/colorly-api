@@ -41,5 +41,6 @@ public sealed class RemoveFromInventoryEndpoint : IUserEndpoint
             .WithName("RemoveFromInventory")
             .WithTags("Existences")
             .WithSummary("Remove a paint from your Existences (a paint that isn't there is fine; favorites are untouched)")
-            .Produces(StatusCodes.Status204NoContent);
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem();
 }

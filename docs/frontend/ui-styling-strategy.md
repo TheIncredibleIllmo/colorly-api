@@ -60,7 +60,7 @@ Full layout: [folder-structure.md](folder-structure.md).
 }
 ```
 
-`primeicons` and `primeflex` version independently of PrimeReact's own major version — verify the current stable release of each at install time rather than assuming these exact patches are still current; the important constraint is `primereact` staying on the `9.x` line (the npm `latest` dist-tag has moved past v9 — pin with `^9.x`, don't take `latest`).
+`primeicons` and `primeflex` version independently of PrimeReact's own major version — verify the current stable release of each at install time rather than assuming these exact patches are still current; the important constraint is `primereact` staying on the `9.x` line (the npm `latest` dist-tag has moved past v9 — pin with `^9.x`, don't take `latest`). Checked 2026-12-18: 9.6.5 (the last 9.x) accepts React 19, so it runs on the app's React 19.3; installed are `primereact` 9.6.5, `primeflex` 3.3.1 and `primeicons` 7.0.0. PrimeReact 10 keeps the same theming model; 11 (stable since July 2026) is a new architecture with design-token themes, a separate decision if it is ever wanted.
 
 ## Setup
 

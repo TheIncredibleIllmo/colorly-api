@@ -42,5 +42,6 @@ public sealed class DeleteRecipeEndpoint : IUserEndpoint
             .WithTags("Recipes")
             .WithSummary("Delete your recipe")
             .Produces(StatusCodes.Status204NoContent)
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
 }

@@ -79,5 +79,6 @@ public sealed class GetCatalogImportEndpoint : IAdminEndpoint
             .WithTags("Admin")
             .WithSummary("Import progress and failed rows (Admin)")
             .Produces<CatalogImportDto>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
 }

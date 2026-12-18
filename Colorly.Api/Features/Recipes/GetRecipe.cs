@@ -39,5 +39,6 @@ public sealed class GetRecipeEndpoint : IUserEndpoint
             .WithTags("Recipes")
             .WithSummary("One of your recipes (someone else's is 404; an Admin can read any)")
             .Produces<RecipeDto>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
 }

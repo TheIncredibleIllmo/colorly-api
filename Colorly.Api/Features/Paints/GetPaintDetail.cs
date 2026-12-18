@@ -61,5 +61,6 @@ public sealed class GetPaintDetailEndpoint : IEndpoint
             .WithTags("Paints")
             .WithSummary("One paint with its closest matches in other brands")
             .Produces<PaintDetailDto>()
-            .ProducesProblem(StatusCodes.Status404NotFound);
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesValidationProblem();
 }

@@ -34,6 +34,8 @@ In non-development environments, `/openapi/v1.json` is still exposed behind the 
 
 ## Frontend typing
 
+The API reads and writes JSON numbers strictly (`JsonNumberHandling.Strict` in `Program.cs`): with the Web defaults, which also accept `"12"` for 12, every integer in the document was "integer or string" and so `number | string` in the generated TypeScript. In `colorly-web`, `npm run api:types` regenerates `src/lib/api-types.ts` from the running API (2026-12-18).
+
 Rather than NSwag-generated C#/TS clients, the Next.js frontend generates its TypeScript types directly from the same `/openapi/v1.json` using `openapi-typescript` as a build-time dev-dependency script — keeps the type source-of-truth as the OpenAPI spec without adding a second full client-generation toolchain.
 
 ## Where the spec itself lives

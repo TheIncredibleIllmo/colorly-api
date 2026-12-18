@@ -41,5 +41,6 @@ public sealed class UnfavoritePaintEndpoint : IUserEndpoint
             .WithName("UnfavoritePaint")
             .WithTags("Favorites")
             .WithSummary("Remove a paint from your favorites (a paint that isn't one is fine)")
-            .Produces(StatusCodes.Status204NoContent);
+            .Produces(StatusCodes.Status204NoContent)
+            .ProducesValidationProblem();
 }
