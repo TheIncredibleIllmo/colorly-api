@@ -1,6 +1,6 @@
 # Workflow: Admin
 
-The Admin dashboard (`/[locale]/admin`) manages the paint catalog and user accounts. Only the `Admin` role sees it. Screen details: [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#8-admin-dashboard--localeadmin-admin-role-only). Importing paints from a CSV file is a [separate workflow](database-seeding.md).
+The Admin dashboard (`/[locale]/admin`) manages the paint catalog, brands, catalog imports and user accounts. Only the `Admin` role sees it. **To open it**, an Admin taps the avatar in the header and picks **Admin** (the item is there only for the Admin role); the dashboard has four tabs: **Paints**, **Brands** (brands and their logos), **Users** and **Import** (catalog CSV uploads). Screen details: [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#8-admin-dashboard--localeadmin-admin-role-only). Importing paints from a CSV file is a [separate workflow](database-seeding.md).
 
 > **Current implementation:** paints (one at a time and CSV import), brands and their logos, and user management (search, role, suspend, restore) are built in the API and need the `Admin` role ([sign-in](sign-in-and-account.md)). The web screen is not built.
 
@@ -43,7 +43,7 @@ Saving a paint, and importing one, also updates the search index, so the paint i
 
 ## Brands and logos
 
-Brands started as reference data (migration V4: Vallejo, AK, Monument, Citadel, Green Stuff World). An Admin adds and edits them through the API:
+Brands started as reference data (migration V4: Vallejo, AK, Monument, Citadel, Green Stuff World). An Admin adds and edits them on the **Brands** tab (avatar menu → Admin → Brands), which calls:
 
 | Action | Route | Notes |
 |---|---|---|

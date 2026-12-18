@@ -138,10 +138,11 @@ Not done yet: company branding, the Spanish language on the user flow, a Microso
 | Read any user's recipe by id (support) | – | ✅ |
 | Create/edit paints in the catalog (`POST`/`PUT /api/paints`) | – | ✅ |
 | Bulk-import the paint catalog (see [../workflows/database-seeding.md](../workflows/database-seeding.md)) | – | ✅ |
+| Add and edit brands, upload brand logos | – | ✅ |
 | Assign roles / manage user accounts (suspend, restore) | – | ✅ |
 | View audit trail (`CreatedBy`/`UpdatedBy`/`IsDeleted`) on any record | – | ✅ |
 
-`Admin` has every `Painter` ability plus everything above — enforced by the `Admin` authorization policy, which `IAdminEndpoint` slices get automatically (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)). There is no `Moderator` role: with comments and every other community feature removed (pendings #49) there is no user-generated content for anyone else to moderate.
+In the web app an Admin reaches all of these from the avatar menu's **Admin** item, shown only when the token carries the `Admin` role (see [../frontend/mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#app-shell--navigation)). `Admin` has every `Painter` ability plus everything above — enforced by the `Admin` authorization policy, which `IAdminEndpoint` slices get automatically (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)). There is no `Moderator` role: with comments and every other community feature removed (pendings #49) there is no user-generated content for anyone else to moderate.
 
 ### What this app owns about a user vs. what Entra owns
 

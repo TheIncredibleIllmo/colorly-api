@@ -92,7 +92,8 @@ Mobile shell (< 768px)                    Desktop shell (≥ 992px)
 ```
 
 - **Mobile (< 768px)**: bottom tab bar, 5 destinations (the practical maximum for a bottom bar) — mirrors the onboarding tour's own 5 target elements in [onboarding-strategy.md](onboarding-strategy.md#tour-content), so the tour and the persistent nav teach the same mental model: **Explore** (`#explore-nav`, `pi-compass`, the brands, categories and paints of the catalog, with the search box `#paint-search` inside it), **Match** (`#camera-match-nav`, camera icon, visually emphasized — it's the flagship feature), **Recipes** (your own recipes; `#create-recipe-button` lives on this tab), **Existences** (`#existences-nav`, `pi-box`, the paints you own, filled by scanning — screen 11, pendings #50), **Favorites** (`#favorites-nav`, `pi-heart`, your favorite paints). The Favorites tab replaced Community when the community features were removed (pendings #49). Recipes, Existences and Favorites need a signed-in user; tapping either while signed out goes to sign-in. Theme toggle and avatar/account sit in the top header, not the bottom tab bar.
-- **Desktop (≥ 992px)**: top horizontal nav bar — logo left, the same 5 links centered/left, theme toggle + locale switcher + avatar `Menu` (Account settings, Replay tour, Sign out) right-aligned.
+- **Desktop (≥ 992px)**: top horizontal nav bar — logo left, the same 5 links centered/left, theme toggle + locale switcher + avatar `Menu` right-aligned.
+- **Avatar `Menu`** (the avatar in the header, on a phone and on a desktop): **Admin** (`pi-shield`, only when the signed-in user's token carries the `Admin` role), Account settings, My Recipes, Replay tour, then a divider and Sign out. **This is the only way into the Admin dashboard** (screen 8): there is no Admin tab, because the bottom bar is capped at five and Admin work (tables, uploads) is a desktop task. A signed-out visitor sees a "Sign in" `Button` instead of the avatar. Figma: `Menu / Avatar` (Painter) and `Menu / Avatar / Admin role`.
 - **Locale switcher**: two-option toggle (EN | ES) in the nav, always visible, not buried in a settings page — matches [localization-strategy.md](i18n/localization-strategy.md)'s decision that locale is a first-class, URL-visible concern (`/en/...`, `/es/...`).
 - **Theme toggle**: single icon `Button` (`pi-moon`/`pi-sun`, swapping per active theme), always visible next to the locale switcher — same "first-class, not buried" treatment, since both are global display preferences a user reaches for often, not settings-page trivia.
 
@@ -396,11 +397,11 @@ check in camera-color-match.md) — hand-off screen, not a capture UI
 
 ### 8. Admin Dashboard — `/[locale]/admin` (Admin role only)
 
-**Purpose**: paint catalog management + user/role management. Mirrors backend `Features/Admin/`.
+**Purpose**: paint catalog, brand, user and import management. Mirrors backend `Features/Admin/` and `Features/Brands/` (the Admin routes). **Reached from the avatar `Menu` → Admin** (see "App shell & navigation"); it opens on the Paints tab.
 
 ```
-┌─────────────────────────┐
-│ [Paints] [Users]  ← TabView │
+┌──────────────────────────────────────┐
+│ [Paints] [Brands] [Users] [Import]  ← TabView │
 ├─────────────────────────┤
 │ Paints tab:                  │
 │  [+ Add paint]  [🔍 search]│
@@ -415,13 +416,29 @@ check in camera-color-match.md) — hand-off screen, not a capture UI
 │  │DataTable: User|Role|...│  UserTable component per
 │  │ ... [Assign role ▾] │   │  folder-structure.md, [Suspend]
 │  └────────────────────┘   │  action per row (soft delete, reversible)
+│                              │  and [Restore] on a suspended one
+├─────────────────────────┤
+│ Brands tab:                  │
+│  [🔍 search]  [Add brand]   │
+│  DataTable: Logo|Name|Slug|  │  row actions: Edit (brand Dialog),
+│   Paints|Status  [✏][☁]   │  Upload logo; no delete (retire instead)
+├─────────────────────────┤
+│ Import tab:                  │
+│  FileUpload: catalog CSV     │  then each import: status Tag,
+│  Imports: name, ProgressBar, │  ProgressBar while Processing,
+│   totals, failed rows        │  failed rows table when done
+│  [Rebuild search index]      │
 └─────────────────────────┘
 ```
 
 - **Components**: `TabView`, `DataTable` (built-in sorting/pagination — no separate `Paginator` needed here), `UserTable` (per [folder-structure.md](folder-structure.md)'s `features/admin/`), `Dropdown` (role assignment; the add/edit paint form's Brand field — sourced from `GET /api/brands`, replacing what used to be a free-text input, see [schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column), `Dialog` (add/edit paint form — reuses the paint fields from screen 1's detail `Sidebar`, but editable), confirmation `Dialog` for suspend actions (soft-delete and reversible, but it locks the person out, so it's worth a confirm step).
 - **Paint form: category, brand code and barcode** — the add/edit paint `Dialog` has a `Category` field (free text with the brand's existing categories as suggestions from `GET /api/brands/{id}/categories`, so one spelling is kept) and a `BrandCode` field, plus a **Bottles** list (needed by the Existences scanner): one row per bottle with `Size (ml)`, `Printed code` (only when it differs from the brand code) and `Barcode`. Most paints have one bottle or none; primers and auxiliary products have one row per size (17, 60, 250 ml). A barcode marked `barcodeDerived` shows a "not confirmed" hint, and saving the form confirms it. On a phone, each Barcode field has a `pi-barcode` button that opens the same scanner as screen 12 in "fill this field" mode, so an Admin can fill barcodes by scanning pots.
-- **Data**: `GET /api/brands` (populates the add/edit paint form's Brand dropdown), `POST`/`PUT /api/paints`, `GET /api/admin/users`, `PATCH /api/admin/users/{id}/role`, `DELETE /api/v1/admin/users/{id}` (suspend).
-- **Access control note for the mockup**: this route renders nothing (or redirects) for a `Painter` role — don't mock a "you don't have access" page as if it's a real destination non-admins land on; the nav itself never shows an Admin link to a non-admin user in the first place.
+- **Brands tab**: `DataTable` (logo thumbnail or "—", name, slug, paint count, `Tag` Active/Retired) and `Add brand`. The brand `Dialog` has Name, Slug (blank = made from the name), the logo (`FileUpload`: PNG, JPEG or WebP up to 1 MB, stored as WebP fitted in 512 px, replacing the current one) or a hosted https logo address, and an `InputSwitch` "Offered in the brand pickers" (off retires the brand; its paints stay). A name or slug another brand has is shown under the fields (409). See [../workflows/admin.md](../workflows/admin.md#brands-and-logos).
+- **Users tab** statuses: `Tag` Active, Suspended (with `Restore`) or Erased (the owner erased the account; no action, it cannot be restored). An Admin's own row has no actions.
+- **Import tab**: a `FileUpload` for the catalog CSV (the accepted columns listed under it), then the imports: file name, who and when, a status `Tag`, a `ProgressBar` and "N of M rows" while `Processing` (polled every few seconds), totals and a `DataTable` of failed rows (row, brand, paint, reason) once `Completed`; and a "Rebuild search index" `Button` (once every 5 minutes). See [../workflows/database-seeding.md](../workflows/database-seeding.md).
+- **Paint form, barcodes**: a barcode the import worked out shows a "Not confirmed" `Tag`; re-saving the paint keeps it so, and a `Checkbox` "I checked these barcodes on the bottles" sends `confirmBarcodes: true` (a changed or new barcode is confirmed anyway).
+- **Data**: `GET /api/v1/brands` (the paint form's Brand dropdown), `POST`/`PUT /api/v1/paints`; `POST /api/v1/admin/brands`, `PUT /api/v1/admin/brands/{id}`, `PUT /api/v1/admin/brands/{id}/logo`; `GET /api/v1/admin/users`, `PATCH /api/v1/admin/users/{id}/role`, `DELETE /api/v1/admin/users/{id}` (suspend), `POST /api/v1/admin/users/{id}/restore`; `POST /api/v1/admin/paints/imports`, `GET /api/v1/admin/paints/imports/{id}`; `POST /api/v1/admin/search/reindex`.
+- **Access control note for the mockup**: this route renders nothing (or redirects) for a `Painter` role — don't mock a "you don't have access" page as if it's a real destination non-admins land on; the avatar `Menu` shows its Admin item only to the Admin role, so a Painter never sees the way in.
 
 ### 9. Sign-in / Sign-up
 
@@ -592,7 +609,7 @@ Every string mocked above needs an English **and** Spanish version considered be
 
 ## Figma handoff structure (recommended)
 
-**Current file:** [Paint Recipe Manager — MVP Mockups](https://www.figma.com/design/AdcB25BI5XLuWr4LInPNyE/Paint-Recipe-Manager-%E2%80%94-MVP-Mockups) (single page). Updated in December 2026 to this spec: Colorly name, 5-tab navigation, no community screens, My Recipes, owner-only recipe detail, Favorite Paints, Existences (list, scanner, desktop and manual-entry dialog), and Match's Scan pot and Calibrating states. All Existences screens (list, empty, scanner, desktop, manual-entry dialog; light and dark) sit together in the **Existences** section at the top of the canvas. Shared pieces are components in the **Components (Colorly)** section (`Nav/BottomTabBar`, `Button`, `ScanPanel`, `ExistenceRow`, `ScanResultCard`, `SelectButton / Match mode`, icons), bound to the **Design Tokens** variables, whose Light and Dark modes hold the `lara-light-indigo` and `lara-dark-indigo` theme colors. Icons are the real **PrimeIcons** SVGs, named after their `pi-*` class. Type is **Roboto**: the Lara theme uses the system font stack (San Francisco on Apple devices), and Roboto is the member of that stack every Figma user has. The frames are hand-built to match Lara (colors, 6px radius, button and card styles), not the PrimeReact Figma UI kit, so treat fine spacing as approximate.
+**Current file:** [Paint Recipe Manager — MVP Mockups](https://www.figma.com/design/AdcB25BI5XLuWr4LInPNyE/Paint-Recipe-Manager-%E2%80%94-MVP-Mockups) (single page). Updated in December 2026 to this spec: Colorly name, 5-tab navigation, no community screens, My Recipes, owner-only recipe detail, Favorite Paints, Existences (list, scanner, desktop and manual-entry dialog), and Match's Scan pot and Calibrating states. All Existences screens (list, empty, scanner, desktop, manual-entry dialog; light and dark) sit together in the **Existences** section at the top of the canvas. Shared pieces are components in the **Components (Colorly)** section (`Nav/BottomTabBar`, `Button`, `ScanPanel`, `ExistenceRow`, `ScanResultCard`, `SelectButton / Match mode`, icons), bound to the **Design Tokens** variables, whose Light and Dark modes hold the `lara-light-indigo` and `lara-dark-indigo` theme colors. Icons are the real **PrimeIcons** SVGs, named after their `pi-*` class. Type is **Roboto**: the Lara theme uses the system font stack (San Francisco on Apple devices), and Roboto is the member of that stack every Figma user has. The frames are hand-built to match Lara (colors, 6px radius, button and card styles), not the PrimeReact Figma UI kit, so treat fine spacing as approximate. Added on 2026-12-18, to the right of that canvas: the **Explore** section (brands, categories, paint list with filters, paint detail with bottles; mobile and desktop, light and dark), the **Admin** section (Brands with the brand dialog, Users with suspend and restore, Import, the paint form; desktop, light and dark), **Recipe conversion**, **Sign-in** (`/login`) and **Flows** (each new workflow step by step with its API calls, starting with how an Admin opens the Admin pages). `Menu / Avatar / Admin role` holds the Admin entry, and the original `admin` frames now show the four tabs. The first tab is **Explore** (`pi-compass`) everywhere. The original `home` frames (a flat search list) are superseded by the Explore section.
 
 
 ```
