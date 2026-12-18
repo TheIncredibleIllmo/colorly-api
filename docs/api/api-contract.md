@@ -584,6 +584,17 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       400:
         description: Not a readable CSV, or a column is missing from the header
 
+/api/v1/admin/paints/imports:
+  get:
+    summary: The newest catalog imports with their progress (Admin only)
+    parameters:
+      - name: take
+        in: query
+        description: 1 to 50, default 20
+    responses:
+      200:
+        description: Array of the same shape as one import, newest first, with an empty errors list
+
 /api/v1/admin/paints/imports/{id}:
   get:
     summary: Import progress and failed rows (Admin only)
@@ -711,6 +722,11 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
         description: User suspended (IsDeleted = 1)
 
 /api/v1/admin/brands:
+  get:
+    summary: All brands, retired ones included (Admin only)
+    responses:
+      200:
+        description: Array of { id, name, slug, logoUrl, isActive }, by name
   post:
     summary: Add a brand (Admin only)
     description: See docs/workflows/admin.md ("Brands and logos").

@@ -299,6 +299,44 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
     }
 
     [Fact]
+    public async Task The_import_list_has_the_newest_first_with_their_counts_and_no_failed_rows()
+    {
+        var first = await ImportAsync(Header + "Vallejo,White,70.951,,255,255,255,,\n");
+        var second = await ImportAsync(Header + "Nobody,Blue,,,0,0,255,,\nVallejo,Black,70.950,,0,0,0,,\n");
+
+        var list = (await _client.GetFromJsonAsync<List<CatalogImportDto>>("/api/v1/admin/paints/imports", Ct))!;
+
+        Assert.Equal([second.Id, first.Id], list.Select(import => import.Id));
+        Assert.Equal(("Completed", 2, 1, 1), (list[0].Status, list[0].TotalRows, list[0].Succeeded, list[0].Failed));
+        Assert.Empty(list[0].Errors);
+        var one = (await _client.GetFromJsonAsync<List<CatalogImportDto>>("/api/v1/admin/paints/imports?take=1", Ct))!;
+        Assert.Equal([second.Id], one.Select(import => import.Id));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(51)]
+    public async Task The_import_list_take_is_bounded(int take)
+    {
+        using var response = await _client.GetAsync($"/api/v1/admin/paints/imports?take={take}", Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_import_list_is_for_Admins_only()
+    {
+        using var painter = _api.CreateClient().SignInAs("alice");
+        using var production = ApiFactory.Create(_database.AppConnectionString, "Production");
+        using var anonymous = production.CreateClient();
+
+        using var forbidden = await painter.GetAsync("/api/v1/admin/paints/imports", Ct);
+        using var unauthorized = await anonymous.GetAsync("/api/v1/admin/paints/imports", Ct);
+
+        Assert.Equal([HttpStatusCode.Forbidden, HttpStatusCode.Unauthorized], [forbidden.StatusCode, unauthorized.StatusCode]);
+    }
+
+    [Fact]
     public async Task Imports_need_sign_in()
     {
         await using var production = ApiFactory.Create(_database.AppConnectionString, "Production");

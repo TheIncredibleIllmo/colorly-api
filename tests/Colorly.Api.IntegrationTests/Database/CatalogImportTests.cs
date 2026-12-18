@@ -25,6 +25,26 @@ public class CatalogImportTests(DatabaseFixture database) : DatabaseTest(databas
         Assert.Equal("Unknown brand", (string)failed.Error);
     }
 
+    [Fact]
+    public void The_list_has_the_newest_imports_first_with_the_same_counts_as_one_import()
+    {
+        var older = StartImport(totalRows: 2);
+        var newer = StartImport(totalRows: 3);
+        Execute("sp_SaveCatalogImportRow", new { ImportId = older, RowNumber = 2, BrandName = "AK", PaintName = "Red" });
+        Execute("sp_SaveCatalogImportRow", new { ImportId = older, RowNumber = 3, BrandName = "AK", PaintName = "Red", Error = "Unknown brand" });
+        ImportRow(newer, 2, BrandId("vallejo"), "White", "70.951", 255);
+        Cancel(newer);
+
+        var all = Query("sp_ListCatalogImports", new { Take = 10 }).ToList();
+        var one = Query("sp_ListCatalogImports", new { Take = 1 }).ToList();
+
+        Assert.Equal([newer, older], all.Select(row => (int)row.Id));
+        Assert.Equal((0, 0, 1), ((int)all[0].Succeeded, (int)all[0].Failed, (int)all[0].CancelledRows));
+        Assert.Equal((1, 1), ((int)all[1].Succeeded, (int)all[1].Failed));
+        Assert.NotNull((object?)all[0].CancelledAt);
+        Assert.Single(one);
+    }
+
     // ---- Cancelling an import ----
 
     private int StartImport(int totalRows = 10)
