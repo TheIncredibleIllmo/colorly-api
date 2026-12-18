@@ -229,6 +229,26 @@ Comments, the Community page and public recipes were removed (pendings #49), so 
 
 The one user-visible value left is the **profile photo**, shown only to its owner and to Admins (see [user-avatar-storage.md](../architecture/user-avatar-storage.md)).
 
+## Antiforgery (CSRF): not needed, on purpose
+
+Antiforgery protects a site that a browser signs in to **with a cookie**: the browser attaches the cookie to every request to that site, even one an attacker's page triggers, so the server needs a second secret (the antiforgery token) to tell the two apart.
+
+This API does not use cookies. Every request carries `Authorization: Bearer <access token>`, which the web app adds itself in code ([../frontend/token-refresh-strategy.md](../frontend/token-refresh-strategy.md)); a browser never attaches it on its own. An attacker's page has no token to send, so there is nothing to forge. Adding antiforgery would add moving parts (a token endpoint, a header on every call, a second state to expire) and block no attack.
+
+| | Pros of adding it | Cons of adding it |
+|---|---|---|
+| Today (bearer token) | A second, redundant check | Extra token round trip, more code in the web app, new failure modes (expired antiforgery token), no attack closed |
+
+What protects the API against the neighbouring attacks instead:
+
+- **Cross-site calls from a browser:** CORS allows only the configured origins, and never sends credentials (`Cors:AllowedOrigins`).
+- **Stolen or wrong token:** short-lived access tokens, the `access_as_user` scope on every policy, and the Admin policy on admin endpoints.
+- **Script injection stealing the token:** the web app's Content-Security-Policy ([../frontend/nextjs-framework.md](../frontend/nextjs-framework.md)), and the app never writes the token to `localStorage`. The next-auth session cookie belongs to the web app's own domain; the API never reads it, so it is not a cookie the API trusts.
+
+The four multipart endpoints (profile photo, brand logo, catalog import, paint identify) call `.DisableAntiforgery()` for this reason: .NET asks for an antiforgery token on every form upload unless told otherwise, and with a bearer token there is no cookie to forge.
+
+**Revisit if** the API ever accepts a cookie as proof of who the caller is (for example, if the Next.js server started forwarding its session cookie to the API, or a page under the API's own domain used cookie sign-in). Then every state-changing endpoint needs antiforgery, not only the uploads.
+
 ## Token lifetime & refresh
 
 | Lifetime | Value | Where it is set |
