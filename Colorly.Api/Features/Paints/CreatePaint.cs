@@ -1,4 +1,5 @@
 using System.Data;
+using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
@@ -16,8 +17,8 @@ public sealed class CreatePaintValidator(TimeProvider time) : PaintFieldsValidat
 
 public static class CreatePaintHandler
 {
-    public static Task<Result<PaintDto>> Handle(CreatePaintCommand command, IDbConnection db, CancellationToken ct) =>
-        PaintWrites.SaveAsync(db, "sp_CreatePaint", new DynamicParameters(command.ToParameters()), ct);
+    public static Task<Result<PaintDto>> Handle(CreatePaintCommand command, IDbConnection db, ICatalogCache cache, CancellationToken ct) =>
+        PaintWrites.SaveAsync(db, cache, "sp_CreatePaint", new DynamicParameters(command.ToParameters()), ct);
 }
 
 public sealed class CreatePaintEndpoint : IAdminEndpoint

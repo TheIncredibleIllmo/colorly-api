@@ -52,7 +52,7 @@ import { QueryClient } from '@tanstack/react-query';
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      staleTime: 60_000,        // matches the "paint search results" Redis TTL order of magnitude — see the main MVP doc's caching table
+      staleTime: 60_000,        // matches the 60 s max-age the API sends on catalog reads — see ../architecture/caching-strategy.md
       retry: 2,                  // client-side retry is a light complement to the backend's own Polly retries, not a duplicate of them — see ../architecture/resiliency.md
     },
   },

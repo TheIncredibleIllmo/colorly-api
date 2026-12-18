@@ -44,7 +44,7 @@ One per app section. Each says what is built today.
 | Section | Workflow |
 |---|---|
 | Sign-in and account | [sign-in-and-account.md](workflows/sign-in-and-account.md) |
-| Search (paint browse and detail) | [paint-browse-and-detail.md](workflows/paint-browse-and-detail.md) |
+| Explore (brands, categories, paints, filters, open a paint) | [explore.md](workflows/explore.md) |
 | Match (equivalent paints from an image) | [camera-color-match.md](workflows/camera-color-match.md) |
 | Recipes | [recipes.md](workflows/recipes.md) · [recipe-brand-conversion.md](workflows/recipe-brand-conversion.md) |
 | Existences | [scan-to-existences.md](workflows/scan-to-existences.md) |

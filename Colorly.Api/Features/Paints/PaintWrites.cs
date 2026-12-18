@@ -1,4 +1,5 @@
 using System.Data;
+using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Results;
 using Dapper;
@@ -10,13 +11,16 @@ internal static class PaintWrites
 {
     private sealed record Written(string Outcome, int? PaintId);
 
-    public static async Task<Result<PaintDto>> SaveAsync(IDbConnection db, string procedure, DynamicParameters parameters, CancellationToken ct)
+    public static async Task<Result<PaintDto>> SaveAsync(IDbConnection db, ICatalogCache cache, string procedure, DynamicParameters parameters, CancellationToken ct)
     {
         var written = await db.QuerySingleAsync<Written>(new CommandDefinition(
             procedure, parameters, commandType: CommandType.StoredProcedure, cancellationToken: ct));
 
         if (written.Outcome != "Ok")
             return Result<PaintDto>.Failure(ToError(written.Outcome));
+
+        // Explore pages and counts include this paint now (or no longer do).
+        await cache.InvalidateAsync(ct);
 
         return Result<PaintDto>.Success(await db.QuerySingleAsync<PaintDto>(new CommandDefinition(
             "sp_GetPaintById", new { written.PaintId }, commandType: CommandType.StoredProcedure, cancellationToken: ct)));

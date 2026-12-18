@@ -19,6 +19,10 @@ Moved out of the main MVP overview so API surface changes don't require touching
 
 Every `skip`/`take` pair below is a thin passthrough to database-level (or Meilisearch-level, for `/api/v1/paints`) paging — the API layer never fetches a full result set and slices it in memory. See ["Pagination" in schema.md](../database/schema.md#pagination-implemented-at-the-database-level-the-api-is-a-thin-passthrough) for why this is implemented as `OFFSET`/`FETCH` against an already-matching index rather than app-level slicing or cursor-based pagination.
 
+## Caching of catalog reads
+
+`GET /api/v1/paints`, `GET /api/v1/explore/brands` and `GET /api/v1/explore/brands/{id}` are the same for everyone, so the server keeps them in a cache and sends `ETag` and `Cache-Control` ([caching-strategy.md](../architecture/caching-strategy.md)). An anonymous response is `public, max-age=60, stale-while-revalidate=300`; a signed-in response to `/paints` (it carries that user's `isFavorite` / `inExistences` marks) is `private, no-cache`. Both vary on `Authorization`. Send `If-None-Match` with the last ETag to get `304 Not Modified` and no body. The user's own lists (`/users/me/...`) are never cached. A catalog edit through the API shows at once on the server; a browser or CDN copy can be up to a minute old.
+
 ## Timestamps
 
 Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.) is a **UTC ISO-8601 string** (`2026-01-15T14:30:00Z`) — the database only ever stores and returns UTC, never a localized or server-local time; see [schema.md](../database/schema.md#timestamps-always-utc-never-local-server-time). Converting to the viewer's local time for display is entirely a frontend concern.
@@ -28,41 +32,78 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 ```yaml
 /api/v1/paints:
   get:
-    summary: Search paints by brand or name
-    description: Today this reads SQL Server with skip/take (take 1-100) and the brand filter. The text search `q` arrives with Meilisearch and is ignored until then.
+    summary: Explore the catalog (also the third level of Explore: the paints of a brand's category)
+    description: >-
+      Anonymous. One page of active paints, filtered and sorted. All filters combine. The page is the same for everyone, so the server
+      caches it (docs/architecture/caching-strategy.md) and a signed-in caller's isFavorite / inExistences marks are added on top;
+      anonymous callers get null marks. An anonymous response carries an ETag and a short public Cache-Control; a signed-in one is
+      private and always revalidated; send If-None-Match to get 304. The personal filters `owned` and `favorite` need a token (401 without one)
+      and make the page personal, so it is not cached.
+      Explore opens brands (GET /explore/brands), then a brand's categories (GET /explore/brands/{id}), then this list
+      with brandId and category. Default order: brand, the brand's own order, brand code, name.
     parameters:
-      - name: q
+      - $ref: '#/components/parameters/PaintTextFilter'
+      - name: brandId
         in: query
-        description: Search term (brand or paint name)
+        description: Only this brand (Brands.Id from GET /explore/brands). Preferred over `brand`.
         schema:
-          type: string
+          type: integer
+          minimum: 1
       - name: brand
         in: query
-        description: Filter by brand name (Citadel, Vallejo, etc — matches Brands.Name; see docs/database/schema.md). Kept as a name, not brandId, since this is a Meilisearch filter value, not a foreign key lookup — see docs/architecture/search-strategy.md.
+        description: Only this brand, by name (Citadel, Vallejo, ...; matches Brands.Name, case ignored). Kept for callers that have the name.
         schema:
           type: string
-      - name: category
+          maxLength: 200
+      - $ref: '#/components/parameters/PaintCategoryFilter'
+      - $ref: '#/components/parameters/PaintFinishFilter'
+      - $ref: '#/components/parameters/PaintColorFamilyFilter'
+      - $ref: '#/components/parameters/PaintDiscontinuedFilter'
+      - name: owned
         in: query
-        description: Filter by the brand's range (Paints.Category, such as Model Color or Base). Exact match, case ignored; combines with brand; a blank value is no filter. Up to 64 characters.
+        description: Signed in only. true = only paints in my Existences, false = only the ones that are not.
         schema:
-          type: string
+          type: boolean
+      - name: favorite
+        in: query
+        description: Signed in only. true = only my favorites, false = only the paints I have not favorited.
+        schema:
+          type: boolean
+      - $ref: '#/components/parameters/PaintSort'
       - name: skip
         in: query
         schema:
           type: integer
+          minimum: 0
           default: 0
       - name: take
         in: query
         schema:
           type: integer
+          minimum: 1
+          maximum: 100
           default: 20
     responses:
       200:
-        description: Paginated paints
+        description: One page of paints with the total that pass the filters
+        headers:
+          ETag:
+            schema:
+              type: string
+          Cache-Control:
+            schema:
+              type: string
+              example: public, max-age=60, stale-while-revalidate=300
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PaginatedPaintsResponse'
+              $ref: '#/components/schemas/PaintListPageResponse'
+      304:
+        description: Not modified (the If-None-Match ETag is still current)
+      400:
+        description: A filter is invalid (unknown colorFamily or sort, text longer than 64, take outside 1-100, ...)
+      401:
+        description: owned or favorite was sent without a token
   post:
     summary: Create a paint (Admin only)
     security:
@@ -168,6 +209,44 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
               items:
                 type: string
                 example: Model Color
+      404:
+        description: No such brand
+
+/api/v1/explore/brands:
+  get:
+    summary: Every brand with its paint and category counts (Explore, first level)
+    description: Anonymous, cached on the server and by browsers (ETag, short public Cache-Control). Includes brands that have no paints yet (counts 0). See docs/workflows/explore.md.
+    responses:
+      200:
+        description: Brands by name
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                $ref: '#/components/schemas/ExploreBrandDto'
+      304:
+        description: Not modified
+
+/api/v1/explore/brands/{id}:
+  get:
+    summary: A brand and its categories with counts and preview colors (Explore, second level)
+    description: Anonymous, cached like the brand list. Paints without a category are not listed here; they are in the brand's own paintCount and in GET /paints?brandId=. Open a category with GET /paints?brandId=&category=.
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    responses:
+      200:
+        description: The brand and its categories by name
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExploreBrandPageDto'
+      304:
+        description: Not modified
       404:
         description: No such brand
 
@@ -582,11 +661,23 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 
 /api/v1/users/me/inventory:
   get:
-    summary: List the caller's Existences (owned paints), most recently added first, paginated
-    description: Each item carries what an Existences row shows — swatch hex, name, brand, brand code — plus isFavorite for the heart. A paint removed from the catalog drops out; a discontinued one stays. See docs/database/schema.md ("Existences").
+    summary: List the caller's Existences (owned paints), most recently added first unless sorted, paginated and filtered like Explore
+    description: Each item carries what an Existences row shows — swatch hex, name, brand, brand code, category, finish, color family — plus isFavorite for the heart. A paint removed from the catalog drops out; a discontinued one stays. The filters are the Explore ones, applied to the caller's own paints; `favorite` limits it to favorites (true) or non-favorites (false). Not cached. See docs/database/schema.md ("Existences") and docs/workflows/scan-to-existences.md.
     security:
       - entraId: [access_as_user]
     parameters:
+      - $ref: '#/components/parameters/PaintTextFilter'
+      - $ref: '#/components/parameters/BrandIdFilter'
+      - $ref: '#/components/parameters/PaintCategoryFilter'
+      - $ref: '#/components/parameters/PaintFinishFilter'
+      - $ref: '#/components/parameters/PaintColorFamilyFilter'
+      - $ref: '#/components/parameters/PaintDiscontinuedFilter'
+      - name: favorite
+        in: query
+        description: true = only favorites, false = only the paints that are not favorites.
+        schema:
+          type: boolean
+      - $ref: '#/components/parameters/PaintSort'
       - name: skip
         in: query
         schema:
@@ -639,11 +730,23 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 
 /api/v1/users/me/favorite-paints:
   get:
-    summary: List the caller's favorite paints, most recently saved first, paginated
-    description: Favorites hold paints, not recipes (pendings #49). Joins UserFavorites against vw_ActivePaints — a paint an Admin removes from the catalog silently drops out; a discontinued paint stays, with isDiscontinued = true. See docs/database/schema.md ("Favorite paints").
+    summary: List the caller's favorite paints, most recently saved first unless sorted, paginated and filtered like Explore
+    description: Favorites hold paints, not recipes (pendings #49). Joins UserFavorites against vw_ActivePaints — a paint an Admin removes from the catalog silently drops out; a discontinued paint stays, with isDiscontinued = true. The filters are the Explore ones, applied to the caller's favorites; `owned` limits it to paints in their Existences (true) or not (false). Not cached. See docs/database/schema.md ("Favorite paints") and docs/workflows/favorites.md.
     security:
       - entraId: [access_as_user]
     parameters:
+      - $ref: '#/components/parameters/PaintTextFilter'
+      - $ref: '#/components/parameters/BrandIdFilter'
+      - $ref: '#/components/parameters/PaintCategoryFilter'
+      - $ref: '#/components/parameters/PaintFinishFilter'
+      - $ref: '#/components/parameters/PaintColorFamilyFilter'
+      - $ref: '#/components/parameters/PaintDiscontinuedFilter'
+      - name: owned
+        in: query
+        description: true = only paints in my Existences, false = only the ones that are not.
+        schema:
+          type: boolean
+      - $ref: '#/components/parameters/PaintSort'
       - name: skip
         in: query
         schema:
@@ -745,6 +848,58 @@ components:
           tokenUrl: https://{subdomain}.ciamlogin.com/{tenantId}/oauth2/v2.0/token
           scopes:
             access_as_user: Call the API as the signed-in user
+  parameters:
+    PaintTextFilter:
+      name: q
+      in: query
+      description: Part of a paint name or brand code, case ignored. "70.951", "70951" and "70 951" all find the same code. Wildcard characters are taken literally. Up to 64 characters; blank is no filter.
+      schema:
+        type: string
+        maxLength: 64
+    BrandIdFilter:
+      name: brandId
+      in: query
+      description: Only this brand (Brands.Id).
+      schema:
+        type: integer
+        minimum: 1
+    PaintCategoryFilter:
+      name: category
+      in: query
+      description: Only this category of the brand (Paints.Category, such as Model Color or Base). Exact match, case ignored; combine with brandId, since two brands can use the same name. Up to 64 characters; blank is no filter.
+      schema:
+        type: string
+        maxLength: 64
+    PaintFinishFilter:
+      name: finish
+      in: query
+      description: Only this finish (Matt, Gloss, Metallic, ...). Exact match, case ignored. Up to 64 characters; blank is no filter.
+      schema:
+        type: string
+        maxLength: 64
+    PaintColorFamilyFilter:
+      name: colorFamily
+      in: query
+      description: Only this color family, a guide worked out from the paint's color (docs/database/schema.md, "Color family"). Case ignored; blank is no filter.
+      schema:
+        type: string
+        enum: [Red, Orange, Yellow, Green, Blue, Purple, Pink, Brown, White, Grey, Black]
+    PaintDiscontinuedFilter:
+      name: discontinued
+      in: query
+      description: true = only discontinued paints, false = only paints still sold; leave it out for both.
+      schema:
+        type: boolean
+    PaintSort:
+      name: sort
+      in: query
+      description: >-
+        default = the list's own order (catalog: brand, the brand's order, code, name; Existences: newest added; Favorites: newest saved),
+        name, code (brand code), or color (rainbow: red, orange, yellow, green, blue, purple, pink, brown, white, grey, black; light to dark inside each).
+      schema:
+        type: string
+        enum: [default, name, code, color]
+        default: default
   schemas:
     CatalogImportDto:
       type: object
@@ -806,6 +961,11 @@ components:
           description: The brand's range, such as Model Color, Game Color, Inks or Base. Not the finish.
         finish:
           type: string
+        colorFamily:
+          type: string
+          nullable: true
+          enum: [Red, Orange, Yellow, Green, Blue, Purple, Pink, Brown, White, Grey, Black]
+          description: The family a painter would call its color, worked out from the LAB color (Paints.ColorFamily). A guide; a paint near a border can land on either side.
         hexCode:
           type: string
         rgbR:
@@ -1024,9 +1184,78 @@ components:
         total:
           type: integer
 
+    PaintListItemDto:
+      allOf:
+        - $ref: '#/components/schemas/PaintDto'
+        - type: object
+          properties:
+            isFavorite:
+              type: boolean
+              nullable: true
+              description: The caller favorited it. null when the caller is not signed in.
+            inExistences:
+              type: boolean
+              nullable: true
+              description: In the caller's Existences. null when the caller is not signed in.
+
+    PaintListPageResponse:
+      type: object
+      description: Used by GET /api/v1/paints
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PaintListItemDto'
+        total:
+          type: integer
+          description: How many paints pass the filters, not just this page
+
+    ExploreBrandDto:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        logoUrl:
+          type: string
+          nullable: true
+        paintCount:
+          type: integer
+          description: Active paints of the brand, with or without a category
+        categoryCount:
+          type: integer
+
+    ExploreCategoryDto:
+      type: object
+      properties:
+        name:
+          type: string
+          description: The brand's range, such as Model Color
+        paintCount:
+          type: integer
+        sampleHexCodes:
+          type: array
+          maxItems: 5
+          description: Colors to paint the tile with, in the brand's own order
+          items:
+            type: string
+
+    ExploreBrandPageDto:
+      type: object
+      properties:
+        brand:
+          $ref: '#/components/schemas/ExploreBrandDto'
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExploreCategoryDto'
+
     PaginatedPaintsResponse:
       type: object
-      description: Used by GET /api/v1/paints (search) and GET /api/v1/users/me/favorite-paints
+      description: Used by GET /api/v1/users/me/favorite-paints
       properties:
         items:
           type: array
@@ -1072,6 +1301,12 @@ components:
           type: string
           nullable: true
         category:
+          type: string
+          nullable: true
+        finish:
+          type: string
+          nullable: true
+        colorFamily:
           type: string
           nullable: true
         hexCode:

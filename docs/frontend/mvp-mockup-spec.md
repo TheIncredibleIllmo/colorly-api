@@ -81,17 +81,17 @@ Two nav patterns, chosen by breakpoint, not one responsive component pretending 
 ```
 Mobile shell (< 768px)                    Desktop shell (≥ 992px)
 ┌─────────────────────────┐              ┌─────────────────────────────────────────────┐
-│ [Logo]         [🌙][👤] │              │ [Logo]   🔍Search 📷Match 📋Recipes 📦Existences ♥Favorites  [🌙][EN|ES][👤]│
+│ [Logo]         [🌙][👤] │              │ [Logo]   🧭Explore 📷Match 📋Recipes 📦Existences ♥Favorites  [🌙][EN|ES][👤]│
 ├─────────────────────────┤              ├─────────────────────────────────────────────┤
 │                           │              │                                                 │
 │      (page content)       │              │                (page content)                  │
 │                           │              │                                                 │
 ├─────────────────────────┤              └─────────────────────────────────────────────┘
-│ [🔍][📷][📋][📦][♥]     │  ← bottom tab bar (5)
+│ [🧭][📷][📋][📦][♥]     │  ← bottom tab bar (5)
 └─────────────────────────┘
 ```
 
-- **Mobile (< 768px)**: bottom tab bar, 5 destinations (the practical maximum for a bottom bar) — mirrors the onboarding tour's own 5 target elements in [onboarding-strategy.md](onboarding-strategy.md#tour-content), so the tour and the persistent nav teach the same mental model: **Search** (`#paint-search`), **Match** (`#camera-match-nav`, camera icon, visually emphasized — it's the flagship feature), **Recipes** (your own recipes; `#create-recipe-button` lives on this tab), **Existences** (`#existences-nav`, `pi-box`, the paints you own, filled by scanning — screen 11, pendings #50), **Favorites** (`#favorites-nav`, `pi-heart`, your favorite paints). The Favorites tab replaced Community when the community features were removed (pendings #49). Recipes, Existences and Favorites need a signed-in user; tapping either while signed out goes to sign-in. Theme toggle and avatar/account sit in the top header, not the bottom tab bar.
+- **Mobile (< 768px)**: bottom tab bar, 5 destinations (the practical maximum for a bottom bar) — mirrors the onboarding tour's own 5 target elements in [onboarding-strategy.md](onboarding-strategy.md#tour-content), so the tour and the persistent nav teach the same mental model: **Explore** (`#explore-nav`, `pi-compass`, the brands, categories and paints of the catalog, with the search box `#paint-search` inside it), **Match** (`#camera-match-nav`, camera icon, visually emphasized — it's the flagship feature), **Recipes** (your own recipes; `#create-recipe-button` lives on this tab), **Existences** (`#existences-nav`, `pi-box`, the paints you own, filled by scanning — screen 11, pendings #50), **Favorites** (`#favorites-nav`, `pi-heart`, your favorite paints). The Favorites tab replaced Community when the community features were removed (pendings #49). Recipes, Existences and Favorites need a signed-in user; tapping either while signed out goes to sign-in. Theme toggle and avatar/account sit in the top header, not the bottom tab bar.
 - **Desktop (≥ 992px)**: top horizontal nav bar — logo left, the same 5 links centered/left, theme toggle + locale switcher + avatar `Menu` (Account settings, Replay tour, Sign out) right-aligned.
 - **Locale switcher**: two-option toggle (EN | ES) in the nav, always visible, not buried in a settings page — matches [localization-strategy.md](i18n/localization-strategy.md)'s decision that locale is a first-class, URL-visible concern (`/en/...`, `/es/...`).
 - **Theme toggle**: single icon `Button` (`pi-moon`/`pi-sun`, swapping per active theme), always visible next to the locale switcher — same "first-class, not buried" treatment, since both are global display preferences a user reaches for often, not settings-page trivia.
@@ -100,37 +100,69 @@ Mobile shell (< 768px)                    Desktop shell (≥ 992px)
 
 ## Screens
 
-### 1. Home / Paint Browse — `/[locale]` (public)
+### 1. Explore — `/[locale]/explore` (public)
 
-**Purpose**: default landing page — search entry point + a grid preview of paints, the app's primary "browse 500+ paints" surface.
+**Purpose**: the landing page and the way into the catalog. Three levels, one tap each: **brands**, then a brand's **categories** (its ranges, such as Vallejo's Model Color, Game Color, Xpress Color and Inks), then the **paints** of that category as a list like the Existences list. `/[locale]` redirects here. Flow, filters and caching: [explore.md](../workflows/explore.md).
 
 ```
-Mobile content (< 576px)                 Desktop content (≥ 992px)
-┌─────────────────────────┐              ┌───────────────────────────────────────────┐
-│ (inside standard shell)  │              │ (inside standard shell)                     │
-│ #paint-search            │              │ #paint-search                              │
-│ ┌───────────────────┐   │              │ ┌─────────────────────────────┐  [Brand ▾] │
-│ │🔍 Search paints... │   │              │ │🔍 Search paints...           │            │
-│ └───────────────────┘   │              │ └─────────────────────────────┘            │
-│ [Brand ▾] [Category ▾]  │              │                                           │
-│ [Finish ▾]              │              ├───────────────────────────────────────────┤
-├─────────────────────────┤              │ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐│
-│ ┌───────────────────┐   │              │ │PaintCard│ │PaintCard│ │PaintCard│ │PaintCard││
-│ │  PaintCard         │   │              │ └────────┘ └────────┘ └────────┘ └────────┘│
-│ │  ●swatch  Name      │   │              │ ┌────────┐ ┌────────┐ ┌────────┐ ┌────────┐│
-│ │  Brand · Category   │   │              │ │   ...   │ │   ...   │ │   ...   │ │   ...   ││
-│ └───────────────────┘   │              │ └────────┘ └────────┘ └────────┘ └────────┘│
-│ ┌───────────────────┐   │              └───────────────────────────────────────────┘
-│ │  PaintCard  (x N)   │   │
-│ └───────────────────┘   │
+Level 1: brands  /explore                 Level 2: categories  /explore/vallejo
+┌─────────────────────────┐              ┌─────────────────────────┐
+│ #paint-search            │              │ ← Explore  Vallejo        │
+│ ┌───────────────────┐   │              │ 230 paints · 4 categories │
+│ │🔍 Search all paints │   │              ├─────────────────────────┤
+│ └───────────────────┘   │              │ ┌───────────────────┐   │
+├─────────────────────────┤              │ │ All Vallejo paints   │   │  tile → level 3, whole brand
+│ ┌─────────┐ ┌─────────┐ │              │ │ 230                  │   │
+│ │ Vallejo   │ │ Citadel   │ │  BrandTile:  │ └───────────────────┘   │
+│ │ 230 paints│ │ 180 paints│ │  logo or name,│ ┌───────────────────┐   │
+│ │ 4 ranges  │ │ 6 ranges  │ │  counts       │ │ Model Color    120  │   │  CategoryTile: name, count,
+│ └─────────┘ └─────────┘ │              │ │ ●●●●●               │   │  five preview swatches
+│ ┌─────────┐ ┌─────────┐ │              │ └───────────────────┘   │
+│ │ AK        │ │ Monument  │ │              │ ┌───────────────────┐   │
+│ │ 0 paints  │ │ ...       │ │              │ │ Game Color      90  │   │
+│ └─────────┘ └─────────┘ │              │ │ ●●●●●               │   │
+└─────────────────────────┘              │ └───────────────────┘   │
+                                          └─────────────────────────┘
+
+Level 3: paints  /explore/paints?brandId=1&category=Model%20Color
+┌─────────────────────────┐   ┌─────────────────────────────────────────────────────┐
+│ ← Vallejo · Model Color   │   │ ← Vallejo · Model Color                  [Sort: Code ▾]│
+│ 120 paints                │   │ 🔍 Search name or code…   [Color ▾][Finish ▾][Mine ▾]  │
+│ 🔍 Search name or code…   │   │ ● White · Black · Red · … colour chips (family)        │
+│ [Filters (2)]  [Sort ▾]   │   │ 120 paints                                             │
+│ ● ● ● ● ● ● ● ●  families │   ├─────────────────────────────────────────────────────┤
+├─────────────────────────┤   │ ●  White            70.951 · Matt        [♡][📦]       │
+│ ●  White          [♥][📦] │   │ ●  Black            70.950 · Matt        [♥][📦]       │
+│    Vallejo · 70.951       │   │ ●  Red              70.947 · Matt        [♡][✓]        │
+├─────────────────────────┤   │            (PaintRow list, load more)                  │
+│ ●  Black          [♡][✓]  │   └─────────────────────────────────────────────────────┘
+│    Vallejo · 70.950       │
+│        [Load more]        │
 └─────────────────────────┘
 ```
 
-- **Components**: `InputText` (search, id `paint-search` for the onboarding tour selector), `Dropdown`×3 (brand, category and finish filters — brand options sourced from `GET /api/brands`, not a hardcoded list; category options come from `GET /api/brands/{id}/categories` (the chosen brand's ranges), such as Vallejo's Model Color, Game Color, Xpress Color and Inks, and the category list is hidden until a brand is chosen, see [schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column)), `PaintCard` (grid item — swatch circle from `RgbR/G/B`, `Name`, `Brand`, `Category`, `Finish`, a `Tag` if `IsDiscontinued`, and a `pi-heart` favorite toggle in the corner: filled if the paint is in the user's favorites, hidden for signed-out visitors), `Skeleton` grid while `useSearchPaints` is pending.
-- **Data**: `GET /api/paints` (`q`, `brand`, `category`, `skip`/`take` — paginated via Meilisearch, "load more" or infinite scroll, not numbered pagination, since it's a browse-not-hunt surface — see [search-strategy.md](../architecture/search-strategy.md)).
-- **States**: default (first 20 results, no filter), searching (debounced, `Skeleton` grid), empty (no match — "No paints found for '{query}'" + a clear-filters action), error (toast via [error-handling-strategy.md](error-handling-strategy.md), grid stays showing last good results if any).
-- **Favorite toggle**: tapping the heart adds/removes the paint via `PUT`/`DELETE /api/v1/users/me/favorite-paints/{paintId}`, optimistic (the heart flips at once, flips back with an error toast on failure). Which hearts are filled comes from the user's favorite-paints list, loaded once per session — the search results themselves stay anonymous and cacheable.
-- **Interaction**: tapping a `PaintCard` opens a `Sidebar` (mobile) / `Dialog` (desktop) with full paint detail (brand code, barcode, RGB/hex swatch large, release year, discontinued status) — no separate route, since [folder-structure.md](folder-structure.md) doesn't list a `paints/[id]` page. Fetches `GET /api/paints/{id}` on open (not just reusing the grid's already-loaded `PaintDto` — the grid's list response doesn't carry `topEquivalencies`, only the detail endpoint does, see below).
+- **Components**:
+  - Level 1: `InputText` (id `paint-search`, the onboarding tour selector; submitting goes to level 3 with `q`), `BrandTile` (`Card`: logo from `LogoUrl` or the name, "N paints", "N categories"; a brand with 0 paints is shown dimmed and not tappable), `Skeleton` tiles while loading.
+  - Level 2: `Breadcrumb` (Explore › brand), an "All {brand} paints" tile first (this is also where a brand's paints with no category are reached), then a `CategoryTile` per category: name, count and a row of up to five small swatches from `SampleHexCodes`. A brand with no categories shows only the "All" tile.
+  - Level 3: the **same row as the Existences list** (`PaintRow`: swatch from `HexCode` via inline style, name, "brand · category · brand code", `Tag`s for finish and Discontinued), with two icon toggles on the right: favorite (`pi-heart`) and Existences (`pi-box`, filled with a check when owned), both hidden for signed-out visitors. Above the list: `InputText` search, the **filter bar** below, a result count and a sort `Dropdown`. Rows are a list, not the card grid the screen used to have, so a screen of 8 to 12 paints can be compared by name and code at a glance.
+- **Filters on level 3** (the same bar is used by Favorites and Existences, see screens 6 and 11; each is a query parameter of the list endpoint, kept in the page URL so a filtered view can be shared and the back button restores it):
+
+| Filter | Control | Parameter | Why it is on the list |
+|---|---|---|---|
+| Search | `InputText`, debounced 300 ms | `q` | Find a paint by part of its name or by the code on the pot ("70.951" and "70951" both work). |
+| Color | Row of 11 round chips (Red, Orange, Yellow, Green, Blue, Purple, Pink, Brown, White, Grey, Black), multi-select off, tap again to clear | `colorFamily` | Painters think "I need a dark green", not a code. Most useful with a brand or category chosen. |
+| Mine | `SelectButton`: All, In my Existences, Not in my Existences (signed in only; shown as a sign-in hint otherwise) | `owned` | "What do I already have?" and "what is left to buy?". |
+| Favorites | `ToggleButton` "♥ Favorites" (signed in only) | `favorite` | A shortlist across brands. |
+| Finish | `Dropdown` of finishes | `finish` | Matt, gloss and metallic are different jobs. |
+| Availability | `SelectButton`: Any, Available, Discontinued | `discontinued` | Hide retired paints when shopping, or look for them when matching an old model. |
+| Brand and category | `Dropdown`s, only on `/explore/paints` without a brand (global search); on a brand's page the breadcrumb is the filter | `brandId`, `category` | The two levels above; brand options from `GET /api/explore/brands`, category options from `GET /api/explore/brands/{id}`. |
+| Sort | `Dropdown`: Code (default), Name, Color (rainbow order) | `sort` | Color order puts the greens together. |
+
+  On a phone the filters collapse into one `Filters (n)` `Button` that opens a `Sidebar`, with the count of active filters on the button and a "Clear all" action. The search box and the color chips stay visible.
+- **Data**: `GET /api/explore/brands` (level 1), `GET /api/explore/brands/{id}` (level 2), `GET /api/paints` with the filters above (level 3). Paginated with `skip`/`take` 20, "load more" (infinite query), not numbered pages. All three are public and cached ([caching-strategy.md](../architecture/caching-strategy.md)): TanStack Query `staleTime` 60 s (the API's `max-age`), `placeholderData: keepPreviousData` on level 3 so changing a filter keeps the old rows until the new ones arrive instead of flashing a skeleton, and level 2 for a brand is prefetched when its tile is hovered or in view.
+- **States**: loading (`Skeleton` tiles or rows), empty brand ("Nothing here yet" tile), empty list ("No paints found" + the active filters as removable `Chip`s + "Clear all"), error (toast via [error-handling-strategy.md](error-handling-strategy.md); the last good rows stay on screen), signed out (the favorite and Existences toggles and the "Mine" and "Favorites" filters are not shown; nothing asks the visitor to sign in until they open a personal screen).
+- **Favorite and Existences toggles**: the heart adds/removes the paint via `PUT`/`DELETE /api/v1/users/me/favorite-paints/{paintId}`, the box via `PUT`/`DELETE /api/v1/users/me/inventory/{paintId}`; both optimistic (the icon flips at once, flips back with an error toast on failure). Which ones are filled comes from the rows themselves: a signed-in caller's `GET /api/paints` response carries `isFavorite` and `inExistences` for each paint, so no separate "load all my favorites" request is needed. After a toggle the cached page is updated in place (`setQueryData`), not refetched.
+- **Interaction**: tapping a `PaintRow` opens a `Sidebar` (mobile) / `Dialog` (desktop) with full paint detail (brand code, barcode, RGB/hex swatch large, release year, discontinued status) — no separate route, since [folder-structure.md](folder-structure.md) doesn't list a `paints/[id]` page. Fetches `GET /api/paints/{id}` on open (not just reusing the list's already-loaded paint — the list response doesn't carry `topEquivalencies`, only the detail endpoint does, see below).
 
 ```
 Paint detail Sidebar/Dialog — appended section, below the existing brand code/RGB/release-year/discontinued block
@@ -313,10 +345,11 @@ check in camera-color-match.md) — hand-off screen, not a capture UI
 ┌─────────────────────────┐
 │ Favorite Paints            │
 ├─────────────────────────┤
-│ ┌────────┐ ┌────────┐    │
-│ │PaintCard│ │PaintCard│    │  same PaintCard as screen 1,
-│ │   ♥     │ │   ♥     │    │  heart filled
-│ └────────┘ └────────┘    │
+│ 🔍 Search…  [Filters (1)]   │  the Explore filter bar
+│ ● Mephiston Red     [♥][✓]  │
+│   Citadel · Base · 21-03    │  same PaintRow as screen 1,
+│ ● White             [♥][📦] │  heart filled
+│   Vallejo · 70.951          │
 │      (x N, newest first)   │
 │                              │
 │ (empty state)                │
@@ -326,8 +359,9 @@ check in camera-color-match.md) — hand-off screen, not a capture UI
 └─────────────────────────┘
 ```
 
-- **Components**: reuses `PaintCard` from screen 1 (with the heart toggle filled), the same paint detail `Sidebar`/`Dialog` on tap, `Button` (empty-state CTA → screen 1), `Skeleton` grid while loading.
-- **Data**: `GET /api/v1/users/me/favorite-paints` (`skip`/`take`, "load more" like screen 1); un-hearting calls `DELETE /api/v1/users/me/favorite-paints/{paintId}`.
+- **Components**: reuses `PaintRow` and the **filter bar** from screen 1 (heart filled), the same paint detail `Sidebar`/`Dialog` on tap, `Button` (empty-state CTA → screen 1), `Skeleton` rows while loading.
+- **Filters**: search (`q`), brand, category, color family, finish, availability and sort, as on screen 1, applied to the user's favorites. Favorites adds one: **Existences** (`SelectButton`: All, In my Existences, Not in my Existences; `owned`), the "favorites I still have to buy" view. The Favorites toggle of screen 1 is not shown here. Filters live in the page URL.
+- **Data**: `GET /api/v1/users/me/favorite-paints` (the filter parameters, `skip`/`take`, "load more" like screen 1; not cached, since it changes with every heart); un-hearting calls `DELETE /api/v1/users/me/favorite-paints/{paintId}`.
 - **States**: loading, empty (above), unfavorite (the card is removed optimistically; on error it comes back and a toast fires), a **discontinued** paint stays with its "Discontinued" `Tag` (that's when its equivalents matter most), a paint **removed** from the catalog by an Admin simply disappears from the list.
 
 ### 7. Account Settings — `/[locale]/account` (authenticated)
@@ -438,6 +472,8 @@ Mobile (< 576px)
 │    Barcode or printed code     │  opens the scanner (screen 12)
 │ [       Open scanner       ]   │  = the screen's one primary action
 ├──────────────────────────────┤
+│ 🔍 Search…      [Filters (0)]  │  the Explore filter bar
+├──────────────────────────────┤
 │ 37 paints you own              │
 ├──────────────────────────────┤
 │ ●  Mephiston Red        [♥][🗑]│  ExistenceRow: swatch (HexCode),
@@ -454,9 +490,10 @@ Mobile (< 576px)
 ```
 
 - **Components**: `ScanPanel` (in `features/inventory/components/`): a `Card` at the top of the screen, shown both with rows and in the empty state, with a `pi-barcode` icon, the title "Scan a paint", a one-line hint and a full-width primary `Button` "Open scanner" that goes to `/[locale]/existences/scan`. Below it, `ExistenceRow`: the **color swatch** (a small circle filled with the paint's `HexCode` via inline style — the documented swatch exception in the enforcement rules), the **name** (`font-medium`), and **brand · brand code** on a second line (`text-sm`); a "Discontinued" `Tag` if relevant; and **on the right**, two icon-only `Button`s with the `text` prop, in this order: favorite (`pi-heart` outline / `pi-heart-fill` when favorited, `aria-label` "Add to favorites" / "Remove from favorites"), then remove (`pi-trash`, `severity="danger"`, `aria-label` "Remove from Existences"). "Load more" `Button` (text) at the bottom; `Skeleton` rows while loading. Tapping the row body (not the icons) opens the paint detail `Sidebar`/`Dialog` from screen 1.
+- **Filters**: the same filter bar as screen 1 sits under the `ScanPanel` (search `q`, brand, category, color family, finish, availability, sort), applied to the paints the user owns, plus **Favorites** (`ToggleButton`, `favorite`): only favorites, or off for all. The Existences-specific "Mine" filter is not shown. The count line follows the filters ("12 of 37 paints you own"). Filters live in the page URL. `GET /api/v1/users/me/inventory` is not cached.
 - **Remove**: immediate and optimistic — the row disappears and a toast with **Undo** appears for 5 seconds (re-adding is one `PUT`), rather than a confirmation `Dialog`: removing an owned paint is low-stakes and easy to reverse, unlike deleting a recipe.
 - **Favorite**: toggles the paint in Favorites (screen 6) — the same favorite as everywhere else, optimistic.
-- **Data**: `GET /api/v1/users/me/inventory` (`skip`/`take`, newest first; each item has `hexCode`, `name`, `brand`, `brandCode`, `isFavorite`), `DELETE`/`PUT /api/v1/users/me/inventory/{paintId}`, `PUT`/`DELETE /api/v1/users/me/favorite-paints/{paintId}`.
+- **Data**: `GET /api/v1/users/me/inventory` (the filter parameters, `skip`/`take`, newest first unless sorted; each item has `hexCode`, `name`, `brand`, `brandCode`, `category`, `finish`, `colorFamily`, `isFavorite`), `DELETE`/`PUT /api/v1/users/me/inventory/{paintId}`, `PUT`/`DELETE /api/v1/users/me/favorite-paints/{paintId}`.
 - **States**: loading (`Skeleton` rows), empty ("No paints in your Existences yet — scan a pot to add it", under the `ScanPanel`), remove (optimistic + Undo toast; on error the row comes back with an error toast), a paint missing its category or brand code leaves that part out of the second line (only the brand if it has neither), error loading (toast).
 - **Desktop / no camera**: the `ScanPanel` reads "Scan with your phone" and holds two buttons: "Show QR code" (outlined; a QR code to `/[locale]/existences/scan`, the same hand-off pattern as screen 2) and "Add a paint" (primary; opens the **manual entry** `Dialog`: brand `Dropdown` + code `InputText`, or search by name).
 

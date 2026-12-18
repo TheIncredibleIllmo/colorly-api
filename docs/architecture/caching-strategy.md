@@ -1,71 +1,87 @@
-# Caching: Azure Cache for Redis
+# Caching
 
-The main MVP doc's Performance section already lists *what's* cached and for how long; this doc is the missing implementation decision — *how* the backend actually talks to Redis, how cache keys are named, and what happens when the underlying data changes before the TTL expires.
+How the backend keeps the catalog fast: what is cached, where, for how long, and what clears it. The main MVP doc's Performance section lists the goals; this is the implementation decision.
 
-## Decision: `IDistributedCache`, backed by `Microsoft.Extensions.Caching.StackExchangeRedis`
+> **Current implementation:** built in `Colorly.Api/Common/Caching/`. The server cache is `HybridCache` (`Microsoft.Extensions.Caching.Hybrid`), in memory per API instance. Redis as a shared second level is **not** wired: `HybridCache` uses an `IDistributedCache` automatically once one is registered, so adding Redis later is a registration, not a rewrite (see "Later: Redis"). Color-match results are not cached yet.
 
-Not the raw `StackExchange.Redis` client directly — `IDistributedCache` is the ASP.NET Core-idiomatic abstraction (same DI-friendly, testable shape as everything else in [backend-architecture.md](backend-architecture.md)), and the Redis-backed implementation is a drop-in package with no loss of capability for what this project actually needs (simple get/set/expire, not Redis-specific features like pub/sub or sorted sets).
+## What is cached
+
+Only reads that are **the same for everyone**: the catalog. Nothing per-user is ever in the server cache.
+
+| Data | Key | Cleared by |
+|---|---|---|
+| Every brand with paint and category counts (`GET /explore/brands`) | `explore:brands` | catalog edit, TTL |
+| A brand's categories with counts and preview colors (`GET /explore/brands/{id}`) | `explore:brand:{id}` | catalog edit, TTL |
+| A page of paints (`GET /paints`) | `paints:list:b={brandId}&bn={brand}&q=…&c=…&f=…&cf=…&d=…&s=…&skip=…&take=…` (filters trimmed and lowercased, so `Matt` and `matt` share an entry) | catalog edit, TTL |
+
+Not cached, on purpose:
+
+- **The user's own lists** (`/users/me/inventory`, `/users/me/favorite-paints`) and **any `/paints` request with `owned` or `favorite`**: they depend on one user and change on every heart or add. They are fast without a cache because every query starts from that user's rows (indexed by user id).
+- **A brand id that does not exist**: the brand page checks the id against the cached brand list first, so a made-up id is a 404 without a database call and without creating a cache entry (no way to fill the cache with junk keys).
+- **Errors** (400, 404): never cached, no `ETag`.
+
+### A signed-in caller on a cached page
+
+The page is cached once, for anonymous and signed-in callers alike. For a signed-in caller the handler then asks the database one cheap question, `sp_GetPaintFlags(userId, the page's paint ids)`, and marks each item `isFavorite` / `inExistences` on a copy. The cached page itself is never changed, so one user's marks cannot reach another. An anonymous caller gets `null` marks. The browse screen therefore needs no separate "load all my favorites" call to know which hearts to fill.
+
+## How: `ICatalogCache` over `HybridCache`
 
 ```csharp
-// Program.cs
-builder.Services.AddStackExchangeRedisCache(options =>
-{
-    options.Configuration = builder.Configuration.GetConnectionString("cache"); // injected by Aspire — see dotnet-aspire.md
-});
+// Features/Explore/ListExploreBrands.cs
+cache.GetOrCreateAsync("explore:brands", async innerCt => (await db.QueryAsync<ExploreBrandDto>(...)).ToArray(), ct);
 ```
 
-## Update: paint search no longer goes through this cache
+- `ICatalogCache` (one interface, `GetOrCreateAsync` and `InvalidateAsync`) wraps `HybridCache`, so handlers do not depend on the library and tests can swap it.
+- `HybridCache` gives **stampede protection**: when an entry is missing and 50 requests ask for it at once, one reads the database and the other 49 wait for that result.
+- Every entry is tagged `catalog`. `InvalidateAsync` removes the tag, which drops all of them at once.
+- The cached page types are `sealed` records marked `[ImmutableObject(true)]`, so `HybridCache` hands the same instance to every request instead of copying it.
+- Values are `System.Text.Json`-serializable, which is what a Redis second level would need.
 
-`SearchPaints.cs` now reads from Meilisearch, not SQL Server — see [search-strategy.md](search-strategy.md). Meilisearch's own index is already sub-10ms at this catalog's size, so caching in front of it traded a real (if small) staleness cost for no meaningful latency win, and the `paints:search:*` entries below were dropped rather than kept as a second, now-redundant layer in front of an already-fast index. The example and TTL table below now cover color-match only — this is the one thing that changed in an otherwise-unchanged doc.
+### Time to live
 
-## Cache key convention
+| Setting | Default | Meaning |
+|---|---|---|
+| `Caching:CatalogTtlSeconds` | 300 | How long the server keeps an entry. |
+| `Caching:BrowserSeconds` | 60 | `max-age` sent to browsers and CDNs for anonymous responses. |
 
-`{domain}:{operation}:{param1}={value1}&{param2}={value2}`, lowercase, matching the namespacing already used for feature flags (`{Domain}.{FlagName}`, see [feature-flags.md](feature-flags.md)) and i18n message keys — one grep-able pattern across the whole project instead of three different ones:
+### Invalidation
 
-```csharp
-// Features/Paints/MatchColor.cs — Handler excerpt
-public static class MatchColorHandler
-{
-    public static async Task<Result<IReadOnlyList<PaintMatchDto>>> Handle(MatchColorQuery query, IDbConnection db, IDistributedCache cache, CancellationToken ct)
-    {
-        var cacheKey = $"paints:match:r={query.R}&g={query.G}&b={query.B}";
+- **Created or edited through the API** (`POST /paints`, `PUT /paints/{id}`, which includes discontinuing and restoring): the handler calls `InvalidateAsync` after the database write. The next read of anything in the catalog reads the database again.
+- **Imported by the catalog import**: the import runs in `Colorly.Functions`, a different process, which cannot clear the API's memory. Imported paints show up when the entries expire (at most `CatalogTtlSeconds`, 5 minutes by default). This is accepted for now; the import is an Admin task, not a live edit. With Redis as a shared second level the Functions app could clear it too.
+- **Per-instance**: with several API instances each has its own memory, so an edit clears the instance that handled it at once and the others at expiry. Redis removes that gap (below).
+- **A change made directly in the database** (a hand-run script) is not seen until expiry. The integration tests rely on this to prove a read really comes from the cache.
 
-        var cached = await cache.GetStringAsync(cacheKey, ct);
-        if (cached is not null)
-            return Result<IReadOnlyList<PaintMatchDto>>.Success(JsonSerializer.Deserialize<List<PaintMatchDto>>(cached)!);
+If clearing fails the error is logged and entries simply expire on their own. If the cache itself fails (say Redis is down), the read goes straight to the database instead of failing; see [resiliency.md](resiliency.md).
 
-        var results = await db.QueryAsync<PaintMatchDto>(/* ... sp_FindEquivalentPaints ... */);
+## HTTP caching: the browser and the CDN
 
-        await cache.SetStringAsync(cacheKey, JsonSerializer.Serialize(results),
-            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1) }, ct);
+The server cache saves database work; HTTP caching saves the request. Every cacheable response is sent as JSON with:
 
-        return Result<IReadOnlyList<PaintMatchDto>>.Success(results.ToList());
-    }
-}
-```
+- `ETag` (weak, a hash of the body). A client that sends `If-None-Match` with it gets `304 Not Modified` and no body while nothing changed.
+- `Cache-Control: public, max-age=60, stale-while-revalidate=300` for anonymous callers: browsers and a CDN reuse the response for a minute without asking, and may show a stale copy for 5 more minutes while they fetch a fresh one.
+- `Cache-Control: private, no-cache` for signed-in callers of `/paints`, because the body carries that user's marks; they always revalidate (still cheap: a 304).
+- `Vary: Authorization`, so a shared cache keeps the anonymous and the signed-in copy apart.
 
-`System.Text.Json` for serialization — already a zero-add-on dependency (built into ASP.NET Core), no reason to add a binary serializer for cache payloads this small.
+How the web app uses this (TanStack Query `staleTime`, prefetch, keeping the previous page while the next loads) is in [../frontend/state-management-strategy.md](../frontend/state-management-strategy.md) and [../workflows/explore.md](../workflows/explore.md).
 
-## What's cached, and the actual TTL
+## Why not the alternatives
 
-| Data | Key pattern | TTL | Handler |
-|---|---|---|---|
-| Color match results | `paints:match:r={r}&g={g}&b={b}` | 1 hour | `MatchColor.cs` |
+- **ASP.NET Core output caching**: it would cache whole responses by URL, but then the signed-in marks (per user) would have to bypass it or be cached per user. Caching the data and marking it on top is simpler and safe.
+- **Per-user caching of the personal lists**: they change on every add, remove and heart, so most entries would be invalidated before being read twice.
+- **Caching in front of a search engine**: not applicable; text search is a SQL `LIKE` over an indexed catalog today (see [search-strategy.md](search-strategy.md)). If Meilisearch is added it answers in milliseconds and this cache can be dropped for search.
 
-Paint search results are **not** in this table anymore — see the update note above.
+## Measured
 
-Recipe details and the user session are **not** backend/Redis concerns — recipe details cache client-side via TanStack Query (see [../frontend/state-management-strategy.md](../frontend/state-management-strategy.md)), and the session is the JWT itself (see [../auth/authentication-strategy.md](../auth/authentication-strategy.md)). Redis is specifically for expensive, shared, anonymous-safe reads — not per-user data.
+A throwaway test against a local SQL Server container with **30,000 paints** (far more than the real catalog, which is a few thousand) and the in-process test server: a first, uncached read took 44 to 126 ms for filtered pages and explore reads (the very first call, with start-up work, 815 ms), and a cached read averaged **0.1 to 0.5 ms**. This measures the server, not the network; a real request adds the network and TLS. It is not a load test.
 
-## Invalidation: TTL-only, no active invalidation for MVP
+## Later: Redis
 
-This whole section used to be about paint search cache invalidation (`paints:search:*` entries going stale for up to 24 hours after a catalog edit, accepted as a low-cost tradeoff rather than built out). That's moot now that paint search doesn't go through Redis at all — see the update note above. Meilisearch's own index is updated synchronously in the same `CreatePaint`/`UpdatePaint` handler that writes to SQL Server (see [search-strategy.md](search-strategy.md)), so there's no cache-staleness window to reason about for search results anymore; the index either reflects the edit immediately or it doesn't (a failed sync call), which is a sync-failure problem, not a cache-invalidation one.
+Add `Aspire.Hosting.Redis` to the AppHost and `Aspire.StackExchange.Redis.DistributedCaching` to the API (`builder.AddRedisDistributedCache("cache")`, only when the connection string is present). `HybridCache` then keeps a copy in Redis shared by all instances, with the in-memory copy in front. Do it when the API runs on more than one instance, or when the Functions import should clear the cache. Local development needs no Redis.
 
-Color-match results (the one thing still in this cache) need no invalidation story at all — the underlying paint catalog data they're computed from doesn't change per-request, and a 1-hour TTL is short enough that this was never a real question.
+## Color match
 
-## Resiliency
+The color-match cache described in earlier versions of this doc (`paints:match:r={r}&g={g}&b={b}`, 1 hour) is **not built**: `POST /paints/match-color` reads the database each time. If it shows up in measurements, it goes through `ICatalogCache` with the same key convention: `{domain}:{operation}:{param}={value}&...`, lowercase.
 
-Already covered, not repeated here: a cache failure falls back to hitting the database directly, not to a retry against the cache — see the Redis row in the "Where resiliency applies" table in [resiliency.md](resiliency.md).
+## Not backend concerns
 
-## Local development
-
-`builder.AddRedis("cache")` in the Aspire AppHost — already documented in [dotnet-aspire.md](dotnet-aspire.md), no separate local setup needed.
+Recipe details and the user session are not server-cached: recipes are cached client-side by TanStack Query, and the session is the JWT ([../auth/authentication-strategy.md](../auth/authentication-strategy.md)).

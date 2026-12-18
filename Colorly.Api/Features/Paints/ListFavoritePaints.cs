@@ -12,23 +12,31 @@ using Wolverine;
 
 namespace Colorly.Api.Features.Paints;
 
-public sealed record ListFavoritePaintsQuery(string UserId, int Skip, int Take) : IQuery;
+public sealed record PaginatedPaints(IReadOnlyList<PaintDto> Items, int Total);
 
-public sealed class ListFavoritePaintsValidator : AbstractValidator<ListFavoritePaintsQuery>
+/// <summary>Your favorites with the filters Explore has, plus Owned (true: only paints in your Existences, false: only the others).</summary>
+public sealed record ListFavoritePaintsQuery : PaintFilter
 {
-    public ListFavoritePaintsValidator()
-    {
-        RuleFor(query => query.Skip).GreaterThanOrEqualTo(0);
-        RuleFor(query => query.Take).InclusiveBetween(1, 100);
-    }
+    public required string UserId { get; init; }
+    public int? BrandId { get; init; }
+    public bool? Owned { get; init; }
+}
+
+public sealed class ListFavoritePaintsValidator : PaintFilterValidator<ListFavoritePaintsQuery>
+{
+    public ListFavoritePaintsValidator() => RuleFor(query => query.BrandId).GreaterThan(0);
 }
 
 public static class ListFavoritePaintsHandler
 {
     public static async Task<Result<PaginatedPaints>> Handle(ListFavoritePaintsQuery query, IDbConnection db, CancellationToken ct)
     {
+        var parameters = query.ToParameters();
+        parameters.Add("UserId", query.UserId);
+        parameters.Add("BrandId", query.BrandId);
+        parameters.Add("Owned", query.Owned);
         await using var results = await db.QueryMultipleAsync(new CommandDefinition(
-            "sp_ListFavoritePaints", new { query.UserId, query.Skip, query.Take },
+            "sp_ListFavoritePaints", parameters,
             commandType: CommandType.StoredProcedure, cancellationToken: ct));
 
         var items = (await results.ReadAsync<PaintDto>()).ToList();
@@ -40,11 +48,27 @@ public static class ListFavoritePaintsHandler
 public sealed class ListFavoritePaintsEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/users/me/favorite-paints", async (ClaimsPrincipal user, IMessageBus bus, CancellationToken ct, int skip = 0, int take = 20) =>
-                (await bus.InvokeAsync<Result<PaginatedPaints>>(new ListFavoritePaintsQuery(user.UserId(), skip, take), ct)).ToHttpResult())
+        app.MapGet("/users/me/favorite-paints", async (
+                ClaimsPrincipal user, IMessageBus bus, CancellationToken ct,
+                int? brandId = null, string? category = null, string? q = null, string? finish = null, string? colorFamily = null,
+                bool? discontinued = null, bool? owned = null, string? sort = null, int skip = 0, int take = 20) =>
+                (await bus.InvokeAsync<Result<PaginatedPaints>>(new ListFavoritePaintsQuery
+                {
+                    UserId = user.UserId(),
+                    BrandId = brandId,
+                    Category = category,
+                    Q = q,
+                    Finish = finish,
+                    ColorFamily = colorFamily,
+                    Discontinued = discontinued,
+                    Owned = owned,
+                    Sort = sort,
+                    Skip = skip,
+                    Take = take
+                }, ct)).ToHttpResult())
             .WithName("ListFavoritePaints")
             .WithTags("Favorites")
-            .WithSummary("Your favorite paints, most recently saved first")
+            .WithSummary("Your favorite paints, filtered like Explore; most recently saved first unless sorted")
             .Produces<PaginatedPaints>()
             .ProducesValidationProblem();
 }

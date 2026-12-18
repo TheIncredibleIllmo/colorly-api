@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text.Json.Serialization;
+using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
@@ -24,12 +25,12 @@ public sealed class UpdatePaintValidator(TimeProvider time) : PaintFieldsValidat
 
 public static class UpdatePaintHandler
 {
-    public static Task<Result<PaintDto>> Handle(UpdatePaintCommand command, IDbConnection db, CancellationToken ct)
+    public static Task<Result<PaintDto>> Handle(UpdatePaintCommand command, IDbConnection db, ICatalogCache cache, CancellationToken ct)
     {
         var parameters = new DynamicParameters(command.ToParameters());
         parameters.Add("PaintId", command.Id);
         parameters.Add("IsDiscontinued", command.IsDiscontinued);
-        return PaintWrites.SaveAsync(db, "sp_UpdatePaint", parameters, ct);
+        return PaintWrites.SaveAsync(db, cache, "sp_UpdatePaint", parameters, ct);
     }
 }
 

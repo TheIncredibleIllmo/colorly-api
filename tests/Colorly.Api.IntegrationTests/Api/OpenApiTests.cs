@@ -21,7 +21,9 @@ public sealed class OpenApiTests
         AssertOperation(paths, "/api/v1/paints/{id}", "UpdatePaint", ["200", "400", "401", "403", "404", "409"], method: "put");
         AssertOperation(paths, "/api/v1/brands/{id}/categories", "ListBrandCategories", ["200", "404"]);
         AssertOperation(paths, "/api/v1/feature-flags", "GetFeatureFlags", ["200"]);
-        AssertOperation(paths, "/api/v1/paints", "SearchPaints", ["200", "400"]);
+        AssertOperation(paths, "/api/v1/paints", "SearchPaints", ["200", "400", "401"]);
+        AssertOperation(paths, "/api/v1/explore/brands", "ListExploreBrands", ["200"]);
+        AssertOperation(paths, "/api/v1/explore/brands/{id}", "GetExploreBrand", ["200", "404"]);
         AssertOperation(paths, "/api/v1/paints/{id}", "GetPaintDetail", ["200", "404"]);
         AssertOperation(paths, "/api/v1/admin/paints/imports", "StartCatalogImport", ["202", "400", "401", "403"], method: "post");
         AssertOperation(paths, "/api/v1/admin/paints/imports/{id}", "GetCatalogImport", ["200", "401", "403", "404"]);

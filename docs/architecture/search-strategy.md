@@ -84,6 +84,8 @@ No `IDbConnection` in this handler at all — paint search reads exclusively fro
 
 **API contract is unchanged** — `GET /api/paints` keeps the same `q`/`brand`/`category`/`skip`/`take` parameters, returning `PaginatedPaintsResponse` (see [api-contract.md](../api/api-contract.md)). This is purely an implementation swap behind an existing endpoint, consistent with the "additive only" API versioning policy — nothing for the frontend to change.
 
+> **Current implementation:** Meilisearch is not built. `GET /api/v1/paints` filters in SQL Server: `q` is a case-ignoring `LIKE` over the paint name and brand code (a code matches however it is typed: `70.951`, `70951`, `70 951`), next to the brand, category, finish, color-family and discontinued filters, all through `dbo.fn_FilteredPaints`. There is no typo tolerance. Pages are cached on the server ([caching-strategy.md](caching-strategy.md)). Move to Meilisearch if painters ask for typo tolerance or the catalog outgrows `LIKE`.
+
 ## Interaction with the existing Redis cache
 
 [caching-strategy.md](caching-strategy.md) previously cached `paints:search:*` results in Redis for 24 hours, specifically to avoid repeated `FULLTEXT INDEX` scans. Meilisearch's own index is already sub-10ms for a catalog this size — caching in front of it adds staleness risk (a 24-hour-stale search result on top of an index that updates in near-real-time) without a meaningful latency win. **Drop the Redis cache for paint search specifically**; keep it for color-match results (`paints:match:*`), which is a genuinely different cost profile (a ΔE computation against 500+ rows, not an already-fast index lookup) — see the updated [caching-strategy.md](caching-strategy.md).

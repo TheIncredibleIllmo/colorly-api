@@ -73,7 +73,7 @@ Brand `Dropdown` + code field → `GET /api/v1/paints/lookup?brandId=&code=` →
 
 ## Managing the list
 
-`/[locale]/existences` shows the paints the user owns, newest first.
+`/[locale]/existences` shows the paints the user owns, newest first, with the same filters as [Explore](explore.md#filters): `q`, `brandId`, `category`, `finish`, `colorFamily`, `discontinued`, `sort` (`name`, `code` or `color` instead of newest first), and `favorite` (`true` for only favorites, `false` for the others). The list is not cached.
 
 ```mermaid
 sequenceDiagram
@@ -83,9 +83,9 @@ sequenceDiagram
     participant DB as SQL Server
 
     User->>App: Opens Existences
-    App->>API: GET /api/v1/users/me/inventory?skip=0&take=50
+    App->>API: GET /api/v1/users/me/inventory?skip=0&take=50 (+ the filters)
     API->>DB: EXEC sp_ListInventory
-    API-->>App: Paints with swatch, brand code and isFavorite
+    API-->>App: Paints with swatch, brand code, category, finish, color family and isFavorite
 
     User->>App: Taps remove
     App->>App: Hides the row, shows Undo for 5 seconds

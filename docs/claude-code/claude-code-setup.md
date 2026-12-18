@@ -82,7 +82,7 @@ These were noticed while checking currency; the other doc owners should decide:
 |---|---|---|
 | [../devops/dev-environment-standards.md](../devops/dev-environment-standards.md) CPM example | ~~`MediatR 12.4.1`~~ **Resolved:** replaced by Wolverine (`WolverineFx` 6.48.3, MIT) — decision and migration table in [../architecture/backend-architecture.md](../architecture/backend-architecture.md#decision-wolverine-not-mediatr). The remaining spike items are in [../architecture/messaging.md](../architecture/messaging.md#wolverine-spike-checklist-before-building-any-of-the-above) | None; keep `WolverineFx.*` packages on one version in `Directory.Packages.props` |
 | Same file, test packages | `xunit 2.9.2`. xUnit v3 is the current line (`xunit.v3`, Microsoft Testing Platform runner) | Move to xunit.v3 unless a dependency blocks it; also confirm the Moq version is a post-SponsorLink release (4.20.2+) or switch to NSubstitute |
-| [../architecture/caching-strategy.md](../architecture/caching-strategy.md) | `IDistributedCache` directly. `HybridCache` (`Microsoft.Extensions.Caching.Hybrid`) adds L1+L2 and stampede protection and is the current recommendation | Record why `IDistributedCache` was chosen over `HybridCache`, or switch |
+| [../architecture/caching-strategy.md](../architecture/caching-strategy.md) | `HybridCache` (`Microsoft.Extensions.Caching.Hybrid`) behind `ICatalogCache`: in-memory L1 now, Redis L2 later; HTTP `ETag` on catalog reads. Catalog only, never per-user data | Keep new cached reads going through `ICatalogCache`, or record why not |
 
 ## Skills (`.claude/skills/`)
 

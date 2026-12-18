@@ -136,7 +136,7 @@ export const mainTourSteps: Tour[] = [
   {
     tour: 'mainTour',
     steps: [
-      { icon: 'pi pi-search', title: 'onboarding.search.title', content: 'onboarding.search.content', selector: '#paint-search', side: 'bottom' },
+      { icon: 'pi pi-compass', title: 'onboarding.explore.title', content: 'onboarding.explore.content', selector: '#explore-nav', side: 'bottom' }, // the Explore tab; its search box is #paint-search
       { icon: 'pi pi-camera', title: 'onboarding.match.title', content: 'onboarding.match.content', selector: '#camera-match-nav', side: 'bottom' },
       { icon: 'pi pi-book', title: 'onboarding.recipes.title', content: 'onboarding.recipes.content', selector: '#create-recipe-button', side: 'left' },
       { icon: 'pi pi-box', title: 'onboarding.existences.title', content: 'onboarding.existences.content', selector: '#existences-nav', side: 'top' },
