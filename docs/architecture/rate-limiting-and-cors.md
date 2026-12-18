@@ -116,6 +116,8 @@ Not every new endpoint from recent additions needs its own row — `GET /brands`
 
 ## CORS
 
+> **Current implementation:** built in `Common/Cors/CorsSetup.cs`. The allowed origins come from the `Cors:AllowedOrigins` array in configuration; in Development `http://localhost:3000` (the local web app, with its port) is always added. Another local port goes in the same array. A wildcard, a trailing slash, a path or a missing scheme stops the API at start-up. Production allows only what is configured, so localhost is not allowed there. `UseCors` runs before sign-in, so a browser's preflight (which has no token) is answered, and `ETag` and `Retry-After` are exposed to the web app. The policy does not allow credentials: the bearer token is an `Authorization` header, not a cookie. The sketch below is the original design.
+
 Explicit origin allowlist, not a wildcard — `AllowAnyOrigin()` is incompatible with credentialed requests (the bearer token) anyway, so it was never really an option:
 
 ```csharp
