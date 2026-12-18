@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text;
@@ -114,6 +115,19 @@ public sealed class CatalogImportRobustnessTests(DatabaseFixture database) : Dat
         var import = await GetImportAsync(importId); // a new API instance
         Assert.Equal(("Completed", 2, 0), (import.Status, import.Succeeded, import.Failed));
         Assert.Equal(2, Count("Paints"));
+    }
+
+    [Fact]
+    public async Task A_queued_batch_carries_the_trace_of_the_upload_that_queued_it()
+    {
+        // The Functions host continues this trace, so the upload and the import show as one in the Aspire dashboard.
+        await StartImportAsync();
+
+        var message = await ReceiveOneAsync();
+
+        Assert.True(message.ApplicationProperties.TryGetValue("Diagnostic-Id", out var traceParent), "no trace context on the message");
+        Assert.True(ActivityContext.TryParse((string)traceParent, null, out var context), $"not a W3C trace context: {traceParent}");
+        Assert.NotEqual(default, context.TraceId);
     }
 
     [Fact]

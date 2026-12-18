@@ -2,6 +2,8 @@
 
 Resolves pendings #6 ("Seq and distributed telemetry").
 
+> **Current implementation (2026-12-18):** OpenTelemetry logs, traces and metrics in the API and the Functions worker, set up once in `Colorly.ServiceDefaults` (`AddColorlyTelemetry`): ASP.NET Core (health probes left out), HttpClient, SqlClient, runtime metrics and the Azure SDK's sources (Service Bus, Blob Storage). They export over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, which the AppHost does, so locally everything is in the Aspire dashboard. The Service Bus SDK writes the upload's trace context on every queued batch (`Diagnostic-Id`; tested in `CatalogImportRobustnessTests`), and the Functions host (`"telemetryMode": "OpenTelemetry"` in `host.json`) and worker (`UseFunctionsWorkerDefaults`) continue it. The switch the Azure SDK needs for this (`Azure.Experimental.EnableActivitySource`) is set for every program in `Directory.Build.props`. **Not built:** Serilog and Seq (the Aspire dashboard covers local structured logs for now), the Azure Monitor exporter and the alert rules (they need the Azure resources).
+
 ## Three signal types, three tools, one pipeline
 
 | Signal | Tool | Why |

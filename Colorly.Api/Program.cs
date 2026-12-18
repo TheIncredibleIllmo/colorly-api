@@ -15,12 +15,21 @@ using Colorly.Api.Features.Brands;
 using Colorly.Api.Features.System;
 using Colorly.Core;
 using Colorly.Core.Search;
+using Colorly.ServiceDefaults;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FeatureManagement;
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Trace;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Logs, traces and metrics to the Aspire dashboard locally; see docs/observability/telemetry-strategy.md.
+builder.AddColorlyTelemetry(
+    tracing: tracer => tracer.AddAspNetCoreInstrumentation(options =>
+        options.Filter = context => !context.Request.Path.StartsWithSegments("/health")), // probes, every few seconds
+    metrics: meter => meter.AddAspNetCoreInstrumentation());
 
 // The AppHost injects the connection string; see docs/architecture/dotnet-aspire.md.
 // How long a dependency that does not answer may hold /health/ready.

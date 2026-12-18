@@ -7,4 +7,11 @@
     <!-- Public members are not required to carry XML comments. -->
     <NoWarn>$(NoWarn);CS1591</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The Azure SDK reports through ActivitySource only with this switch, which it reads once, at first use: so it is
+         set in each program's runtimeconfig, before any code runs. With it, a ServiceBusSender writes the current trace
+         context on every message (Diagnostic-Id) and the Functions host continues the trace. -->
+    <RuntimeHostConfigurationOption Include="Azure.Experimental.EnableActivitySource" Value="true" />
+  </ItemGroup>
 </Project>

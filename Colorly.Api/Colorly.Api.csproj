@@ -32,6 +32,7 @@
     <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" />
     <PackageReference Include="Microsoft.FeatureManagement.AspNetCore" />
     <PackageReference Include="Microsoft.Identity.Web" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" />
     <PackageReference Include="Scalar.AspNetCore" />
     <PackageReference Include="SkiaSharp" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" />
@@ -39,6 +40,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../Colorly.Core/Colorly.Core.csproj" />
+    <ProjectReference Include="../Colorly.ServiceDefaults/Colorly.ServiceDefaults.csproj" />
   </ItemGroup>
 
 </Project>

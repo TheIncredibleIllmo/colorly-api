@@ -104,8 +104,8 @@ colorly-api/
       Results/               # Result<T>, Error, ErrorType — see "Error handling: the Result pattern" below
       ErrorHandling/         # GlobalExceptionHandler (IExceptionHandler) — catches what Result doesn't
       Identity/              # UserProvisioningMiddleware — creates the Users row on first sign-in, refreshes Email; see docs/auth/authentication-strategy.md
-    ServiceDefaults/         # Aspire's AddServiceDefaults() — health checks, OpenTelemetry defaults; see docs/architecture/dotnet-aspire.md
     Program.cs
+  Colorly.ServiceDefaults/   # AddColorlyTelemetry(): OpenTelemetry for the API and the Functions worker; see docs/observability/telemetry-strategy.md
 ```
 
 Each feature file is a **vertical slice**: it owns its request/response shape, its validation rules, its handler, and its own endpoint route registration, all in one place — no jumping between four files to read one use case end to end. Nothing outside `Common/` is shared by default — that's the point. A developer working on `ConvertRecipe.cs` never has to open a shared `RecipeService.cs` that also contains `CreateRecipe` and `UpdateRecipe` logic; the slice is the unit of change, review, and (mostly) testing.

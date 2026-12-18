@@ -1,5 +1,7 @@
 using System.Data;
 using Colorly.Core.Search;
+using Colorly.ServiceDefaults;
+using Microsoft.Azure.Functions.Worker.OpenTelemetry;
 using Microsoft.Azure.Functions.Worker.Builder;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
@@ -7,6 +9,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
 var builder = FunctionsApplication.CreateBuilder(args);
+
+// The worker's spans continue the trace the Functions host started from the message's Diagnostic-Id, which the API's
+// send wrote: one trace from the upload to the last imported row. See docs/observability/telemetry-strategy.md.
+builder.AddColorlyTelemetry();
+builder.Services.AddOpenTelemetry().UseFunctionsWorkerDefaults();
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IDbConnection>(services =>
