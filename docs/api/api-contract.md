@@ -721,6 +721,24 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       204:
         description: User suspended (IsDeleted = 1)
 
+/api/v1/users/me:
+  get:
+    summary: Your own profile (signed in)
+    responses:
+      200:
+        description: "{ id, username, preferredLocale, avatarUrlSmall, avatarUrlMedium }"
+
+/api/v1/users/me/locale:
+  patch:
+    summary: Save your language (signed in)
+    requestBody:
+      description: "{ locale: 'en' | 'es' }"
+    responses:
+      204:
+        description: Saved
+      400:
+        description: Any other language
+
 /api/v1/admin/brands:
   get:
     summary: All brands, retired ones included (Admin only)
