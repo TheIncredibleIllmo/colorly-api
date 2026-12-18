@@ -76,6 +76,10 @@ Two xUnit projects, split by what they need to run, not by `Features/` area:
 
 > **Current state:** `Colorly.Api.Tests` exists and holds unit tests for the validators (paints, recipes, lookup, match color, paint filters) and for the `Colorly.Core` helpers (`Gtin`, `HexColor`, `BrandCodes`, `VallejoBarcodes`, `ImageInfo`, `PaintFields`). It has no handler tests: handlers call Dapper and a stored procedure, which the integration tests cover against a real SQL Server. **Not built yet:** the `Architecture/` NetArchTest rules, and the Redis container (the catalog cache is an in-memory `HybridCache`; no Redis is wired in yet). `./scripts/test.sh` runs the unit tests first, then the integration tests.
 
+### One API host per test, on purpose (measured 2026-12-18)
+
+Each API test starts its own `WebApplicationFactory` host, so no fake or setting leaks from one test to the next. Since Wolverine was removed and the Request Delegate Generator builds endpoint binding at compile time, a host costs about 50 ms: `ExploreTests` runs 66 tests in 3.9 s, database reset included. Sharing a host per class would save about 10 s of the 60 s run, and would need every fake reset between tests, so it was not done. The slow classes are the import tests (about 1.3 s a test), which wait for the queue to be empty, not for the host.
+
 ### Requirements to run functional tests (Testcontainers)
 
 Functional tests (`Colorly.Api.IntegrationTests`, plus the Playwright E2E layer when run against a local Aspire stack) depend on [Testcontainers](https://dotnet.testcontainers.org/) to start disposable SQL Server and Redis containers per test run. Before running them:
