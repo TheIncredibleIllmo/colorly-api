@@ -23,6 +23,21 @@ What changes in practice (details in the sections below):
 
 Not changed: Minimal API + `IEndpoint` + API versioning, the Result pattern, FluentValidation validators, Dapper + stored procedures, and the one-file-per-use-case layout. **`Wolverine.Http` is deliberately not adopted**: the versioned route group, OpenAPI metadata, rate-limit policies and Scalar setup in this doc and in [../api/openapi-tooling.md](../api/openapi-tooling.md) all assume ordinary Minimal API endpoints, and Wolverine is used purely behind them as the mediator. Revisit only if the endpoint-to-handler indirection starts to feel like ceremony.
 
+### Under review: Wolverine may be replaced mid-term (2026-12-18)
+
+Wolverine caused the CI failures of PR #22. In its default mode (`TypeLoadMode.Dynamic`) it compiles handler code with Roslyn in every host it starts, and that memory is never freed. The integration tests start a host per test, so the test process reached 3.6 GB; on the 7 GB hosted agent, next to SQL Server and the Service Bus emulator, runs swapped, took over 15 minutes or never finished. The fix (pre-generated code, see "Pre-generated handler code" below) works: CI went back to about 6 minutes with no warnings. It also adds a standing cost: `./scripts/codegen.sh` after every handler change, a CI check, service lifetimes the generated code must not depend on, and JasperFx's command runner in `Program.cs`.
+
+Meanwhile the reasons for choosing Wolverine are mostly unused. The API uses it as a mediator (`InvokeAsync`), for FluentValidation before the handler, for the SQL retry policy, and to send `ImportCatalogBatch` to one queue. The durable outbox and Wolverine-hosted consumers in [messaging.md](messaging.md) are not built, and the consumers are Azure Functions.
+
+**So we may remove Wolverine mid-term.** Decide before the next messaging work (the recipe-conversion queue or the outbox spike):
+
+- **Keep it** if the durable outbox and Wolverine-hosted consumers are going to be built.
+- **Otherwise replace it** with one of:
+  - a source-generated mediator such as [Mediator](https://github.com/martinothamar/Mediator) (MIT), which keeps `Send`, with validation and retries as pipeline behaviors;
+  - no mediator: endpoints call the static handlers directly, FluentValidation runs as an endpoint filter, retries use Polly, and a `ServiceBusSender` sends the import batches.
+
+Either way the change is mechanical, because handlers are already static methods with their services as parameters. Until it is decided, new code follows the Wolverine conventions in this document.
+
 ## What changes from the original design
 
 The original MVP doc used a straight layered architecture: `Minimal API → Service layer (IPaintService, IRecipeService, IColorMatchingService) → Repository layer (Dapper) → SQL Server`, organized in folders by technical role (`Controllers/`, `Services/`, `Repositories/`, `DTOs/`). That collapses into two changes that reinforce each other:

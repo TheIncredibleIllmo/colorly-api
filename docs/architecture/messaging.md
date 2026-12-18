@@ -69,6 +69,8 @@ Anything the user is actively waiting on a response for in the UI (paint search,
 
 ## Wolverine spike checklist (before building any of the above)
 
+> Wolverine itself is under review and may be replaced mid-term; see "Under review" in [backend-architecture.md](backend-architecture.md#under-review-wolverine-may-be-replaced-mid-term-2026-12-18). Settle that before this spike: if Wolverine goes, the outbox and the publisher below need another design.
+
 Short, timeboxed, in a throwaway branch of the api repo. Each item is something the docs above assume but this doc set could not verify:
 
 1. A Wolverine-published message arrives on a real (emulated) queue, and the Function consumer can deserialize its JSON body without Wolverine installed.
