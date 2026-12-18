@@ -39,17 +39,25 @@ var seq = builder.AddSeq("seq")
 // Meilisearch (paint search — see docs/architecture/search-strategy.md) runs as a plain
 // container resource, same as it does in Azure Container Apps in every other environment —
 // no emulator needed, the real image is small and fast enough to run locally as-is.
+// The master key is generated once and kept in the AppHost's user secrets, so none is committed.
+var searchKey = builder.AddParameter("meilisearch-master-key",
+    new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
 var search = builder.AddContainer("meilisearch", "getmeili/meilisearch", "v1.11")
-    .WithEnvironment("MEILI_MASTER_KEY", "dev-only-master-key") // Key Vault-sourced in every deployed environment — see secrets-management.md
-    .WithHttpEndpoint(targetPort: 7700)
-    .WithDataVolume();
+    .WithHttpEndpoint(targetPort: 7700, name: "http")
+    .WithVolume("colorly-meilisearch-data", "/meili_data")
+    .WithEnvironment("MEILI_MASTER_KEY", searchKey)
+    .WithEnvironment("MEILI_NO_ANALYTICS", "true")
+    .WithHttpHealthCheck("/health", endpointName: "http");
 
 var api = builder.AddProject<Projects.Colorly_Api>("api")
     .WithReference(db)
     .WithReference(redis)
     .WithReference(serviceBus)
     .WithReference(seq)
-    .WithReference(search)
+    // The API and the Functions host both read Meilisearch__Url and Meilisearch__MasterKey.
+    .WithEnvironment("Meilisearch__Url", search.GetEndpoint("http"))
+    .WithEnvironment("Meilisearch__MasterKey", searchKey)
+    .WaitFor(search)
     .WaitForCompletion(flyway);
 // The Api project references the ServiceDefaults project (Colorly.Api/ServiceDefaults/)
 // directly, not through AppHost — AddServiceDefaults() in its own Program.cs is what actually

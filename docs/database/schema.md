@@ -208,8 +208,8 @@ CREATE TABLE [dbo].[Paints] (
     INDEX [idx_brand_code] ([BrandCodeNormalized], [BrandId]),
     INDEX [idx_brand_name] ([BrandId], [Name]),
     INDEX [idx_rgb] ([RgbR], [RgbG], [RgbB])
-    -- No FULLTEXT INDEX here anymore — paint text search moved to Meilisearch entirely
-    -- (see docs/architecture/search-strategy.md); SQL Server no longer serves any text-search query.
+    -- No FULLTEXT INDEX: typo-tolerant text search is Meilisearch's job (docs/architecture/search-strategy.md),
+    -- and the plain LIKE in fn_FilteredPaints is the fallback when it is off, down or finds nothing.
 );
 
 -- Paint Equivalencies (Pre-computed for fast lookup)
@@ -425,7 +425,9 @@ JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFam
 ```
 
 - **It reads `Paints` and `Brands`, not the views.** Flyway creates functions before views (`fn_` sorts before `vw_`), and a function, unlike a procedure, cannot reference an object that does not exist yet. The two soft-delete rules (`IsDeleted = 0`) are repeated in it.
-- **`@Q` matching.** `LIKE '%q%'` over the name and the brand code, plus the normalized code (`BrandCodeNormalized`: upper case, no spaces, dots or dashes), so `70.951`, `70951` and `70 951` all find Vallejo's 70.951. `\`, `%`, `_` and `[` in the text are escaped, so they match themselves. It is a scan inside what the other filters leave, which is fast at a few thousand paints (10 ms warm at 3,000; 80 ms at 30,000); no typo tolerance (see [search-strategy.md](../architecture/search-strategy.md)).
+- **`@Q` matching.** `LIKE '%q%'` over the name and the brand code, plus the normalized code (`BrandCodeNormalized`: upper case, no spaces, dots or dashes), so `70.951`, `70951` and `70 951` all find Vallejo's 70.951. `\`, `%`, `_` and `[` in the text are escaped, so they match themselves. It is a scan inside what the other filters leave, which is fast at a few thousand paints (10 ms warm at 3,000; 80 ms at 30,000); no typo tolerance.
+- **Typo-tolerant search comes in as a list of ids, not through `@Q`.** The three list procedures (`sp_ListPaints`, `sp_ListFavoritePaints`, `sp_ListInventory`) also take `@UseMatches BIT = 0` and `@Matches dbo.PaintMatchTableType READONLY` (`PaintId`, `Rank`; created by `V11`). The API asks Meilisearch which paints match the typed words and passes the answer: with `@UseMatches = 1` only those paints are listed and, with the default sort (`@Sort = 0`), the best match comes first; every other filter, the sort, the paging and the total are the same as ever, and the API leaves `@Q` NULL. When the engine is off, down or finds nothing, `@UseMatches` stays 0 and `@Q` is the plain `LIKE` above. A TVP left out of a call is an empty table, so callers that never search do not change.
+- **`sp_ListPaintSearchDocuments @PaintIds`** returns what the search index holds for each active paint (brand, names, codes, the codes printed on its bottles). `@PaintIds` is a comma-separated list, NULL for every paint; a removed paint, or one of a removed brand, is not returned, which is how the index learns to drop it.
 - **No `OPTION (RECOMPILE)`, and why.** The optional-filter pattern (`@X IS NULL OR col = @X`) is the case the hint is usually added for, so it was tried first, and then measured (SQL Server in a Docker container on a laptop, warm calls, milliseconds per call, 3,000 paints, which is more than the catalog's first few thousand):
 
 | `sp_ListPaints`, 20 rows | no filter | brand + category | brand only | text `q` | color + finish, sorted by color |
@@ -1319,7 +1321,7 @@ END
 
 **Why plain offset paging is fine for MVP, not keyset/cursor pagination**: keyset pagination (`WHERE CreatedAt < @lastSeenCreatedAt`) avoids the classic "`OFFSET 100000`" performance cliff on very deep pages, but that cliff only matters at a row count this app doesn't have — one painter's recipes, their favorites and the ~500-paint catalog are all small enough that `OFFSET`/`FETCH` against an already-matching index stays fast at any page depth a real user would ever click to. Revisit only if the catalog size grows by an order of magnitude and `OFFSET`/`FETCH` starts showing up in [database-telemetry.md](../observability/database-telemetry.md)'s regression detection — don't build cursor pagination pre-emptively for volumes that don't exist yet.
 
-**Paint search itself runs entirely on Meilisearch, not this pattern**: Meilisearch's own `/search` endpoint takes the equivalent `offset`/`limit` parameters and does the same index-ordered paging internally, so the API layer's `skip`/`take` passthrough doesn't change — only which system executes the paging. See [../architecture/search-strategy.md](../architecture/search-strategy.md) for the full decision; the `OFFSET`/`FETCH` pattern above applies to every other paginated list in this app (own recipes, favorite paints, Existences, Admin users), which stay on SQL Server.
+**A text search is paged here too**: Meilisearch only names the matching paints (up to 5,000, best first) and SQL Server applies the other filters, the sort and the `OFFSET`/`FETCH` to them, so the paging, the total and the order work as they do for every other list. See [../architecture/search-strategy.md](../architecture/search-strategy.md); the `OFFSET`/`FETCH` pattern above applies to every paginated list in this app (own recipes, favorite paints, Existences, Admin users), which stay on SQL Server.
 
 ## Multi-statement consistency: transactional stored procedures
 

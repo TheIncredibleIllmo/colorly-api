@@ -7,6 +7,7 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
 using Colorly.Core;
+using Colorly.Core.Search;
 using Dapper;
 using Wolverine;
 
@@ -25,13 +26,13 @@ public sealed class UpdatePaintValidator(TimeProvider time) : PaintFieldsValidat
 
 public static class UpdatePaintHandler
 {
-    public static Task<Result<PaintWithPackagesDto>> Handle(UpdatePaintCommand command, IDbConnection db, ICatalogCache cache, CancellationToken ct)
+    public static Task<Result<PaintWithPackagesDto>> Handle(UpdatePaintCommand command, IDbConnection db, ICatalogCache cache, IPaintSearch search, CancellationToken ct)
     {
         var parameters = new DynamicParameters(command.ToParameters());
         parameters.Add("Packages", command.PackagesTable());
         parameters.Add("PaintId", command.Id);
         parameters.Add("IsDiscontinued", command.IsDiscontinued);
-        return PaintWrites.SaveAsync(db, cache, "sp_UpdatePaint", parameters, ct);
+        return PaintWrites.SaveAsync(db, cache, search, "sp_UpdatePaint", parameters, ct);
     }
 }
 

@@ -6,6 +6,7 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
 using Colorly.Core;
+using Colorly.Core.Search;
 using Dapper;
 using Wolverine;
 
@@ -17,8 +18,8 @@ public sealed class CreatePaintValidator(TimeProvider time) : PaintFieldsValidat
 
 public static class CreatePaintHandler
 {
-    public static Task<Result<PaintWithPackagesDto>> Handle(CreatePaintCommand command, IDbConnection db, ICatalogCache cache, CancellationToken ct) =>
-        PaintWrites.SaveAsync(db, cache, "sp_CreatePaint", WithPackages(command), ct);
+    public static Task<Result<PaintWithPackagesDto>> Handle(CreatePaintCommand command, IDbConnection db, ICatalogCache cache, IPaintSearch search, CancellationToken ct) =>
+        PaintWrites.SaveAsync(db, cache, search, "sp_CreatePaint", WithPackages(command), ct);
 
     private static DynamicParameters WithPackages(CreatePaintCommand command)
     {

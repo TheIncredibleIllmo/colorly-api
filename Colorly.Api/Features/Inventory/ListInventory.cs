@@ -6,6 +6,7 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Colorly.Api.Features.Paints;
+using Colorly.Core.Search;
 using Dapper;
 using FluentValidation;
 using Wolverine;
@@ -18,6 +19,16 @@ public sealed record ListInventoryQuery : PaintFilter
     public required string UserId { get; init; }
     public int? BrandId { get; init; }
     public bool? Favorite { get; init; }
+
+    public async Task<DynamicParameters> ToParametersAsync(IPaintSearch search, CancellationToken ct)
+    {
+        var parameters = ToParameters();
+        await ApplyTextSearchAsync(parameters, search, BrandId, null, ct);
+        parameters.Add("UserId", UserId);
+        parameters.Add("BrandId", BrandId);
+        parameters.Add("Favorite", Favorite);
+        return parameters;
+    }
 }
 
 public sealed record InventoryItemDto
@@ -45,12 +56,9 @@ public sealed class ListInventoryValidator : PaintFilterValidator<ListInventoryQ
 
 public static class ListInventoryHandler
 {
-    public static async Task<Result<PaginatedInventory>> Handle(ListInventoryQuery query, IDbConnection db, CancellationToken ct)
+    public static async Task<Result<PaginatedInventory>> Handle(ListInventoryQuery query, IDbConnection db, IPaintSearch search, CancellationToken ct)
     {
-        var parameters = query.ToParameters();
-        parameters.Add("UserId", query.UserId);
-        parameters.Add("BrandId", query.BrandId);
-        parameters.Add("Favorite", query.Favorite);
+        var parameters = await query.ToParametersAsync(search, ct);
         await using var results = await db.QueryMultipleAsync(new CommandDefinition(
             "sp_ListInventory", parameters,
             commandType: CommandType.StoredProcedure, cancellationToken: ct));

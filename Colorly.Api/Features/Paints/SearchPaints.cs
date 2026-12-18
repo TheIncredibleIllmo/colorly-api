@@ -8,6 +8,7 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
+using Colorly.Core.Search;
 using Dapper;
 using FluentValidation;
 using Wolverine;
@@ -38,9 +39,10 @@ public sealed record SearchPaintsQuery : PaintFilter
 
     public string CacheKey => $"paints:list:b={BrandId}&bn={Clean(Brand)?.ToLowerInvariant()}&{FilterKey()}";
 
-    public DynamicParameters ToParameters(bool withUser)
+    public async Task<DynamicParameters> ToParametersAsync(bool withUser, IPaintSearch search, CancellationToken ct)
     {
         var parameters = ToParameters();
+        await ApplyTextSearchAsync(parameters, search, BrandId, Brand, ct);
         parameters.Add("Brand", Clean(Brand));
         parameters.Add("BrandId", BrandId);
         if (withUser)
@@ -75,18 +77,18 @@ public static class SearchPaintsHandler
         public bool InExistences { get; init; }
     }
 
-    public static async Task<Result<PaintListPage>> Handle(SearchPaintsQuery query, IDbConnection db, ICatalogCache cache, CancellationToken ct)
+    public static async Task<Result<PaintListPage>> Handle(SearchPaintsQuery query, IDbConnection db, ICatalogCache cache, IPaintSearch search, CancellationToken ct)
     {
         // A page that depends on the user's own lists is read fresh.
         if (query.IsPersonal)
-            return Result<PaintListPage>.Success(await LoadAsync(db, query, withUser: true, ct));
+            return Result<PaintListPage>.Success(await LoadAsync(db, search, query, withUser: true, ct));
 
         // Everyone gets the same page, so a browse page is cached once (and only when it has paints, so a made-up
         // category cannot add keys); the signed-in caller's marks are added on top.
         var page = query.IsCacheable
-            ? await cache.GetOrCreateAsync(query.CacheKey, async innerCt => await LoadAsync(db, query, withUser: false, innerCt),
+            ? await cache.GetOrCreateAsync(query.CacheKey, async innerCt => await LoadAsync(db, search, query, withUser: false, innerCt),
                 loaded => loaded.Items.Count > 0, ct)
-            : await LoadAsync(db, query, withUser: false, ct);
+            : await LoadAsync(db, search, query, withUser: false, ct);
         if (query.UserId is null)
             return Result<PaintListPage>.Success(page);
 
@@ -94,10 +96,12 @@ public static class SearchPaintsHandler
         return Result<PaintListPage>.Success(page with { Items = marked });
     }
 
-    private static async Task<PaintListPage> LoadAsync(IDbConnection db, SearchPaintsQuery query, bool withUser, CancellationToken ct)
+    private static async Task<PaintListPage> LoadAsync(
+        IDbConnection db, IPaintSearch search, SearchPaintsQuery query, bool withUser, CancellationToken ct)
     {
+        var parameters = await query.ToParametersAsync(withUser, search, ct);
         await using var results = await db.QueryMultipleAsync(new CommandDefinition(
-            "sp_ListPaints", query.ToParameters(withUser), commandType: CommandType.StoredProcedure, cancellationToken: ct));
+            "sp_ListPaints", parameters, commandType: CommandType.StoredProcedure, cancellationToken: ct));
 
         var items = (await results.ReadAsync<PaintListItemDto>()).ToList();
         var total = await results.ReadSingleAsync<int>();

@@ -586,11 +586,13 @@ globally, by GlobalExceptionHandler — Common/ErrorHandling/ — never reaches 
 
 ## Pagination
 
-Every list-returning slice (`SearchPaints`, `ListMyRecipes`, `ListFavoritePaints`, `ListInventory`, `SearchUsers`) takes `skip`/`take` and passes them straight through to whatever it queries — the actual paging work happens at the database (or Meilisearch's index, for `SearchPaints` — see below), not in the handler. See ["Pagination" in schema.md](../database/schema.md#pagination-implemented-at-the-database-level-the-api-is-a-thin-passthrough) for the full reasoning (DB-level `OFFSET`/`FETCH` against an index that already matches the sort order, and why keyset/cursor pagination isn't needed at this project's data volumes).
+Every list-returning slice (`SearchPaints`, `ListMyRecipes`, `ListFavoritePaints`, `ListInventory`, `SearchUsers`) takes `skip`/`take` and passes them straight through to whatever it queries — the actual paging work happens at the database, not in the handler. See ["Pagination" in schema.md](../database/schema.md#pagination-implemented-at-the-database-level-the-api-is-a-thin-passthrough) for the full reasoning (DB-level `OFFSET`/`FETCH` against an index that already matches the sort order, and why keyset/cursor pagination isn't needed at this project's data volumes).
 
-## Paint search reads from Meilisearch, not SQL Server
+## Paint search: Meilisearch finds the paints, SQL Server lists them
 
-`SearchPaints.cs` is the one slice that doesn't fit the "Dapper calls made directly inside the handler" default above — it queries a Meilisearch index instead, for typo-tolerant/ranked text search. `MatchColor.cs` (camera color-match) is unaffected — that's a numeric ΔE query against `Paints`, not a text search, and stays on SQL Server exactly as specified above. See [search-strategy.md](search-strategy.md) for the full decision, why SQL Server remains the system of record either way, and how the two stay in sync. Recipes are not indexed at all: they're private, so `ListMyRecipes` reads the caller's own rows straight from SQL Server.
+`SearchPaints`, `ListFavoritePaints` and `ListInventory` are still Dapper calls to stored procedures. What changed is the `q` filter: before calling the procedure, `PaintFilter.ApplyTextSearchAsync` asks `IPaintSearch` (a Meilisearch index, see [search-strategy.md](search-strategy.md)) which paints match the words, and passes the ids to the procedure, which applies every other filter, the sort and the paging. The handler asks for `IPaintSearch` like it asks for `IDbConnection`; with no engine configured, down, or finding nothing, it answers "no ids" and the procedure runs the plain SQL `LIKE`, so search is an improvement on top of SQL and never a requirement.
+
+Writes go the other way: `CreatePaint`, `UpdatePaint` and the catalog import save to SQL Server first and then call `IPaintSearch.SyncAsync`, which re-reads those paints and updates the index. A failure there is logged and never fails the request. `MatchColor.cs` (camera color match) is unaffected: it is a numeric ΔE query against `Paints`, not text search. Recipes are not indexed: they are private, so `ListMyRecipes` reads the caller's own list from SQL.
 
 ## When a repository is still justified
 

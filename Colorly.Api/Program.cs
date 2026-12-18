@@ -6,10 +6,13 @@ using Colorly.Api.Common.ErrorHandling;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Ocr;
 using Colorly.Api.Common.RateLimiting;
+using Colorly.Api.Common.Search;
 using Colorly.Api.Common.Wolverine;
 using Colorly.Api.Features.System;
 using Colorly.Core;
+using Colorly.Core.Search;
 using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FeatureManagement;
 using Scalar.AspNetCore;
 using Wolverine;
@@ -61,6 +64,15 @@ if (builder.Configuration[DocumentIntelligenceTextReader.EndpointSetting] is { L
 else
 {
     builder.Services.AddSingleton<ITextReader, UnconfiguredTextReader>();
+}
+// Typo-tolerant text search. Without Meilisearch:Url every text filter is the SQL LIKE; see docs/architecture/search-strategy.md.
+var search = builder.Configuration.GetSection(MeilisearchOptions.Section).Get<MeilisearchOptions>() ?? new MeilisearchOptions();
+builder.Services.AddPaintSearch(search);
+if (search.IsConfigured)
+{
+    builder.Services.AddHealthChecks().AddCheck<MeilisearchHealthCheck>("search", HealthStatus.Degraded, tags: ["ready"]);
+    if (builder.Configuration.GetValue("Meilisearch:BootstrapOnStart", true))
+        builder.Services.AddHostedService<PaintSearchBootstrap>();
 }
 builder.Services.AddOpenApi("v1", options => options.AddSignIn(builder.Configuration));
 

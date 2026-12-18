@@ -39,6 +39,8 @@ sequenceDiagram
 
 There is no delete. An Admin marks a paint discontinued.
 
+Saving a paint, and importing one, also updates the search index, so the paint is searchable at once ([search-strategy.md](../architecture/search-strategy.md)). If the search index is ever wrong (the engine was down during a save, or it lost its data), an Admin calls `POST /api/v1/admin/search/reindex` to rebuild it from the database. It returns how many paints it indexed and can be called once every 5 minutes.
+
 ## Users
 
 ```mermaid

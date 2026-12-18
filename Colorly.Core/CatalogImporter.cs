@@ -1,5 +1,6 @@
 using System.Data;
 using System.Globalization;
+using Colorly.Core.Search;
 using Dapper;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging;
@@ -17,19 +18,23 @@ public sealed class CatalogPaintValidator(TimeProvider time) : PaintFieldsValida
 public static class CatalogImporter
 {
     public static async Task ImportAsync(
-        ImportCatalogBatch batch, bool lastAttempt, IDbConnection db, TimeProvider time, ILogger logger, CancellationToken ct)
+        ImportCatalogBatch batch, bool lastAttempt, IDbConnection db, IPaintSearch search, TimeProvider time, ILogger logger, CancellationToken ct)
     {
         var validator = new CatalogPaintValidator(time);
         var brands = (await db.QueryAsync<(int Id, string Name)>(new CommandDefinition(
                 "sp_ListBrands", new { ActiveOnly = false }, commandType: CommandType.StoredProcedure, cancellationToken: ct)))
             .ToDictionary(brand => brand.Name, brand => brand.Id, StringComparer.OrdinalIgnoreCase);
 
+        var imported = new List<int>();
         foreach (var row in batch.Rows)
         {
             string? error;
             try
             {
-                error = await ImportRowAsync(row, brands, validator, db, ct);
+                int? paintId;
+                (error, paintId) = await ImportRowAsync(row, brands, validator, db, ct);
+                if (paintId is { } id)
+                    imported.Add(id);
             }
             catch (SqlException exception) when (exception.Number is 2601 or 2627)
             {
@@ -47,24 +52,27 @@ public static class CatalogImporter
                 new { batch.ImportId, row.RowNumber, BrandName = row.Brand, PaintName = row.Name, Error = Shorten(error) },
                 commandType: CommandType.StoredProcedure, cancellationToken: ct));
         }
+
+        // The rows are in SQL Server; the search index follows. A failure there is logged and never fails the batch.
+        await search.SyncAsync(imported, ct);
     }
 
-    /// <returns>Why the line was rejected, or null when it was imported.</returns>
-    private static async Task<string?> ImportRowAsync(
+    /// <returns>Why the line was rejected, or null and the paint's id when it was imported.</returns>
+    private static async Task<(string? Error, int? PaintId)> ImportRowAsync(
         CatalogRow row, Dictionary<string, int> brands, CatalogPaintValidator validator, IDbConnection db, CancellationToken ct)
     {
         if (!brands.TryGetValue(row.Brand, out var brandId))
-            return $"Unknown brand '{row.Brand}'.";
+            return ($"Unknown brand '{row.Brand}'.", null);
 
         // A color is RGB or hex, or none at all (a varnish or a medium); a half-filled one is caught by the validator.
         if (!TryOptionalNumber(row.RgbR, out var r) || !TryOptionalNumber(row.RgbG, out var g) || !TryOptionalNumber(row.RgbB, out var b))
-            return "rgbR, rgbG and rgbB must be whole numbers.";
+            return ("rgbR, rgbG and rgbB must be whole numbers.", null);
 
         int? year = null;
         if (row.ReleasedYear.Length > 0)
         {
             if (!TryNumber(row.ReleasedYear, out var parsed))
-                return "releasedYear must be a whole number.";
+                return ("releasedYear must be a whole number.", null);
             year = parsed;
         }
 
@@ -72,7 +80,7 @@ public static class CatalogImporter
         if (row.VolumeMl.Length > 0)
         {
             if (!decimal.TryParse(row.VolumeMl, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed))
-                return "volumeMl must be a number such as 17 or 17.5.";
+                return ("volumeMl must be a number such as 17 or 17.5.", null);
             volume = parsed;
         }
 
@@ -96,7 +104,7 @@ public static class CatalogImporter
         // Checked here because procedure parameters cut long text silently.
         var validation = validator.Validate(paint);
         if (!validation.IsValid)
-            return string.Join(" ", validation.Errors.Select(failure => failure.ErrorMessage));
+            return (string.Join(" ", validation.Errors.Select(failure => failure.ErrorMessage)), null);
 
         // The file's barcode wins. Without one, Vallejo's own formula fills it, from the code printed on this bottle.
         var barcode = PaintFields.NormalizedBarcode(package.Barcode);
@@ -112,9 +120,9 @@ public static class CatalogImporter
         parameters.Add("PackageCode", PaintFields.Blank(package.PackageCode));
         parameters.Add("Barcode", barcode);
         parameters.Add("BarcodeDerived", derived);
-        await db.ExecuteAsync(new CommandDefinition(
+        var paintId = await db.QuerySingleAsync<int>(new CommandDefinition(
             "sp_UpsertPaint", parameters, commandType: CommandType.StoredProcedure, cancellationToken: ct));
-        return null;
+        return (null, paintId);
     }
 
     private static bool TryNumber(string text, out int value) =>

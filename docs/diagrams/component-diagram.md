@@ -16,6 +16,7 @@ graph LR
         SearchSlice["SearchPaints.cs<br/>(Query + Handler + Endpoint)"]
         MatchSlice["MatchColor.cs<br/>(Query + Handler + Endpoint)"]
         FavoriteSlice["FavoritePaint.cs<br/>(Command + Handler + Endpoint)"]
+        SaveSlice["CreatePaint.cs / UpdatePaint.cs<br/>(Admin; also the catalog import)"]
     end
 
     subgraph RecipesSlices["Features/Recipes (owner-only)"]
@@ -30,7 +31,7 @@ graph LR
 
     subgraph Stores["Data stores"]
         DBConn["IDbConnection<br/>(Dapper → SQL Server)"]
-        Meili["IMeilisearchClient<br/>(paints index)"]
+        Meili["IPaintSearch<br/>(Meilisearch: which paints match;<br/>SQL is the fallback)"]
     end
 
     subgraph Notify["Side Effects"]
@@ -45,7 +46,10 @@ graph LR
     Resilience --> GetSlice
     Resilience --> ConvertSlice
 
-    SearchSlice -->|Searches| Meili
+    SearchSlice -->|Finds matching ids| Meili
+    SearchSlice -->|Lists them| DBConn
+    SaveSlice -->|Saves| DBConn
+    SaveSlice -->|Then syncs the index| Meili
     MatchSlice -->|Calls| DBConn
     FavoriteSlice -->|Calls| DBConn
     CreateSlice -->|Calls| DBConn

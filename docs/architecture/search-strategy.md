@@ -1,104 +1,127 @@
 # Search: Meilisearch (Paints)
 
-Replaces the SQL `FULLTEXT INDEX` on `Paints(BrandId, Name)` (see [schema.md](../database/schema.md)) as the engine behind `GET /api/paints`, per the explicit ask to use [Meilisearch](https://github.com/meilisearch/meilisearch-dotnet) (official .NET SDK) for paint search. A second index for community recipe search existed in an earlier version of this doc; it was removed with the community features (pendings #49), since recipes are now private and a user's own list is a plain SQL query.
+Typo-tolerant text search for the paint lists, built on [Meilisearch](https://github.com/meilisearch/meilisearch-dotnet) (official .NET SDK). It sits behind the `q` filter of Explore (`GET /api/v1/paints`), Favorites and Existences. SQL Server stays the source of truth and keeps doing every other filter, the sorting and the paging.
 
-## What "semantic search" means here — set expectations before choosing anything
+> **Current implementation:** built and run locally by the AppHost, tested against a real Meilisearch container. Not built: the Azure hosting ([Infrastructure](#infrastructure-self-hosted-container-no-managed-azure-offering)). If Meilisearch is off, down or has no hit, the lists use the SQL `LIKE` they had before, so nothing depends on it.
 
-Meilisearch ships two genuinely different search modes, and they have very different cost/complexity profiles. Worth being explicit about which one this doc chooses, since "semantic search" is often assumed to mean the second:
+## What "semantic search" means here
 
-| Mode | What it does | Cost/complexity | Fits this app? |
+Meilisearch has two modes. This app uses the first.
+
+| Mode | What it does | Cost | Fits this app? |
 |---|---|---|---|
-| **Classic search** (typo-tolerant, ranked full-text) ✅ | Prefix matching, typo tolerance ("leed belcher" → "Leadbelcher"), configurable ranking rules, filtering/faceting — no ML model involved | Free, self-hosted, sub-10ms on a catalog this size | **Chosen** — paint names/brands are short, structured strings (a product-name lookup, not a natural-language question), which is exactly what typo-tolerant keyword search is built for |
-| **Hybrid/vector search** (Meilisearch's AI-powered search, embeddings-based) | Understands meaning/intent — "dark red armor color" could match "Mephiston Red" without sharing a word | Requires configuring an embedder (OpenAI's embedding API, or a self-hosted model) — real per-query cost and added latency, on top of Meilisearch itself | Not needed for MVP — nobody has described the search box as needing to answer natural-language color questions; camera color-match already covers "what's this color" via RGB/ΔE, not text |
+| **Classic search** (typo-tolerant, ranked full text) ✅ | Prefix matching, typo tolerance ("leed belcher" finds "Leadbelcher"), ranking rules. No model involved | Free, self-hosted, a few milliseconds at this catalog size | **Chosen.** Paint names and brands are short product names, which is what this is built for |
+| **Hybrid / vector search** (embeddings) | Matches meaning: "dark red armor" could find "Mephiston Red" | Needs an embedder (an embeddings API or a hosted model): a cost per query plus latency | Not needed. Nobody has asked for natural-language color questions, and the camera match already answers "what is this color" with RGB and ΔE |
 
-**Decision: classic typo-tolerant search for MVP, not vector/hybrid search.** If real usage shows people typing descriptive queries ("warm skin tone" style) rather than names, that's the trigger to revisit hybrid search and budget for an embedder — not something to build speculatively now.
+Revisit hybrid search only if real usage shows people typing descriptions instead of names.
 
-## Why Meilisearch over the existing SQL `FULLTEXT INDEX`
+## How a search runs
 
-| | SQL `FULLTEXT INDEX` (current) | Meilisearch |
-|---|---|---|
-| Typo tolerance | None — "Leadbelchr" returns nothing | Built-in, no configuration needed |
-| Relevance ranking | Basic (`CONTAINSTABLE` rank score) | Configurable ranking rules (typo → proximity → attribute → exactness), tuned for exactly this use case out of the box |
-| Latency at this catalog size (~500-2,000 paints) | Fine | Also fine — the win here is quality of results, not raw speed |
-| Ops burden | None — already inside SQL Server | One more thing to run (self-hosted container — no managed Azure offering, see "Infrastructure" below) |
+```mermaid
+sequenceDiagram
+    participant App as Web app
+    participant API as .NET API
+    participant MS as Meilisearch
+    participant DB as SQL Server
 
-The catalog is small enough that raw performance was never the problem with `FULLTEXT INDEX` — result quality (a user fat-fingering a brand/paint name gets zero results today) is, and that's precisely what Meilisearch's classic mode fixes without reaching for anything heavier.
-
-## SQL Server stays the system of record — Meilisearch is a derived index, never authoritative
-
-This is the property that makes adding a second data store safe rather than a source of drift: every write still goes to SQL Server first (`CreatePaint`/`UpdatePaint`/paint soft-delete — all Admin-only, all already going through `sp_CreatePaint`-style stored procedures per [backend-architecture.md](backend-architecture.md)), and the same handler pushes the equivalent change to Meilisearch's index as a second step. If the index ever drifts from the database (a failed sync call, a manual DB edit), the fix is always "rebuild the index from `vw_ActivePaints`," never "trust the index and reconcile the database" — Meilisearch never becomes a thing that needs its own backup/DR story.
-
-```csharp
-// Features/Paints/CreatePaint.cs — Handler excerpt
-public static class CreatePaintHandler
-{
-    public static async Task<Result<int>> Handle(CreatePaintCommand command, IDbConnection db, IMeilisearchClient search, CancellationToken ct)
-    {
-        var paintId = await db.ExecuteScalarAsync<int>(new CommandDefinition(
-            "sp_CreatePaint", /* ... */, commandType: CommandType.StoredProcedure, cancellationToken: ct));
-
-        // Synchronous, not queued — a single HTTP call to a local/VNet-adjacent Meilisearch
-        // instance is fast (~10-20ms) and this is an Admin-only, low-frequency action (adding
-        // one paint), not a hot path — see messaging.md's "what NOT to move to a queue."
-        var index = search.Index("paints");
-        await index.AddDocumentsAsync(new[] { PaintDocument.FromCommand(paintId, command) }, cancellationToken: ct);
-
-        return Result<int>.Success(paintId);
-    }
-}
+    App->>API: GET /api/v1/paints?q=leadbelchr&brand=citadel
+    API->>MS: search "leadbelchr" (brand, category)
+    MS-->>API: paint ids, best match first
+    API->>DB: sp_ListPaints with those ids (@UseMatches = 1)
+    Note over DB: every other filter, the sort, the paging,<br/>the total and the user's own marks
+    DB-->>API: one page and the total
+    API-->>App: 200
 ```
 
-Soft-deleting a paint (`Paints.IsDeleted = 1`) removes the corresponding document from the index the same way (`index.DeleteOneDocumentAsync(paintId)`), so a soft-deleted paint stops showing up in search results immediately, consistent with `vw_ActivePaints` already excluding it from every other read path.
+Meilisearch answers one question, *which paints match these words*, and returns only ids. SQL Server joins them to the paints and applies everything else, so Explore, Favorites and Existences keep every filter, sort and per-user flag they have, and a search result can never show a removed paint or someone else's list.
 
-**Bulk catalog seed** (the batched Service Bus import in [database-seeding.md](../workflows/database-seeding.md)) pushes a batch to Meilisearch (`AddDocumentsAsync`, which accepts an array) alongside each SQL batch insert, same transaction boundary as far as "both happen or the batch is retried" — Meilisearch's own batching is what makes indexing 500+ documents in a handful of calls cheap rather than one HTTP round-trip per paint.
+- **Order.** With the default sort the best match comes first. Any other sort (`name`, `code`, `color`) is applied to the matches as usual.
+- **How many.** One search returns at most 5,000 ids, more than the whole catalog is expected to be. The brand and category filters are also given to the engine, so a broad word cannot crowd out the paints they keep.
+- **Cache.** A page with `q` is never cached ([caching-strategy.md](caching-strategy.md)), so a search never shows stale results.
 
-**Recovery**: `POST /api/admin/search/reindex` (Admin-only, new endpoint) does a full rebuild — reads every row from `vw_ActivePaints`, clears the index, re-adds everything. Cheap safety net for the rare "index and DB disagree" case; not a scheduled job for MVP, just a button an Admin can press.
+### What matches
 
-## `SearchPaints.cs` after this change
+| Typed | Finds |
+|---|---|
+| `Leadbelchr`, `mephistn red` | The paint, despite the typo (one typo from 4 letters, two from 8) |
+| `blanko muerto` | The Spanish name (`NameEs`) |
+| `vallejo white` | Words may come from the name and the brand: every word has to match |
+| `70.951`, `70951`, `70 951`, `70.9` | The paint with that code. Codes tolerate **no** typos: `70.952` is a different paint, not a typo of `70.951`, and finds nothing |
+| `73.510` | A paint by the code printed on one of its bottles ([paint packages](../database/schema.md#paint-packages-one-paint-several-bottles)) |
 
-```csharp
-// Features/Paints/SearchPaints.cs
+Names rank above the Spanish name, then codes, then the brand and category. Words must be the start of a word in the name: Meilisearch has no "middle of a word" search, so `belcher` does not find `Leadbelcher`.
 
-public record SearchPaintsQuery(string? Q, string? Brand, string? Category, int Skip = 0, int Take = 20) : IQuery;
+### When SQL does the search instead
 
-public static class SearchPaintsHandler
-{
-    public static async Task<Result<PaginatedPaintsDto>> Handle(SearchPaintsQuery query, IMeilisearchClient search, CancellationToken ct)
-    {
-        var index = search.Index("paints");
-        var results = await index.SearchAsync<PaintDocument>(query.Q ?? "", new SearchQuery
-        {
-            // brand and category are both filterable attributes of the index; each given one narrows the result
-            Filter = BuildFilter(query.Brand, query.Category),
-            Offset = query.Skip,
-            Limit = query.Take,
-        }, cancellationToken: ct);
+The plain `LIKE '%q%'` over the name and the code (see [schema.md](../database/schema.md#explore-one-filter-function-three-lists)) runs, unchanged, when:
 
-        // Meilisearch's own offset/limit does the paging — see "Pagination" in database/schema.md
-        return Result<PaginatedPaintsDto>.Success(new PaginatedPaintsDto(results.Hits.Select(h => h.ToDto()).ToList(), results.EstimatedTotalHits));
-    }
-}
-```
+1. **No engine is configured** (`Meilisearch:Url` empty). Every test that is not about search runs this way.
+2. **The engine is down or too slow** (more than 3 seconds, or an error). The failure is logged and searches go straight to SQL for 30 seconds before trying the engine again, so a dead engine does not add a wait to every request.
+3. **The engine finds nothing.** This is what makes `belcher` find `Leadbelcher`, and it also covers a new or emptied index: until it is filled, every search finds nothing and SQL answers.
 
-No `IDbConnection` in this handler at all — paint search reads exclusively from Meilisearch now; `SearchPaints` is the one slice in `Features/Paints/` that doesn't touch SQL Server directly, which is a deliberate, visible signal (in the handler's own constructor) of what changed. `MatchColor.cs` (camera color-match, RGB→ΔE) is untouched — that's a numeric nearest-neighbor query against `LabL`/`LabA`/`LabB`, not a text search, and stays exactly as specified in [backend-architecture.md](backend-architecture.md).
+So the engine can only add results (typos, ranking); it cannot take away a result SQL could find, except that when it does find something, words inside a name that are not the start of a word are not looked for.
 
-**API contract is unchanged** — `GET /api/paints` keeps the same `q`/`brand`/`category`/`skip`/`take` parameters, returning `PaginatedPaintsResponse` (see [api-contract.md](../api/api-contract.md)). This is purely an implementation swap behind an existing endpoint, consistent with the "additive only" API versioning policy — nothing for the frontend to change.
+## The index is derived, never authoritative
 
-> **Current implementation:** Meilisearch is not built. `GET /api/v1/paints` filters in SQL Server: `q` is a case-ignoring `LIKE` over the paint name and brand code (a code matches however it is typed: `70.951`, `70951`, `70 951`), next to the brand, category, finish, color-family and discontinued filters, all through `dbo.fn_FilteredPaints`. There is no typo tolerance. Pages are cached on the server ([caching-strategy.md](caching-strategy.md)). Move to Meilisearch if painters ask for typo tolerance or the catalog outgrows `LIKE`.
+Every write goes to SQL Server first. Then the same request tells the index to follow:
 
-## Interaction with the existing Redis cache
+| Where | When |
+|---|---|
+| `POST /paints`, `PUT /paints/{id}` | After the stored procedure succeeds |
+| Catalog import (`Colorly.Core/CatalogImporter.cs`, run by the Functions host) | Once per batch, for the paints the batch saved |
+| `POST /admin/search/reindex` | Rebuilds everything |
+| API start-up | Creates the index and, if it holds nothing, fills it |
 
-[caching-strategy.md](caching-strategy.md) previously cached `paints:search:*` results in Redis for 24 hours, specifically to avoid repeated `FULLTEXT INDEX` scans. Meilisearch's own index is already sub-10ms for a catalog this size — caching in front of it adds staleness risk (a 24-hour-stale search result on top of an index that updates in near-real-time) without a meaningful latency win. **Drop the Redis cache for paint search specifically**; keep it for color-match results (`paints:match:*`), which is a genuinely different cost profile (a ΔE computation against 500+ rows, not an already-fast index lookup) — see the updated [caching-strategy.md](caching-strategy.md).
+`SyncAsync(paintIds)` does not trust the caller to say what changed. It reads those paints from SQL Server (`sp_ListPaintSearchDocuments`, which returns only active paints of active brands), adds or updates the ones it gets back, and deletes the ones it does not. A paint that was discontinued stays; a paint or brand that was removed disappears from search with no extra code.
 
-## Infrastructure: self-hosted container, no managed Azure Meilisearch offering
+- **A failed sync never fails the request.** The paint is already saved; the failure is logged ("search will miss them until a reindex") and the next reindex heals it.
+- **It waits for the engine.** Meilisearch applies writes as background tasks; the sync waits for its task, so a paint an Admin saves is searchable by the time the response arrives (a few tens of milliseconds, Admin-only and rare).
+- **A reindex** empties the index and re-adds every paint in batches of 1,000. For a moment searches find nothing and SQL answers. The route is Admin-only and limited to one call per 5 minutes ([rate-limiting-and-cors.md](rate-limiting-and-cors.md)). It answers `503` when search is not configured or cannot be reached.
+- **Start-up** retries for up to five minutes, because the engine may start after the API. Settings are re-applied on each start, so a change to them ships with the code.
 
-Azure has no first-party Meilisearch service, so this runs as a container — sized and hosted specifically to avoid the cost this project has been careful about everywhere else (Basic/free SKUs in dev, right-sized in prod). **One Meilisearch instance with one index** (`paints`); a ~500-2,000-paint catalog is well within the smallest Container Apps SKU below:
+## What is indexed
+
+One document per paint: `id`, `brandId`, `brand`, `name`, `nameEs`, `brandCode`, `codeNormalized` (the code without dots, dashes and spaces), `packageCodes` (as printed and without separators) and `category`. Colors, finish, barcodes and the user's marks stay in SQL Server and are never searched.
+
+Settings (`MeilisearchPaintSearch.Settings()`): searchable attributes in the order above; `brandId`, `brand`, `category` filterable; only `id` returned; typo tolerance from 4 letters (one) and 8 letters (two), switched off on the three code attributes; at most 5,000 hits. Each search uses the *all words must match* strategy, so extra words narrow a search instead of widening it.
+
+## Configuration
+
+| Setting | Meaning |
+|---|---|
+| `Meilisearch:Url` | The engine. Empty turns search off |
+| `Meilisearch:MasterKey` | A secret: User Secrets locally, Key Vault when deployed. Never in a committed file |
+| `Meilisearch:Index` | Index name, default `paints` |
+| `Meilisearch:Timeout`, `Meilisearch:RetryAfter` | 3 seconds per call; 30 seconds of going straight to SQL after a failure |
+| `Meilisearch:BootstrapOnStart` | Default `true`; tests turn it off |
+
+The AppHost runs the container, generates the master key once and keeps it in the AppHost's user secrets (nothing is committed), and passes both settings to the API and the Functions host. See [dotnet-aspire.md](dotnet-aspire.md).
+
+`/health/ready` lists a `search` check. It reports **Degraded**, never Unhealthy, when the engine is down: the API still works, so it must not be taken out of rotation.
+
+## Where the code is
+
+| Part | File |
+|---|---|
+| Interface, no-op stand-in, document, options | `Colorly.Core/Search/` |
+| Meilisearch implementation (search, sync, reindex, settings) | `Colorly.Core/Search/MeilisearchPaintSearch.cs` |
+| Turning `q` into ids for a query (`ApplyTextSearchAsync`) | `Colorly.Api/Features/Paints/PaintFilter.cs` |
+| Reindex route | `Colorly.Api/Features/Admin/ReindexSearch.cs` |
+| Start-up and health check | `Colorly.Api/Common/Search/PaintSearchBootstrap.cs` |
+| SQL: match table type, document procedure, `@UseMatches` on the three list procedures | `V11__paint_search_matches.sql`, `R__sp_ListPaintSearchDocuments.sql`, `R__sp_ListPaints.sql`, `R__sp_ListFavoritePaints.sql`, `R__sp_ListInventory.sql` |
+| Tests (real Meilisearch container) | `tests/Colorly.Api.IntegrationTests/Api/PaintSearchTests.cs`, `MeilisearchFixture.cs` |
+
+The package is `Meilisearch` (the official SDK), pinned in `Directory.Packages.props`.
+
+## Infrastructure: self-hosted container, no managed Azure offering
+
+**Not built.** Azure has no first-party Meilisearch service, so a deployed environment runs it as a container, sized to avoid cost, as everything else in this project is. **One instance with one index** (`paints`); a catalog of a few thousand paints fits the smallest Container Apps size.
 
 | Option | Cost | Ops burden | Verdict |
 |---|---|---|---|
-| **Azure Container Apps, single instance, 0.25 vCPU / 0.5Gi, Azure Files-backed volume** ✅ | Smallest Container Apps SKU — a few dollars/month at this scale, scale-to-zero not used since the index needs to stay warm | Low — no cluster to manage, just one container | Matches the catalog's actual size (hundreds to a couple thousand paints); Meilisearch's own resource footprint is small at this document count |
-| Azure Kubernetes Service | Higher (cluster control-plane + node cost even at minimum size) | High | Wildly disproportionate for one small, stateful container — the project has no other AKS workload to justify the cluster overhead |
-| Meilisearch Cloud (the vendor's own managed offering) | Predictable but an added per-month cost, in USD, outside Azure billing | None | A real option if avoiding self-hosting entirely is worth the cost — revisit if the self-hosted container becomes an actual ops burden; not chosen for MVP purely to stay inside the existing Azure billing/ops footprint everything else in this project uses |
+| **Azure Container Apps, single instance, 0.25 vCPU / 0.5 Gi, Azure Files volume** ✅ | A few dollars a month; no scale to zero, so the index stays warm | Low: one container | Matches the catalog's size |
+| Azure Kubernetes Service | Higher: control plane plus nodes | High | Out of proportion for one small container |
+| Meilisearch Cloud (the vendor's service) | Predictable, billed in USD outside Azure | None | A real option if self-hosting becomes a burden |
 
 ```hcl
 # infra/terraform/modules/search/main.tf
@@ -123,11 +146,11 @@ resource "azurerm_container_app" "meilisearch" {
       memory = "0.5Gi"
       env {
         name        = "MEILI_MASTER_KEY"
-        secret_name = "meili-master-key"   # sourced from Key Vault — see secrets-management.md
+        secret_name = "meili-master-key"   # from Key Vault, see secrets-management.md
       }
       volume_mounts {
         name = "meili-data"
-        path = "/meili_data"               # LMDB index data — must persist across restarts
+        path = "/meili_data"               # the index files; must survive restarts
       }
     }
     volume {
@@ -138,20 +161,13 @@ resource "azurerm_container_app" "meilisearch" {
   }
 
   ingress {
-    external_enabled = false   # VNet-internal only — the API is the only caller, never the browser
+    external_enabled = false   # the API is the only caller, never the browser
     target_port      = 7700
   }
 }
 ```
 
-- **`ingress.external_enabled = false`**: Meilisearch is called by the API server only (server-to-server), never directly from the browser — no public endpoint, no CORS story, no separate auth layer to build on top of Meilisearch's own master-key auth.
-- **Persistent volume is required, not optional**: Meilisearch stores its index as LMDB files on disk; without a mounted volume, a container restart (redeploy, a Container Apps platform event) means a full reindex from `vw_ActivePaints` is needed — survivable (that's what the recovery endpoint above is for) but avoidable, and the volume costs very little at this data size.
-- **Master key in Key Vault**, referenced the same way every other secret in this project is — see [secrets-management.md](../infrastructure/secrets-management.md) — never a plaintext env var in a `.tfvars` file.
-
-## Local development
-
-Meilisearch joins the Aspire AppHost as one more container resource, alongside SQL/Redis/Service Bus/Seq — see the updated [dotnet-aspire.md](dotnet-aspire.md).
-
-## Package
-
-`Meilisearch` — the official .NET SDK ([meilisearch-dotnet](https://github.com/meilisearch/meilisearch-dotnet), per [Meilisearch's SDK docs](https://www.meilisearch.com/docs/resources/help/sdks)) — added to `Directory.Packages.props` per the Central Package Management convention in [dev-environment-standards.md](../devops/dev-environment-standards.md).
+- **No public endpoint.** Only the API and the Functions host call Meilisearch, so there is no CORS story and no separate auth layer beyond its master key.
+- **A volume keeps the index across restarts.** Without one, a restart means an empty index: searches use SQL until the API's start-up (or an Admin) refills it. Survivable, but avoidable, and the volume costs little at this size.
+- **The master key comes from Key Vault**, like every other secret ([secrets-management.md](../infrastructure/secrets-management.md)), never a plain variable in a `.tfvars` file.
+- **Image version.** The AppHost, the tests and this module use the same `getmeili/meilisearch:v1.11`. Move them together, and re-run the search tests when you do.

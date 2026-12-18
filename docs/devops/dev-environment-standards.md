@@ -92,7 +92,7 @@ Every `.csproj` in `colorly-api` references packages **without** a version attri
     <PackageVersion Include="Scalar.AspNetCore" Version="1.2.74" />
     <PackageVersion Include="Asp.Versioning.Http" Version="8.1.0" />
     <PackageVersion Include="Asp.Versioning.Mvc.ApiExplorer" Version="8.1.0" />
-    <PackageVersion Include="Meilisearch" Version="0.15.1" />
+    <PackageVersion Include="Meilisearch" Version="0.21.0" />
     <PackageVersion Include="Azure.AI.DocumentIntelligence" Version="1.0.0" />   <!-- Existences OCR (prebuilt-read) — verify the latest GA version -->
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.22.2" />
     <PackageVersion Include="SixLabors.ImageSharp" Version="3.1.5" />
