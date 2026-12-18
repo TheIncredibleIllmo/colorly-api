@@ -4,7 +4,6 @@ using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Results;
 using Dapper;
-using Wolverine;
 
 namespace Colorly.Api.Features.Explore;
 
@@ -43,8 +42,8 @@ public static class GetExploreBrandHandler
 public sealed class GetExploreBrandEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/explore/brands/{id:int}", async (int id, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<ExploreBrandPageDto>>(new GetExploreBrandQuery(id), ct))
+        app.MapGet("/explore/brands/{id:int}", async (int id, IDbConnection db, CancellationToken ct) =>
+                (await GetExploreBrandHandler.Handle(new GetExploreBrandQuery(id), db, ct))
                 .ToCacheableHttpResult(isPersonal: false))
             .WithName("GetExploreBrand")
             .WithTags("Explore")

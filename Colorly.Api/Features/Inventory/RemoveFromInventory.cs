@@ -6,7 +6,6 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
-using Wolverine;
 
 namespace Colorly.Api.Features.Inventory;
 
@@ -27,8 +26,8 @@ public static class RemoveFromInventoryHandler
 public sealed class RemoveFromInventoryEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapDelete("/users/me/inventory/{paintId:int}", async (int paintId, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<Unit>>(new RemoveFromInventoryCommand(user.UserId(), paintId), ct)).ToNoContentResult())
+        app.MapDelete("/users/me/inventory/{paintId:int}", async (int paintId, ClaimsPrincipal user, IDbConnection db, CancellationToken ct) =>
+                (await RemoveFromInventoryHandler.Handle(new RemoveFromInventoryCommand(user.UserId(), paintId), db, ct)).ToNoContentResult())
             .WithName("RemoveFromInventory")
             .WithTags("Existences")
             .WithSummary("Remove a paint from your Existences (a paint that isn't there is fine; favorites are untouched)")

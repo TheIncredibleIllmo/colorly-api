@@ -6,7 +6,6 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
-using Wolverine;
 
 namespace Colorly.Api.Features.Paints;
 
@@ -27,8 +26,8 @@ public static class UnfavoritePaintHandler
 public sealed class UnfavoritePaintEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapDelete("/users/me/favorite-paints/{paintId:int}", async (int paintId, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<Unit>>(new UnfavoritePaintCommand(user.UserId(), paintId), ct)).ToNoContentResult())
+        app.MapDelete("/users/me/favorite-paints/{paintId:int}", async (int paintId, ClaimsPrincipal user, IDbConnection db, CancellationToken ct) =>
+                (await UnfavoritePaintHandler.Handle(new UnfavoritePaintCommand(user.UserId(), paintId), db, ct)).ToNoContentResult())
             .WithName("UnfavoritePaint")
             .WithTags("Favorites")
             .WithSummary("Remove a paint from your favorites (a paint that isn't one is fine)")

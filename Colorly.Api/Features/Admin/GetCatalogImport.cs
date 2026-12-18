@@ -4,7 +4,6 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
 using Dapper;
-using Wolverine;
 
 namespace Colorly.Api.Features.Admin;
 
@@ -64,8 +63,8 @@ public static class GetCatalogImportHandler
 public sealed class GetCatalogImportEndpoint : IAdminEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/admin/paints/imports/{id:int}", async (int id, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<CatalogImportDto>>(new GetCatalogImportQuery(id), ct)).ToHttpResult())
+        app.MapGet("/admin/paints/imports/{id:int}", async (int id, IDbConnection db, CancellationToken ct) =>
+                (await GetCatalogImportHandler.Handle(new GetCatalogImportQuery(id), db, ct)).ToHttpResult())
             .WithName("GetCatalogImport")
             .WithTags("Admin")
             .WithSummary("Import progress and failed rows (Admin)")

@@ -5,7 +5,6 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
 using Dapper;
-using Wolverine;
 
 namespace Colorly.Api.Features.Paints;
 
@@ -46,8 +45,8 @@ public static class GetPaintDetailHandler
 public sealed class GetPaintDetailEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/paints/{id:int}", async (int id, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<PaintDetailDto>>(new GetPaintDetailQuery(id), ct)).ToHttpResult())
+        app.MapGet("/paints/{id:int}", async (int id, IDbConnection db, CancellationToken ct) =>
+                (await GetPaintDetailHandler.Handle(new GetPaintDetailQuery(id), db, ct)).ToHttpResult())
             .WithName("GetPaintDetail")
             .WithTags("Paints")
             .WithSummary("One paint with its closest matches in other brands")

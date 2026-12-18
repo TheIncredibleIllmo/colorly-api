@@ -9,7 +9,6 @@ using Colorly.Api.Common.RateLimiting;
 using Colorly.Api.Common.Results;
 using Dapper;
 using FluentValidation;
-using Wolverine;
 
 namespace Colorly.Api.Features.Users;
 
@@ -62,7 +61,8 @@ public static class UploadProfilePhotoHandler
 public sealed class UploadProfilePhotoEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/users/me/avatar", async (IFormFile? file, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
+        app.MapPost("/users/me/avatar", async (IFormFile? file, ClaimsPrincipal user, IValidator<UploadProfilePhotoCommand> validator, IDbConnection db,
+                IAvatarStore store, CancellationToken ct) =>
             {
                 if (file is null)
                     return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["Photo"] = ["Send one photo as the 'file' form field."] });
@@ -75,7 +75,9 @@ public sealed class UploadProfilePhotoEndpoint : IUserEndpoint
                 using var buffer = new MemoryStream();
                 await stream.CopyToAsync(buffer, ct);
 
-                return (await bus.InvokeAsync<Result<AvatarUrlsDto>>(new UploadProfilePhotoCommand(user.UserId(), buffer.ToArray()), ct)).ToHttpResult();
+                var command = new UploadProfilePhotoCommand(user.UserId(), buffer.ToArray());
+                return await validator.ProblemIfInvalidAsync(command, ct)
+                    ?? (await UploadProfilePhotoHandler.Handle(command, db, store, ct)).ToHttpResult();
             })
             .DisableAntiforgery() // a bearer-token API: there is no cookie to forge a request with
             .RequireRateLimiting(RateLimitSetup.AvatarUpload)

@@ -8,8 +8,8 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
+using FluentValidation;
 using Microsoft.Data.SqlClient;
-using Wolverine;
 
 namespace Colorly.Api.Features.Recipes;
 
@@ -47,9 +47,13 @@ public static class CreateRecipeHandler
 public sealed class CreateRecipeEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/recipes", async (CreateRecipeCommand command, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<RecipeDto>>(command with { UserId = user.UserId() }, ct))
-                    .ToHttpResult(StatusCodes.Status201Created))
+        app.MapPost("/recipes", async (CreateRecipeCommand command, ClaimsPrincipal user, IValidator<CreateRecipeCommand> validator,
+                IDbConnection db, CancellationToken ct) =>
+            {
+                command = command with { UserId = user.UserId() };
+                return await validator.ProblemIfInvalidAsync(command, ct)
+                    ?? (await CreateRecipeHandler.Handle(command, db, ct)).ToHttpResult(StatusCodes.Status201Created);
+            })
             .WithName("CreateRecipe")
             .WithTags("Recipes")
             .WithSummary("Create a recipe (private to you)")

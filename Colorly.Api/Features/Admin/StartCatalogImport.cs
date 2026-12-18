@@ -7,7 +7,6 @@ using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Colorly.Core;
 using Dapper;
-using Wolverine;
 
 namespace Colorly.Api.Features.Admin;
 
@@ -18,7 +17,7 @@ public sealed record CatalogImportStarted(int ImportId, int TotalRows);
 public static class StartCatalogImportHandler
 {
     public static async Task<Result<CatalogImportStarted>> Handle(
-        StartCatalogImportCommand command, IDbConnection db, IMessageBus bus, CancellationToken ct)
+        StartCatalogImportCommand command, IDbConnection db, CatalogImportSender sender, CancellationToken ct)
     {
         var importId = await db.QuerySingleAsync<int>(new CommandDefinition(
             "sp_CreateCatalogImport",
@@ -26,8 +25,7 @@ public static class StartCatalogImportHandler
             commandType: CommandType.StoredProcedure, cancellationToken: ct));
 
         // Sent before the response goes out, so an accepted import is on the queue.
-        foreach (var rows in CatalogCsv.Batches(command.Rows))
-            await bus.PublishAsync(new ImportCatalogBatch(importId, rows));
+        await sender.SendAsync(CatalogCsv.Batches(command.Rows).Select(rows => new ImportCatalogBatch(importId, rows)), ct);
 
         return Result<CatalogImportStarted>.Success(new(importId, command.Rows.Count));
     }
@@ -38,7 +36,7 @@ public sealed class StartCatalogImportEndpoint : IAdminEndpoint
     private const long MaxBytes = 5 * 1024 * 1024;
 
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/admin/paints/imports", async (IFormFile file, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
+        app.MapPost("/admin/paints/imports", async (IFormFile file, ClaimsPrincipal user, IDbConnection db, CatalogImportSender sender, CancellationToken ct) =>
             {
                 if (file.Length > MaxBytes)
                     return Invalid("The file is larger than 5 MB.");
@@ -50,7 +48,7 @@ public sealed class StartCatalogImportEndpoint : IAdminEndpoint
 
                 var name = Path.GetFileName(file.FileName);
                 var command = new StartCatalogImportCommand(user.UserId(), name[..Math.Min(name.Length, 260)], rows);
-                return (await bus.InvokeAsync<Result<CatalogImportStarted>>(command, ct))
+                return (await StartCatalogImportHandler.Handle(command, db, sender, ct))
                     .ToHttpResult(StatusCodes.Status202Accepted);
             })
             .DisableAntiforgery() // the caller proves who they are with a bearer token, not a cookie

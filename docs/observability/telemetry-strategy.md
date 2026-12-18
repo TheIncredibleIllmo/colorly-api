@@ -36,7 +36,7 @@ builder.Services.AddOpenTelemetry()
     .WithTracing(t => t
         .AddAspNetCoreInstrumentation()
         .AddSqlClientInstrumentation()
-        .AddSource("Wolverine")) // Wolverine's built-in ActivitySource — handler spans, no custom LoggingBehavior needed
+        .AddSource("Azure.Messaging.ServiceBus.*")) // queue sends, so a trace continues into the Function
     .WithMetrics(m => m
         .AddAspNetCoreInstrumentation()
         .AddRuntimeInstrumentation())
@@ -45,7 +45,7 @@ builder.Services.AddOpenTelemetry()
 
 ## Distributed tracing across the whole request
 
-A single color-match request now spans: Next.js → API → Wolverine pipeline → Dapper/SQL Server → (cache hit/miss) → Redis. `AddSqlClientInstrumentation()` and Wolverine's built-in `ActivitySource` (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md#pipeline-wolverine-middleware-policies-and-tracing-the-one-cross-cutting-layer)) mean all of that shows up as one connected trace in both the local Aspire dashboard and, once deployed, Azure Monitor's transaction search — see [../architecture/dotnet-aspire.md](../architecture/dotnet-aspire.md) for why local and production tracing share the same instrumentation.
+A single color-match request now spans: Next.js → API → handler → Dapper/SQL Server → (cache hit/miss) → Redis. `AddAspNetCoreInstrumentation()` and `AddSqlClientInstrumentation()` (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md#pipeline-validation-retries-and-tracing-the-one-cross-cutting-layer)) mean all of that shows up as one connected trace in both the local Aspire dashboard and, once deployed, Azure Monitor's transaction search — see [../architecture/dotnet-aspire.md](../architecture/dotnet-aspire.md) for why local and production tracing share the same instrumentation.
 
 ## Async paths
 

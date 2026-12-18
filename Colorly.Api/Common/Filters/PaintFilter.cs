@@ -4,7 +4,7 @@ using Colorly.Core.Search;
 using Dapper;
 using FluentValidation;
 
-namespace Colorly.Api.Features.Paints;
+namespace Colorly.Api.Common.Filters;
 
 /// <summary>The color families a paint is sorted into (the computed Paints.ColorFamily column, see V8).</summary>
 public static class ColorFamilies

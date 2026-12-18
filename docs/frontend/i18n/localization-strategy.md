@@ -27,7 +27,7 @@ URL-prefixed locales: `/en/...` (default) and `/es/...`, e.g. `/es/recipes/42`. 
 
 ## Backend locale propagation
 
-The frontend sends the active locale as an `Accept-Language` header (or a lightweight `X-Locale` header, simpler to parse than full `Accept-Language` weighting) on every API call. A small ASP.NET Core middleware reads it and sets `CultureInfo.CurrentUICulture` for the request, so `IStringLocalizer` resolves the right resource file for validation/error messages coming out of Wolverine's FluentValidation middleware (see [../architecture/backend-architecture.md](../../architecture/backend-architecture.md)) without every handler needing to know about locale explicitly.
+The frontend sends the active locale as an `Accept-Language` header (or a lightweight `X-Locale` header, simpler to parse than full `Accept-Language` weighting) on every API call. A small ASP.NET Core middleware reads it and sets `CultureInfo.CurrentUICulture` for the request, so `IStringLocalizer` resolves the right resource file for validation/error messages coming out of the FluentValidation validators the endpoints run (see [../architecture/backend-architecture.md](../../architecture/backend-architecture.md)) without every handler needing to know about locale explicitly.
 
 ## Translation file layout
 

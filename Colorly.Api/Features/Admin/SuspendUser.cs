@@ -6,7 +6,6 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
-using Wolverine;
 
 namespace Colorly.Api.Features.Admin;
 
@@ -33,8 +32,8 @@ public static class SuspendUserHandler
 public sealed class SuspendUserEndpoint : IAdminEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapDelete("/admin/users/{id}", async (string id, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<Unit>>(new SuspendUserCommand(id, user.UserId()), ct)).ToNoContentResult())
+        app.MapDelete("/admin/users/{id}", async (string id, ClaimsPrincipal user, IDbConnection db, CancellationToken ct) =>
+                (await SuspendUserHandler.Handle(new SuspendUserCommand(id, user.UserId()), db, ct)).ToNoContentResult())
             .WithName("SuspendUser")
             .WithTags("Admin")
             .WithSummary("Suspend a user (reversible; their data is kept) (Admin)")

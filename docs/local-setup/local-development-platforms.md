@@ -25,7 +25,7 @@ Facts from vendor docs are dated **2026-10-09**. Items marked *(verify)* were no
 | **1** | **Local environment and setup**: both repos, the Aspire AppHost with SQL Server and Flyway in containers, the schema migrating from empty, `scripts/migrate.sh`, and an API and web app that start | No |
 | 2 | Integration tests (Testcontainers plus Flyway) that call every procedure | No |
 | 3 | PR checks in Azure Pipelines | Azure DevOps only |
-| 4 | API skeleton: Wolverine, Dapper, versioning, errors, health checks, logging | No |
+| 4 | API skeleton: CQRS slices, Dapper, versioning, errors, health checks, logging | No |
 | 5 | Seed the catalog: brands, paints, LAB values | No |
 | 6 | First full feature: browse paints and paint detail (adds Meilisearch) | No |
 | 7 | Camera color matching | No |
@@ -47,7 +47,7 @@ Facts from vendor docs are dated **2026-10-09**. Items marked *(verify)* were no
 | **Redis** | `IDistributedCache` | ✅ Aspire container | |
 | **Seq** | Structured logs | ✅ Aspire container | |
 | **Meilisearch** | Paint/recipe search | ✅ container | Azure Container Apps hosts it only in deployed envs |
-| **Azure Service Bus** | Async queues | 🟡 Service Bus **emulator** via Aspire; Wolverine `UseAzureServiceBusEmulator()` | Heavy on a Mac (§4). Opt-in alternative: a Basic-tier queue namespace in `dev` with per-developer queue names |
+| **Azure Service Bus** | Async queues | 🟡 Service Bus **emulator** via Aspire; the API and Functions get its connection string | Heavy on a Mac (§4). Opt-in alternative: a Basic-tier queue namespace in `dev` with per-developer queue names |
 | **Azure Functions** | Queue consumers | ✅ Core Tools (`func`) or Aspire Functions integration *(verify)* | Needs Azurite for host storage |
 | **Azure Storage / Blob** | Avatars; Functions host storage | ✅ **Azurite** via Aspire | |
 | **Azure Key Vault** | Secrets in deployed environments | ✅ **Not needed locally**: .NET User Secrets | ☁️ Opt-in: set `KeyVaultUri` to read `colorly-kv-dev` with your `az login` identity |
@@ -82,7 +82,7 @@ Facts from vendor docs are dated **2026-10-09**. Items marked *(verify)* were no
 | Redis | `AddRedis("cache")` | |
 | Seq | `AddSeq("seq").WithDataVolume()` | Serilog sink |
 | Meilisearch | `AddContainer("meilisearch", "getmeili/meilisearch", "v1.11")` with a data volume and a generated master key (in the AppHost's user secrets) | Filled from the database when it starts empty; `POST /api/v1/admin/search/reindex` rebuilds it ([../architecture/search-strategy.md](../architecture/search-strategy.md)) |
-| Service Bus | `AddAzureServiceBus("servicebus").RunAsEmulator()` | Wolverine side: `UseAzureServiceBusEmulator()` ([../architecture/messaging.md](../architecture/messaging.md)) |
+| Service Bus | `AddAzureServiceBus("servicebus").RunAsEmulator()` | The API sends with `ServiceBusSender` ([../architecture/messaging.md](../architecture/messaging.md)) |
 | Blob storage | `AddAzureStorage("storage").RunAsEmulator()` | Azurite; avatars ([../architecture/user-avatar-storage.md](../architecture/user-avatar-storage.md)) |
 | Functions | `func start` or Aspire's Functions integration | |
 | Frontend | `AddNpmApp("web", "../../colorly-web")` | Sibling checkout |
@@ -158,7 +158,7 @@ Nothing is needed to start the app.
 |---|---|---|---|
 | **Lite** | SQL, Flyway, Redis, API, Seq, web | None (Entra dev tenant for signed-in features) | Most feature work, handlers, endpoints, UI |
 | **Search** | Lite + Meilisearch | same | Search slices |
-| **Async** | Lite + Service Bus emulator + Azurite + Functions | same | Queue and Wolverine messaging (heaviest on a Mac) |
+| **Async** | Lite + Service Bus emulator + Azurite + Functions | same | Queue messaging (heaviest on a Mac) |
 | **Realtime** | Lite + Service Bus emulator + Functions | Optional: SignalR | Async recipe conversion, catalog import progress |
 | **Cloud-light** | API + web only | + shared Azure SQL (`dev`), Service Bus (`dev`) | Weak laptop or emulation problems |
 
@@ -178,7 +178,7 @@ Read a `Profile` setting in the AppHost (`dotnet run --project Colorly.AppHost -
 ## 9. Open items to verify in the first setup spike
 
 1. How slow the stored procedures run under emulation. (SQL Server and Flyway themselves ran on Apple Silicon on 2026-12-16.)
-2. Service Bus emulator memory and start-up time, and whether Wolverine's emulator mode and `AutoProvision` work end to end; otherwise move to the Basic-tier namespace in `dev`.
+2. Service Bus emulator memory and start-up time, and whether the emulator works end to end; otherwise move to the Basic-tier namespace in `dev`.
 3. When opting in to Azure resources: `az` is found on the `PATH` of the API process when started by C# Dev Kit (F5) and by the AppHost.
 4. SignalR `ApplicationName` isolation behavior on the Free tier, and its connection/message limits.
 5. Free-tier terms for the external tenant and Application Insights ingestion, and the exact Graph permissions role assignment needs.

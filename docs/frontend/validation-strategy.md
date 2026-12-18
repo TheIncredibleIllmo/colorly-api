@@ -1,6 +1,6 @@
 # Validation: Zod
 
-New doc — the original MVP doc didn't specify a frontend validation library, only that the backend validates. Adds Zod for client-side schema validation, and clarifies its relationship to the backend's [FluentValidation](../architecture/backend-architecture.md#pipeline-wolverine-middleware-policies-and-tracing-the-one-cross-cutting-layer).
+New doc — the original MVP doc didn't specify a frontend validation library, only that the backend validates. Adds Zod for client-side schema validation, and clarifies its relationship to the backend's [FluentValidation](../architecture/backend-architecture.md#pipeline-validation-retries-and-tracing-the-one-cross-cutting-layer).
 
 ## Decision: Zod
 

@@ -10,7 +10,6 @@ using Colorly.Api.Common.Results;
 using Colorly.Core;
 using Dapper;
 using System.Security.Claims;
-using Wolverine;
 
 namespace Colorly.Api.Features.Paints;
 
@@ -82,7 +81,7 @@ public static class IdentifyPaintHandler
 public sealed class IdentifyPaintEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/paints/identify", async (IFormFile? image, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
+        app.MapPost("/paints/identify", async (IFormFile? image, ClaimsPrincipal user, IDbConnection db, ITextReader reader, CancellationToken ct) =>
             {
                 if (image is null)
                     return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["Image"] = ["Send one photo as the 'image' form field."] });
@@ -95,8 +94,8 @@ public sealed class IdentifyPaintEndpoint : IUserEndpoint
                 using var buffer = new MemoryStream();
                 await stream.CopyToAsync(buffer, ct);
 
-                return (await bus.InvokeAsync<Result<PaintIdentifyResponse>>(
-                    new IdentifyPaintCommand(buffer.ToArray(), user.UserId()), ct)).ToHttpResult();
+                return (await IdentifyPaintHandler.Handle(
+                    new IdentifyPaintCommand(buffer.ToArray(), user.UserId()), db, reader, ct)).ToHttpResult();
             })
             .DisableAntiforgery() // a bearer-token API: there is no cookie to forge a request with
             .RequireRateLimiting(RateLimitSetup.IdentifyPaint)

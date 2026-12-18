@@ -1,21 +1,14 @@
-using FluentValidation;
 using Microsoft.AspNetCore.Diagnostics;
 
 namespace Colorly.Api.Common.ErrorHandling;
 
-/// <summary>Catches what a Result does not: failed validators, bugs and outages that outlast the retries.</summary>
+/// <summary>Catches what a Result and the validators do not: unreadable requests, bugs and outages that outlast the retries.</summary>
 public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext context, Exception exception, CancellationToken ct)
     {
         IResult result;
-        if (exception is ValidationException validation)
-        {
-            result = TypedResults.ValidationProblem(validation.Errors
-                .GroupBy(failure => failure.PropertyName)
-                .ToDictionary(group => group.Key, group => group.Select(failure => failure.ErrorMessage).ToArray()));
-        }
-        else if (exception is BadHttpRequestException badRequest)
+        if (exception is BadHttpRequestException badRequest)
         {
             // Unreadable body or missing required field; minimal APIs throw this in Development.
             result = TypedResults.Problem("The request could not be read.", statusCode: badRequest.StatusCode);

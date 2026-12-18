@@ -1,6 +1,7 @@
 using System.Data;
 using Colorly.Api.Common.Avatars;
 using Colorly.Api.Common.Caching;
+using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Cors;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.ErrorHandling;
@@ -8,16 +9,14 @@ using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Ocr;
 using Colorly.Api.Common.RateLimiting;
 using Colorly.Api.Common.Search;
-using Colorly.Api.Common.Wolverine;
+using Colorly.Api.Features.Admin;
 using Colorly.Api.Features.System;
 using Colorly.Core;
 using Colorly.Core.Search;
-using JasperFx;
 using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.FeatureManagement;
 using Scalar.AspNetCore;
-using Wolverine;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -42,7 +41,9 @@ builder.Services.AddHealthChecks()
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IDbConnection>(services =>
     new SqlConnection(services.GetRequiredService<IConfiguration>().GetConnectionString("ColorlyDb")));
-builder.Host.UseWolverine(options => WolverineSetup.Configure(options, builder.Configuration, builder.Environment));
+// Endpoints call their handlers directly; validators run in the endpoint first. See docs/architecture/backend-architecture.md.
+builder.Services.AddValidators(typeof(Program).Assembly);
+builder.Services.AddCatalogImportSender(builder.Configuration);
 
 builder.Services.AddApiVersioning(options => options.ReportApiVersions = true)
     .AddApiExplorer(options =>
@@ -103,11 +104,4 @@ app.MapHealthEndpoints();
 app.MapVersionEndpoint();
 app.MapEndpoints(typeof(Program).Assembly);
 
-// Given a command such as `codegen write`, runs that JasperFx command instead of the app (see
-// docs/architecture/backend-architecture.md). Only then: the command runner scans every assembly in the output folder,
-// and the test host passes only options (--name=value).
-if (args is [var command, ..] && !command.StartsWith('-'))
-    return await app.RunJasperFxCommands(args);
-
 await app.RunAsync();
-return 0;

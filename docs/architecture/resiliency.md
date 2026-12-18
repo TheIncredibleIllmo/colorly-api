@@ -31,34 +31,26 @@ builder.Services.AddHttpClient("Warhammer40kApi")
 ```
 
 ```csharp
-// SQL retry is a Wolverine error-handling policy, not a hand-written pipeline behavior —
-// see docs/architecture/backend-architecture.md ("Pipeline") for where WolverineSetup lives.
-// Wolverine applies retry-style policies to IMessageBus.InvokeAsync, which is how every endpoint dispatches.
-opts.Policies.OnException<SqlException>()   // narrow to the transient numbers below via Wolverine's filter overloads
-    .RetryWithCooldown(50.Milliseconds(), 100.Milliseconds(), 250.Milliseconds());
-
-// Transient Azure SQL error numbers (the filter this policy must express):
-//   40613, 40197, 10928, 10929, -2  — never constraint violations or syntax errors
-//
-// FALLBACK if Wolverine's exception filters can't express the number check: keep the Polly pipeline and
-// call it from a shared Dapper helper used by every handler.
-public static class SqlRetry
+// SQL retry is one endpoint filter on the versioned route group — Common/Resilience/TransientSqlRetryFilter.cs,
+// registered in Common/Endpoints/EndpointExtensions.cs. It reruns the endpoint after a transient error,
+// pausing 50, 100 and 250 ms (three retries), and lets everything else through.
+public sealed class TransientSqlRetryFilter(TimeProvider time, ILogger<TransientSqlRetryFilter> logger) : IEndpointFilter
 {
-    private static readonly ResiliencePipeline Pipeline = new ResiliencePipelineBuilder()
-        .AddRetry(new RetryStrategyOptions
+    public async ValueTask<object?> InvokeAsync(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        for (var attempt = 0; ; attempt++)
         {
-            ShouldHandle = new PredicateBuilder().Handle<SqlException>(IsTransient),
-            MaxRetryAttempts = 3,
-            BackoffType = DelayBackoffType.Exponential
-        })
-        .Build();
-
-    public static ValueTask<T> ExecuteAsync<T>(Func<CancellationToken, ValueTask<T>> action, CancellationToken ct) =>
-        Pipeline.ExecuteAsync(action, ct);
-
-    private static bool IsTransient(SqlException ex) =>
-        new[] { 40613, 40197, 10928, 10929, -2 }.Contains(ex.Number);
+            try { return await next(context); }
+            catch (SqlException error) when (attempt < Pauses.Length && SqlErrors.IsTransient(error))
+            {
+                await Task.Delay(Pauses[attempt], time, context.HttpContext.RequestAborted);
+            }
+        }
+    }
 }
+
+// Transient Azure SQL error numbers (Colorly.Core/SqlErrors.cs, shared with the Functions importer):
+//   40613, 40197, 10928, 10929, 1205 (deadlock victim), -2 (timeout) — never constraint violations or syntax errors
 ```
 
 ## What's explicitly out of scope for MVP

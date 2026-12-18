@@ -6,7 +6,6 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
-using Wolverine;
 
 namespace Colorly.Api.Features.Inventory;
 
@@ -29,8 +28,8 @@ public static class AddToInventoryHandler
 public sealed class AddToInventoryEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPut("/users/me/inventory/{paintId:int}", async (int paintId, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<Unit>>(new AddToInventoryCommand(user.UserId(), paintId), ct)).ToNoContentResult())
+        app.MapPut("/users/me/inventory/{paintId:int}", async (int paintId, ClaimsPrincipal user, IDbConnection db, CancellationToken ct) =>
+                (await AddToInventoryHandler.Handle(new AddToInventoryCommand(user.UserId(), paintId), db, ct)).ToNoContentResult())
             .WithName("AddToInventory")
             .WithTags("Existences")
             .WithSummary("Add a paint to your Existences (adding it again does nothing)")

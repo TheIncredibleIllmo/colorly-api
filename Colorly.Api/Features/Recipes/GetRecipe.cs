@@ -6,7 +6,6 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
-using Wolverine;
 
 namespace Colorly.Api.Features.Recipes;
 
@@ -24,9 +23,9 @@ public static class GetRecipeHandler
 public sealed class GetRecipeEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/recipes/{id:int}", async (int id, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<RecipeDto>>(
-                    new GetRecipeQuery(id, user.UserId(), user.IsInRole(AuthPolicies.AdminRole)), ct)).ToHttpResult())
+        app.MapGet("/recipes/{id:int}", async (int id, ClaimsPrincipal user, IDbConnection db, CancellationToken ct) =>
+                (await GetRecipeHandler.Handle(
+                    new GetRecipeQuery(id, user.UserId(), user.IsInRole(AuthPolicies.AdminRole)), db, ct)).ToHttpResult())
             .WithName("GetRecipe")
             .WithTags("Recipes")
             .WithSummary("One of your recipes (someone else's is 404; an Admin can read any)")

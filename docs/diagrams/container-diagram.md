@@ -14,7 +14,7 @@ graph TB
 
     subgraph Backend["Azure App Service"]
         Minimal["ASP.NET Core<br/>Minimal APIs"]
-        WolverinePipeline["Wolverine Pipeline<br/>(Validation → Retry policy, traced)"]
+        EndpointPipeline["Endpoint pipeline<br/>(SQL retry filter → Validation)"]
         Handlers["Command/Query Handlers<br/>(CQRS use cases)"]
     end
 
@@ -48,8 +48,8 @@ graph TB
     Barcode -->|Used by| NextJS
     Zustand -->|Used by| NextJS
 
-    Minimal -->|Dispatches to| WolverinePipeline
-    WolverinePipeline -->|Invokes| Handlers
+    Minimal -->|Runs| EndpointPipeline
+    EndpointPipeline -->|Calls| Handlers
 
     Handlers -->|EXEC Stored Procs / Dapper| SQLServer
     Handlers -->|Cache hit/set| Cache
@@ -62,8 +62,8 @@ graph TB
 
     Handlers -->|One photo per "Read code"| DocIntel
 
-    WolverinePipeline -.->|Logs| Seq
-    WolverinePipeline -.->|Traces/metrics| Monitor
+    EndpointPipeline -.->|Logs| Seq
+    EndpointPipeline -.->|Traces/metrics| Monitor
     Functions -.->|Logs| Seq
     Functions -.->|Traces/metrics| Monitor
 ```

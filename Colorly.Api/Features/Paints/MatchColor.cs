@@ -6,7 +6,6 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
 using Dapper;
 using FluentValidation;
-using Wolverine;
 
 namespace Colorly.Api.Features.Paints;
 
@@ -46,8 +45,9 @@ public static class MatchColorHandler
 public sealed class MatchColorEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/paints/match-color", async (MatchColorQuery query, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<IReadOnlyList<PaintMatchDto>>>(query, ct)).ToHttpResult())
+        app.MapPost("/paints/match-color", async (MatchColorQuery query, IValidator<MatchColorQuery> validator, IDbConnection db, CancellationToken ct) =>
+                await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await MatchColorHandler.Handle(query, db, ct)).ToHttpResult())
             .WithName("MatchColor")
             .WithTags("Paints")
             .WithSummary("The closest paints to a color, across all brands")

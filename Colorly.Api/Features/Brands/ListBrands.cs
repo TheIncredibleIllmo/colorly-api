@@ -4,7 +4,6 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Results;
 using Dapper;
-using Wolverine;
 
 namespace Colorly.Api.Features.Brands;
 
@@ -32,8 +31,8 @@ public static class ListBrandsHandler
 public sealed class ListBrandsEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/brands", async (IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<IReadOnlyList<BrandDto>>>(new ListBrandsQuery(), ct)).ToHttpResult())
+        app.MapGet("/brands", async (IDbConnection db, CancellationToken ct) =>
+                (await ListBrandsHandler.Handle(new ListBrandsQuery(), db, ct)).ToHttpResult())
             .WithName("ListBrands")
             .WithTags("Brands")
             .WithSummary("Active brands, by name")

@@ -23,7 +23,7 @@ return isPhoneClass ? <CameraCapture /> : <MatchHandoff />; // MatchHandoff: QR 
 - **`MatchHandoff` never calls `getUserMedia`.** This isn't a graceful-degradation fallback after a permission failure — the camera API is never touched on desktop at all. See [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md#2-camera-color-match--localematch) for the hand-off screen's layout (a QR code linking to the same locale-prefixed `/match` URL, plus a "Browse paints instead" escape hatch) and states.
 - **Why PWA-installability matters here**: [mobile-pwa-strategy.md](../frontend/mobile-pwa-strategy.md) already treats this feature as the reason mobile installability is core MVP scope, not a stretch goal — restricting the live capture UI to phones is the same reasoning applied one level further down, at the single screen that actually needs a camera.
 
-The rest of this doc — the diagram, the Wolverine pipeline, the Playwright coverage — describes the phone-class path only.
+The rest of this doc — the diagram, the endpoint pipeline, the Playwright coverage — describes the phone-class path only.
 
 ```mermaid
 sequenceDiagram
@@ -31,7 +31,7 @@ sequenceDiagram
     participant App as NextJS App
     participant Canvas as Canvas API (extractDominantColor)
     participant API as .NET Backend
-    participant Pipeline as Wolverine Pipeline
+    participant Pipeline as Endpoint (validator + handler)
     participant DB as SQL Server
     participant Cache as Redis
 
@@ -46,7 +46,7 @@ sequenceDiagram
     Canvas->>App: Returns mode-bucketed dominant RGB (gains applied if calibrated)
 
     App->>API: POST /api/v1/paints/match-color {r, g, b, calibrated}
-    API->>Pipeline: InvokeAsync(MatchColorQuery)
+    API->>Pipeline: MatchColorHandler.Handle(query)
     Pipeline->>Pipeline: Validation → SQL retry policy (traced)
 
     Pipeline->>Cache: Check if RGB cached
@@ -67,7 +67,7 @@ sequenceDiagram
     App->>App: Add paint to recipe state (Zustand)
     User->>App: Saves recipe
     App->>API: POST /api/v1/recipes { name, ingredients[] }
-    API->>Pipeline: InvokeAsync(CreateRecipeCommand)
+    API->>Pipeline: CreateRecipeHandler.Handle(command)
     Pipeline->>DB: EXEC sp_CreatePaintRecipe
     DB-->>Pipeline: RecipeId
     Pipeline-->>API: RecipeDto

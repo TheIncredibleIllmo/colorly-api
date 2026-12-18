@@ -6,7 +6,6 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
-using Wolverine;
 
 namespace Colorly.Api.Features.Recipes;
 
@@ -27,8 +26,8 @@ public static class DeleteRecipeHandler
 public sealed class DeleteRecipeEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapDelete("/recipes/{id:int}", async (int id, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<Unit>>(new DeleteRecipeCommand(id, user.UserId()), ct)).ToNoContentResult())
+        app.MapDelete("/recipes/{id:int}", async (int id, ClaimsPrincipal user, IDbConnection db, CancellationToken ct) =>
+                (await DeleteRecipeHandler.Handle(new DeleteRecipeCommand(id, user.UserId()), db, ct)).ToNoContentResult())
             .WithName("DeleteRecipe")
             .WithTags("Recipes")
             .WithSummary("Delete your recipe")

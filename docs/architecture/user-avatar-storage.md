@@ -79,8 +79,13 @@ public static class UploadProfilePhotoHandler
 public class UploadProfilePhotoEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/users/me/avatar", async (IFormFile file, ClaimsPrincipal user, IMessageBus bus, CancellationToken ct) => // relative — see backend-architecture.md ("API versioning")
-                (await bus.InvokeAsync<Result<string>>(new UploadProfilePhotoCommand(user.GetUserId(), file), ct)).ToHttpResult())
+        app.MapPost("/users/me/avatar", async (IFormFile file, ClaimsPrincipal user, IValidator<UploadProfilePhotoCommand> validator,
+                IDbConnection db, IAvatarStore store, CancellationToken ct) => // relative — see backend-architecture.md ("API versioning")
+            {
+                var command = new UploadProfilePhotoCommand(user.UserId(), await ReadAsync(file, ct));
+                return await validator.ProblemIfInvalidAsync(command, ct)
+                    ?? (await UploadProfilePhotoHandler.Handle(command, db, store, ct)).ToHttpResult();
+            })
             .RequireAuthorization()
             .DisableAntiforgery()  // multipart form upload, not a JSON body — standard Minimal API exception for file uploads
             .WithName("UploadProfilePhoto")

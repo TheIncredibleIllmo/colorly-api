@@ -1,6 +1,7 @@
 using System.Reflection;
 using Asp.Versioning;
 using Colorly.Api.Common.Identity;
+using Colorly.Api.Common.Resilience;
 
 namespace Colorly.Api.Common.Endpoints;
 
@@ -13,7 +14,9 @@ public static class EndpointExtensions
             .ReportApiVersions()
             .Build();
 
-        var api = app.MapGroup("/api/v{version:apiVersion}").WithApiVersionSet(versions);
+        var api = app.MapGroup("/api/v{version:apiVersion}")
+            .WithApiVersionSet(versions)
+            .AddEndpointFilter<TransientSqlRetryFilter>();
 
         var admin = api.MapGroup("")
             .RequireAuthorization(AuthPolicies.Admin)

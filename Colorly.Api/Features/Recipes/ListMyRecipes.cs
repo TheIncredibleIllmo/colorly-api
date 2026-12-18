@@ -7,7 +7,6 @@ using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
 using FluentValidation;
-using Wolverine;
 
 namespace Colorly.Api.Features.Recipes;
 
@@ -56,8 +55,13 @@ public static class ListMyRecipesHandler
 public sealed class ListMyRecipesEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/recipes", async (ClaimsPrincipal user, IMessageBus bus, CancellationToken ct, int skip = 0, int take = 20) =>
-                (await bus.InvokeAsync<Result<PaginatedRecipes>>(new ListMyRecipesQuery(user.UserId(), skip, take), ct)).ToHttpResult())
+        app.MapGet("/recipes", async (ClaimsPrincipal user, IValidator<ListMyRecipesQuery> validator, IDbConnection db,
+                CancellationToken ct, int skip = 0, int take = 20) =>
+            {
+                var query = new ListMyRecipesQuery(user.UserId(), skip, take);
+                return await validator.ProblemIfInvalidAsync(query, ct)
+                    ?? (await ListMyRecipesHandler.Handle(query, db, ct)).ToHttpResult();
+            })
             .WithName("ListMyRecipes")
             .WithTags("Recipes")
             .WithSummary("Your recipes, newest first")

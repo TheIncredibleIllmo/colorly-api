@@ -4,7 +4,6 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.RateLimiting;
 using Colorly.Api.Common.Results;
 using Colorly.Core.Search;
-using Wolverine;
 
 namespace Colorly.Api.Features.Admin;
 
@@ -37,8 +36,8 @@ public static class ReindexSearchHandler
 public sealed class ReindexSearchEndpoint : IAdminEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/admin/search/reindex", async (IMessageBus bus, CancellationToken ct) =>
-                (await bus.InvokeAsync<Result<ReindexSearchResult>>(new ReindexSearchCommand(), ct)).ToHttpResult())
+        app.MapPost("/admin/search/reindex", async (IPaintSearch search, ILogger<ReindexSearchCommand> logger, CancellationToken ct) =>
+                (await ReindexSearchHandler.Handle(new ReindexSearchCommand(), search, logger, ct)).ToHttpResult())
             .RequireRateLimiting(RateLimitSetup.ReindexSearch)
             .WithName("ReindexSearch")
             .WithTags("Admin")

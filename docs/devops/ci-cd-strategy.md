@@ -32,7 +32,7 @@ Each repo's `ci` pipeline mirrors the local commands in `scripts/test.sh` and `s
 ## API CD stages
 
 ```
-1. Version + Build + Package         (stamps the build number, publishes a versioned zip artifact; the Wolverine handler code is committed and compiles in)
+1. Version + Build + Package         (stamps the build number, publishes a versioned zip artifact)
 2. Integration Test                  (Testcontainers SQL Server + Redis)
 3. Deploy Dev                        (Terraform apply dev → deploy API → Flyway migrate → health gate)   — automatic
    → success also triggers the web CD pipeline's E2E stage against dev
@@ -67,7 +67,7 @@ The real file is [`azure-pipelines/ci.yml`](../../azure-pipelines/ci.yml). It ha
 It is tuned for the hosted agent (2 vCPU, about 7 GB of memory, little free disk) and the free tier's one job at a time, where a slow run holds up every other PR:
 
 - The test images are pulled, and unused preinstalled tools removed, in the background while the SDK installs and the build runs.
-- It checks that the committed Wolverine handler code is current (`./scripts/codegen.sh`); the tests load it instead of compiling handlers in every test host, which used most of the agent's memory. See [backend-architecture.md](../architecture/backend-architecture.md#pipeline-wolverine-middleware-policies-and-tracing-the-one-cross-cutting-layer).
+- Nothing is compiled at host start-up: endpoints call their handlers directly and the Request Delegate Generator builds the parameter binding at compile time, so each of the many test hosts starts cheaply. (Until 2026-12-18 Wolverine compiled handler code in every test host, which used most of the agent's memory; see [backend-architecture.md](../architecture/backend-architecture.md#decision-no-mediator-endpoints-call-their-handlers-2026-12-18).)
 - Unit and integration tests are separate steps that reuse the Release build, each with a timeout, so a stuck run fails in minutes and the log shows which half it was in.
 
 ## Example: `colorly-api` — `azure-pipelines/cd.yml` (merge to main)

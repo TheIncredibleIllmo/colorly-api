@@ -1,4 +1,4 @@
-namespace Colorly.Api.Features.FeatureFlags;
+namespace Colorly.Api.Common.FeatureFlags;
 
 /// <summary>
 /// The flags the web app may read, named {Domain}.{FlagName}. Add a flag here and to FeatureFlagsDto in
