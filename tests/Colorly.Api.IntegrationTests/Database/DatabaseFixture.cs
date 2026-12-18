@@ -41,6 +41,8 @@ public sealed class DatabaseFixture : IAsyncLifetime
         _network = new NetworkBuilder().Build();
         _sql = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest")
             .WithPassword(Password)
+            // SQL Server takes most of the memory it sees, and a CI agent has only a few GB; this suite needs far less.
+            .WithEnvironment("MSSQL_MEMORY_LIMIT_MB", "2048")
             .WithNetwork(_network)
             .WithNetworkAliases("sql")
             .Build();
