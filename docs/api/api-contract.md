@@ -148,6 +148,29 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
               items:
                 $ref: '#/components/schemas/BrandDto'
 
+/api/v1/brands/{id}/categories:
+  get:
+    summary: The categories (ranges) a brand's paints are in, for the category filter and the paint form's suggestions
+    description: Anonymous. The distinct, non-empty Category values of the brand's active paints, sorted by name; an empty list if the brand has none. A brand that exists but is retired still lists its own. An id that is not a brand is 404. See docs/database/schema.md ("Paint category").
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+    responses:
+      200:
+        description: Category names
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: string
+                example: Model Color
+      404:
+        description: No such brand
+
 /api/v1/paints/lookup:
   get:
     summary: Find a paint by barcode, or paints by brand code (Existences scanner and manual entry)
@@ -705,7 +728,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     description: No Azure App Configuration access from the browser — this returns already-evaluated booleans. See docs/architecture/feature-flags.md and docs/frontend/feature-flags-consumption.md.
     responses:
       200:
-        description: Flag name → evaluated boolean
+        description: Flag name → evaluated boolean. Anonymous; every known flag is present, and one not set in configuration is false.
         content:
           application/json:
             schema:

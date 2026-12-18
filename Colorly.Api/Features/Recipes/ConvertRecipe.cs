@@ -6,6 +6,7 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
+using Colorly.Api.Features.FeatureFlags;
 using Dapper;
 using FluentValidation;
 using Microsoft.FeatureManagement;
@@ -32,7 +33,6 @@ public sealed class ConvertRecipeValidator : AbstractValidator<ConvertRecipeQuer
 
 public static class ConvertRecipeHandler
 {
-    public const string Flag = "RecipeConversion.Enabled";
     private const string PoorMatch = "PoorMatch";
 
     private sealed record BrandName
@@ -44,7 +44,7 @@ public static class ConvertRecipeHandler
     public static async Task<Result<ConvertedRecipeDto>> Handle(
         ConvertRecipeQuery query, IDbConnection db, IFeatureManager features, CancellationToken ct)
     {
-        if (!await features.IsEnabledAsync(Flag, ct))
+        if (!await features.IsEnabledAsync(Flags.RecipeConversionEnabled, ct))
             return Result<ConvertedRecipeDto>.Failure(
                 Error.Unavailable("Conversion.Disabled", "Converting a recipe to another brand is not available."));
 
