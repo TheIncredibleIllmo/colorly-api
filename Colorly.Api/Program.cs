@@ -20,20 +20,22 @@ using Wolverine;
 var builder = WebApplication.CreateBuilder(args);
 
 // The AppHost injects the connection string; see docs/architecture/dotnet-aspire.md.
+// How long a dependency that does not answer may hold /health/ready.
+var healthTimeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("HealthChecks:TimeoutSeconds", 5));
 builder.Services.AddHealthChecks()
     .AddSqlServer(
         services => services.GetRequiredService<IConfiguration>().GetConnectionString("ColorlyDb")
             ?? throw new InvalidOperationException("Connection string 'ColorlyDb' is not configured."),
         name: "database",
         tags: ["ready"],
-        timeout: TimeSpan.FromSeconds(5))
+        timeout: healthTimeout)
     .AddAzureServiceBusQueue(
         services => services.GetRequiredService<IConfiguration>().GetConnectionString("servicebus")!,
         _ => CatalogImportQueue.Name,
         options => options.UsePeekMode = true, // reads the queue without needing management rights
         name: "servicebus",
         tags: ["ready"],
-        timeout: TimeSpan.FromSeconds(5));
+        timeout: healthTimeout);
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IDbConnection>(services =>

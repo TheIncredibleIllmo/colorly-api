@@ -47,7 +47,9 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
         await using var bus = new ServiceBusClient(_database.ServiceBusConnectionString);
         await using var receiver = bus.CreateReceiver(CatalogImportQueue.Name);
         var count = 0;
-        while (await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(2), Ct) is { } message)
+        // The API has sent every message before it answers, so they are already on the queue: a short silence means
+        // the queue is empty. Each call ends with one such wait, and every test makes at least one call.
+        while (await receiver.ReceiveMessageAsync(TimeSpan.FromMilliseconds(500), Ct) is { } message)
         {
             await handle(message);
             await receiver.CompleteMessageAsync(message, Ct);
