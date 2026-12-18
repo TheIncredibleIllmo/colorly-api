@@ -60,7 +60,7 @@ const nextConfig: NextConfig = {
 ## Related decisions
 
 Framework choice alone doesn't cover styling, data/state, validation, or folder layout — each of those is its own file so a future change to one doesn't require touching this one:
-- [ui-styling-strategy.md](ui-styling-strategy.md) — PrimeReact v9 + PrimeFlex
+- [ui-styling-strategy.md](ui-styling-strategy.md) — shadcn/ui on Base UI + Tailwind CSS v4
 - [state-management-strategy.md](state-management-strategy.md) — TanStack Query + Zustand
 - [validation-strategy.md](validation-strategy.md) — Zod
 - [folder-structure.md](folder-structure.md)
