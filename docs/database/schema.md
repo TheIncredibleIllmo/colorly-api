@@ -1330,6 +1330,8 @@ END
 
 ## Multi-statement consistency: transactional stored procedures
 
+> Every procedure that opens a transaction sets `SET XACT_ABORT ON` first (2026-12-18). Without it, a client timeout while the procedure waits inside its transaction (SQL error -2, which the API and the importer retry) leaves the transaction and its locks open on that connection until the pool resets it. With it, the transaction is rolled back at once. `SchemaTests` checks both the setting and the behaviour.
+
 `CreateRecipe` writes to two tables (`PaintRecipes`, then `RecipeIngredients`) — if that happened as two separate Dapper calls from the handler, a failure between them leaves an orphaned recipe with no ingredients. Rather than managing an `IDbTransaction` across multiple round-trips in C#, the two inserts happen inside **one stored procedure**, wrapped in a single T-SQL transaction, using a **table-valued parameter** to pass the whole ingredient list in one call:
 
 ```sql

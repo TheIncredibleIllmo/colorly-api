@@ -7,6 +7,7 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_UpdateRecipe]
 AS
 BEGIN
     SET NOCOUNT ON;
+    SET XACT_ABORT ON; -- a client timeout or any error rolls the whole transaction back at once, never leaving it open
     DECLARE @Rows INT;
     BEGIN TRANSACTION;
 
