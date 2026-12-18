@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <!-- Analyzers run in every build, so a warning such as an unused using fails it (build.sh uses -warnaserror). -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- The unused-using check (IDE0005) only runs in a build when XML documentation is generated. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Public members are not required to carry XML comments. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+</Project>

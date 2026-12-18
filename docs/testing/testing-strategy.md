@@ -74,6 +74,8 @@ Two xUnit projects, split by what they need to run, not by `Features/` area:
 | `Colorly.Api.Tests` | Unit tests (one per use case's Command/Handler) + `Architecture/` (NetArchTest, below) | Nothing external — fast, runs on every save |
 | `Colorly.Api.IntegrationTests` | Full HTTP → Wolverine → real SQL Server and Redis containers → stored procedure / cache | `Testcontainers.MsSql`, `Testcontainers.Redis`, `WebApplicationFactory`, **a running Docker-compatible container runtime** (see below) |
 
+> **Current state:** `Colorly.Api.Tests` exists and holds unit tests for the validators (paints, recipes, lookup, match color, paint filters) and for the `Colorly.Core` helpers (`Gtin`, `HexColor`, `BrandCodes`, `VallejoBarcodes`, `ImageInfo`, `PaintFields`). It has no handler tests: handlers call Dapper and a stored procedure, which the integration tests cover against a real SQL Server. **Not built yet:** the `Architecture/` NetArchTest rules, and the Redis container (the catalog cache is an in-memory `HybridCache`; no Redis is wired in yet). `./scripts/test.sh` runs the unit tests first, then the integration tests.
+
 ### Requirements to run functional tests (Testcontainers)
 
 Functional tests (`Colorly.Api.IntegrationTests`, plus the Playwright E2E layer when run against a local Aspire stack) depend on [Testcontainers](https://dotnet.testcontainers.org/) to start disposable SQL Server and Redis containers per test run. Before running them:
