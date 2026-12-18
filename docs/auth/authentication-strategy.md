@@ -18,6 +18,17 @@ Chosen over the two alternatives considered (Keycloak self-hosted, Auth0):
 - **Frontend**: standard OIDC Authorization Code + PKCE flow from Next.js, via `next-auth` configured with Entra External ID as the OIDC provider. Access token attached to API calls via the existing Axios interceptor pattern from the original doc.
 - **Social login**: phased, see "Sign-in methods by phase" below. Google and Apple are built-in identity providers for external tenants, configured on the tenant with no app code. **GitHub is dropped**: an earlier draft claimed it was supported as a tenant-level provider, but it isn't among the built-in providers (Google, Apple, Facebook) and GitHub isn't a standard OIDC provider, so adding it would need a custom OIDC federation with no clear payoff for a paint-recipe app.
 
+## Signing in from browser tests (Playwright)
+
+A browser test cannot use the Microsoft-hosted sign-in page (it asks for a real account, a code by email, and Microsoft may block automated sign-in). So the API has a second way in that exists only on a developer's machine:
+
+- Set `E2E:SigningKey` (environment variable `E2E__SigningKey`, or User Secrets; at least 32 characters; never committed). The same key is given to the web app.
+- With the key set **and the environment Development**, the API accepts tokens signed with that key (HS256, issuer `colorly-e2e`) instead of Entra tokens. A token needs the claims a real one has: `oid` (the user), `scp` = `access_as_user`, and `roles` = `Admin` for an Admin. Everything after the token (user row creation, the Admin policy, blocked users) runs for real.
+- In any other environment the key is ignored, and a key shorter than 32 characters stops the API from starting. The test project has tests for both.
+- While the key is set the API does not accept Entra tokens, so unset it to sign in with a real account.
+
+The web side of this (how the app mints the token and the session) is in [colorly-web e2e](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/e2e-testing.md).
+
 ## Sign-in methods by phase
 
 | Phase | Methods | Notes |
