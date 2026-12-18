@@ -60,4 +60,4 @@ graph LR
     ConvertSlice -.->|When RecipeConversion.AsyncViaQueue is on| Bus
 ```
 
-Note what's deliberately absent: no central `Services/` or `Repositories/` layer spanning all slices. `IRecipeRepository` is the one exception, justified in [backend-architecture.md](../architecture/backend-architecture.md) ("When a repository is still justified") because two slices — not one — need the identical read. SignalR isn't drawn here: the API doesn't push to it any more; the Azure Functions that finish async jobs do (see [realtime-signalr.md](../frontend/realtime-signalr.md)).
+Note what's deliberately absent: no central `Services/` or `Repositories/` layer spanning all slices. `IRecipeRepository` is the one exception, justified in [backend-architecture.md](../architecture/backend-architecture.md) ("When a repository is still justified") because two slices — not one — need the identical read. SignalR isn't drawn here: the API doesn't push to it any more; the Azure Functions that finish async jobs do (see [realtime-signalr.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/realtime-signalr.md)).

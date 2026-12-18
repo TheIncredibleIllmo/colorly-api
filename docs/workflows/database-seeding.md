@@ -1,6 +1,6 @@
 # Workflow: Populate Paint Database (Admin/Setup)
 
-Admin only. An Admin uploads a CSV of paints on the **Import** tab of the Admin dashboard (avatar menu → Admin → Import, see [admin.md](admin.md)); the API splits it into batches on the `catalog-import` queue and an Azure Function imports them row by row. **A bad row never stops the import**: its line number and reason are recorded, and the other rows carry on. See [messaging.md](../architecture/messaging.md).
+Admin only. An Admin uploads a CSV of paints on the **Import** tab of the Admin dashboard (Admin in the top bar → Import, see [admin.md](admin.md)); the API splits it into batches on the `catalog-import` queue and an Azure Function imports them row by row. **A bad row never stops the import**: its line number and reason are recorded, and the other rows carry on. See [messaging.md](../architecture/messaging.md).
 
 ```mermaid
 sequenceDiagram
@@ -27,7 +27,7 @@ sequenceDiagram
 
 > **Current implementation:** built as drawn, and run locally by the AppHost. A batch is at most 100 rows or 192 KB. The local emulator keeps nothing across restarts, so an import that is unfinished when the AppHost stops stays `Processing`. Upload the file again, which updates rather than duplicates. Both import routes need the `Admin` role, and an import is recorded under the Admin who uploaded it.
 
-**Search:** each batch updates the search index with the paints it saved ([search-strategy.md](../architecture/search-strategy.md)); if the engine is down the batch still succeeds and an Admin reindexes later. **Not built yet:** a live progress bar ([realtime-signalr.md](../frontend/realtime-signalr.md)). [Equivalent paints](camera-color-match.md) are worked out later, when a user asks.
+**Search:** each batch updates the search index with the paints it saved ([search-strategy.md](../architecture/search-strategy.md)); if the engine is down the batch still succeeds and an Admin reindexes later. **Not built yet:** a live progress bar ([realtime-signalr.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/realtime-signalr.md)). [Equivalent paints](camera-color-match.md) are worked out later, when a user asks.
 
 ## CSV format
 

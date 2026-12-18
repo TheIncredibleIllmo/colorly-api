@@ -33,7 +33,7 @@ The three catalog reads (`/explore/brands`, `/explore/brands/{id}`, `/paints`) a
 |---|---|---|
 | `Caching:BrowserSeconds` | 60 | `max-age` for anonymous responses. |
 
-How the web app uses this (TanStack Query `staleTime`, `keepPreviousData`, prefetch) is in [../frontend/state-management-strategy.md](../frontend/state-management-strategy.md) and [../workflows/explore.md](../workflows/explore.md).
+How the web app uses this (TanStack Query `staleTime`, `keepPreviousData`, prefetch) is in [colorly-web/docs/state-management-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/state-management-strategy.md) and [../workflows/explore.md](../workflows/explore.md).
 
 ## 2. The server cache: browse pages of `GET /paints`
 

@@ -16,7 +16,7 @@ New MVP feature: a user can upload a profile photo. Scoped deliberately narrow p
 
 | Variant | Dimensions | Used for |
 |---|---|---|
-| `sm` | 64×64 | Nav bar avatar and the Admin user list — the compact places an avatar renders (see [mvp-mockup-spec.md](../frontend/mvp-mockup-spec.md)) |
+| `sm` | 64×64 | Nav bar avatar and the Admin user list — the compact places an avatar renders (see [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md)) |
 | `md` | 256×256 | Account/profile page — the one place a larger avatar is actually visible |
 
 Both are generated **synchronously, at upload time**, from whatever the user uploaded — not stored as a growing set of arbitrary resolutions, and not regenerated on every read. This keeps the "different qualities" requirement satisfied without turning it into a general-purpose image pipeline.
@@ -110,7 +110,7 @@ public class UploadProfilePhotoEndpoint : IEndpoint
 
 **Validate content, not just the extension or `Content-Type` header** — both are client-supplied and trivially spoofable (a `.jpg`-named file can contain anything). The validator sniffs the actual file's magic bytes (`ImageSharp`'s own format detection, or a lightweight magic-number check) before treating it as a real image of the claimed type, same "never trust client-supplied metadata for a security-relevant decision" principle already applied to file uploads elsewhere in security-conscious apps.
 
-**Client-side (Zod)** mirrors the same limits for instant feedback — file size and MIME type are both readable from a browser `File` object before upload — per the existing "client and backend are expected to duplicate rules" convention in [validation-strategy.md](../frontend/validation-strategy.md#client-side-and-backend-validation-are-expected-to-duplicate-rules--thats-not-a-mistake). The **200×200 minimum-dimension check still needs the backend as the real boundary** (a client check can be bypassed by a direct API call), though a client-side check via `Image()`/`createImageBitmap()` is worth adding too, for the same instant-feedback reason.
+**Client-side (Zod)** mirrors the same limits for instant feedback — file size and MIME type are both readable from a browser `File` object before upload — per the existing "client and backend are expected to duplicate rules" convention in [validation-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/validation-strategy.md#client-side-and-backend-validation-are-expected-to-duplicate-rules--thats-not-a-mistake). The **200×200 minimum-dimension check still needs the backend as the real boundary** (a client check can be bypassed by a direct API call), though a client-side check via `Image()`/`createImageBitmap()` is worth adding too, for the same instant-feedback reason.
 
 ## Replacing a photo: delete the old blobs, don't keep history
 

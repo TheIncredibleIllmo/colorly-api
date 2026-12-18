@@ -22,7 +22,7 @@ Vitest/RTL tests a component in isolation; neither of the original doc's test la
 |---|---|
 | Search paints by brand/name, view results | P0 |
 | Camera color match (mocked video input) → view ranked matches | P0 — this is the app's core differentiator |
-| Match calibration: synthetic stream shows a warm-tinted white card, then the same tint over a known paint color → after **Set white**, the corrected RGB is within ΔE 2 of the paint's catalog color (and outside it without calibration) | P1 — see [../frontend/camera-color-extraction.md](../frontend/camera-color-extraction.md#improvement-2-white-reference-calibration) |
+| Match calibration: synthetic stream shows a warm-tinted white card, then the same tint over a known paint color → after **Set white**, the corrected RGB is within ΔE 2 of the paint's catalog color (and outside it without calibration) | P1 — see [colorly-web/docs/camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md#improvement-2-white-reference-calibration) |
 | Match "Scan pot" mode: synthetic stream with a rendered EAN-13 → exact paint shown with its top equivalents | P1 |
 | Create a recipe, add ingredients, save | P0 |
 | View My Recipes, open one, edit and delete it | P1 |
@@ -32,8 +32,8 @@ Vitest/RTL tests a component in isolation; neither of the original doc's test la
 | Log in / log out via Entra External ID (test tenant) | P0 — see [../auth/authentication-strategy.md](../auth/authentication-strategy.md) |
 | Favorite a paint from search, see it in Favorites, unfavorite it | P1 |
 | Another user's recipe id returns "not found" (sign in as user B, open user A's recipe URL) | P1 — the owner-only rule, see [../database/schema.md](../database/schema.md#recipe-visibility-owner-only) |
-| Switch language via the UI switcher, verify a known string renders in Spanish and the URL updates to `/es/` | P1 — exercises `next-intl`, see [../i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md) |
-| First authenticated visit shows the onboarding tour; "Skip" persists across reload; replaying via the menu reopens it regardless of prior state | P2 — see [../frontend/onboarding-strategy.md](../frontend/onboarding-strategy.md) |
+| Switch language via the UI switcher, verify a known string renders in Spanish and the URL updates to `/es/` | P1 — exercises `next-intl`, see [colorly-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/i18n/localization-strategy.md) |
+| First authenticated visit shows the onboarding tour; "Skip" persists across reload; replaying via the menu reopens it regardless of prior state | P2 — see [colorly-web/docs/onboarding-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/onboarding-strategy.md) |
 
 Example:
 

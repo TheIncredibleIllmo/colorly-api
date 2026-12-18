@@ -76,9 +76,9 @@ app.MapGet("/feature-flags", async (IFeatureManager features, HttpContext ctx) =
 });
 ```
 
-Naming convention: `{Domain}.{FlagName}` (e.g. `RecipeConversion.Enabled`, `Search.NewMatchAlgorithm`) so flags are grep-able alongside the feature area they gate, matching the namespacing already used for i18n message keys ([../i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md)). This same list of names is what `FeatureFlagsDto` in the OpenAPI spec enumerates, so the frontend's typed flag names come from `openapi-typescript`, not a hand-duplicated list.
+Naming convention: `{Domain}.{FlagName}` (e.g. `RecipeConversion.Enabled`, `Search.NewMatchAlgorithm`) so flags are grep-able alongside the feature area they gate, matching the namespacing already used for i18n message keys ([colorly-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/i18n/localization-strategy.md)). This same list of names is what `FeatureFlagsDto` in the OpenAPI spec enumerates, so the frontend's typed flag names come from `openapi-typescript`, not a hand-duplicated list.
 
-How the frontend fetches, caches, and gates UI on these flags is its own decision record, not sketched here — see [../frontend/feature-flags-consumption.md](../frontend/feature-flags-consumption.md).
+How the frontend fetches, caches, and gates UI on these flags is its own decision record, not sketched here — see [colorly-web/docs/feature-flags-consumption.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/feature-flags-consumption.md).
 
 ## Refresh strategy
 

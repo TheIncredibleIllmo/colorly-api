@@ -16,8 +16,8 @@ Full technical doc index: [docs/README.md](../README.md). Open items and how eac
 - **Existences**: the paints you own, added by scanning a pot's barcode or printed brand code with the phone camera (see [docs/architecture/existences.md](../architecture/existences.md))
 - Favorite paints, to find the paints you use again quickly
 - **No community features**: recipes are private to their owner; no comments, sharing, following or public recipe browse (removed in [pendings.md](pendings.md) #49)
-- Installable, phone-usable PWA (see [docs/frontend/mobile-pwa-strategy.md](../frontend/mobile-pwa-strategy.md))
-- English (default) + Spanish localization (see [docs/frontend/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md))
+- Installable, phone-usable PWA (see [colorly-web/docs/mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mobile-pwa-strategy.md))
+- English (default) + Spanish localization (see [colorly-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/i18n/localization-strategy.md))
 
 **Timeline:** 8-10 weeks
 **Team:** 1 Full-stack .NET dev + 1 React/NextJS dev (or 1 full-stack developer)
@@ -29,23 +29,23 @@ Full technical doc index: [docs/README.md](../README.md). Open items and how eac
 ### Frontend
 
 ```
-Framework:        NextJS 16 (App Router, Turbopack, React 19) — see docs/frontend/nextjs-framework.md
+Framework:        NextJS 16 (App Router, Turbopack, React 19) — see colorly-web/docs/nextjs-framework.md
 Language:         TypeScript
-Styling:          PrimeReact v9 + PrimeFlex, user-toggleable light/dark theme — see docs/frontend/ui-styling-strategy.md
-State:            Zustand + TanStack Query (React Query) — see docs/frontend/state-management-strategy.md
-Validation:       Zod — see docs/frontend/validation-strategy.md
-Forms:            React Hook Form — see docs/frontend/forms-strategy.md
-Image Processing: Canvas API, native — no OpenCV.js (client-side color extraction; see docs/frontend/camera-color-extraction.md)
+Styling:          PrimeReact v9 + PrimeFlex, user-toggleable light/dark theme — see colorly-web/docs/ui-styling-strategy.md
+State:            Zustand + TanStack Query (React Query) — see colorly-web/docs/state-management-strategy.md
+Validation:       Zod — see colorly-web/docs/validation-strategy.md
+Forms:            React Hook Form — see colorly-web/docs/forms-strategy.md
+Image Processing: Canvas API, native — no OpenCV.js (client-side color extraction; see colorly-web/docs/camera-color-extraction.md)
 Barcode scanning: barcode-detector (native BarcodeDetector where available, ZXing WebAssembly on iPhone) — see docs/architecture/existences.md
 Real-time:        SignalR client (@microsoft/signalr)
-HTTP Client:      Axios, wrapped by TanStack Query (no separate SWR layer — see docs/frontend/state-management-strategy.md)
-Testing:          Vitest + React Testing Library + Playwright (E2E) — see docs/frontend/unit-testing-strategy.md
+HTTP Client:      Axios, wrapped by TanStack Query (no separate SWR layer — see colorly-web/docs/state-management-strategy.md)
+Testing:          Vitest + React Testing Library + Playwright (E2E) — see colorly-web/docs/unit-testing-strategy.md
 Mobile:           Installable PWA (manifest + service worker)
 i18n:             next-intl (English default + Spanish, URL-prefixed locales)
-Feature flags:    Reads evaluated flags from the backend's /api/feature-flags via TanStack Query, no direct Azure App Configuration access from the browser — see docs/frontend/feature-flags-consumption.md
+Feature flags:    Reads evaluated flags from the backend's /api/feature-flags via TanStack Query, no direct Azure App Configuration access from the browser — see colorly-web/docs/feature-flags-consumption.md
 ```
 
-Details: [docs/frontend/nextjs-framework.md](../frontend/nextjs-framework.md), [docs/frontend/ui-styling-strategy.md](../frontend/ui-styling-strategy.md), [docs/frontend/state-management-strategy.md](../frontend/state-management-strategy.md), [docs/frontend/validation-strategy.md](../frontend/validation-strategy.md), [docs/frontend/forms-strategy.md](../frontend/forms-strategy.md), [docs/frontend/folder-structure.md](../frontend/folder-structure.md), [docs/frontend/unit-testing-strategy.md](../frontend/unit-testing-strategy.md), [docs/frontend/feature-flags-consumption.md](../frontend/feature-flags-consumption.md), [docs/frontend/onboarding-strategy.md](../frontend/onboarding-strategy.md), [docs/frontend/mobile-pwa-strategy.md](../frontend/mobile-pwa-strategy.md), [docs/frontend/realtime-signalr.md](../frontend/realtime-signalr.md), [docs/testing/testing-strategy.md](../testing/testing-strategy.md), [docs/frontend/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md)
+Details: [colorly-web/docs/nextjs-framework.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/nextjs-framework.md), [colorly-web/docs/ui-styling-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/ui-styling-strategy.md), [colorly-web/docs/state-management-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/state-management-strategy.md), [colorly-web/docs/validation-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/validation-strategy.md), [colorly-web/docs/forms-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/forms-strategy.md), [colorly-web/docs/folder-structure.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/folder-structure.md), [colorly-web/docs/unit-testing-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/unit-testing-strategy.md), [colorly-web/docs/feature-flags-consumption.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/feature-flags-consumption.md), [colorly-web/docs/onboarding-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/onboarding-strategy.md), [colorly-web/docs/mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mobile-pwa-strategy.md), [colorly-web/docs/realtime-signalr.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/realtime-signalr.md), [docs/testing/testing-strategy.md](../testing/testing-strategy.md), [colorly-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/i18n/localization-strategy.md)
 
 **Frontend Deployment:**
 - **Azure App Service (Linux, Node)**, deployed from Azure Pipelines (Next.js `standalone` build) with Admin approval for Production; custom domain `www.<domain>` at GoDaddy with a free managed certificate. See [docs/devops/hosting-and-domain.md](../devops/hosting-and-domain.md)
@@ -77,7 +77,7 @@ Feature flags:   Azure App Configuration + Feature Management (IFeatureManager)
 Testing:         xUnit + Moq + Testcontainers (integration)
 ```
 
-Details: [docs/architecture/backend-architecture.md](../architecture/backend-architecture.md), [docs/architecture/dotnet-aspire.md](../architecture/dotnet-aspire.md), [docs/architecture/messaging.md](../architecture/messaging.md), [docs/architecture/resiliency.md](../architecture/resiliency.md), [docs/architecture/feature-flags.md](../architecture/feature-flags.md), [docs/api/openapi-tooling.md](../api/openapi-tooling.md), [docs/auth/authentication-strategy.md](../auth/authentication-strategy.md), [docs/observability/telemetry-strategy.md](../observability/telemetry-strategy.md), [docs/frontend/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md)
+Details: [docs/architecture/backend-architecture.md](../architecture/backend-architecture.md), [docs/architecture/dotnet-aspire.md](../architecture/dotnet-aspire.md), [docs/architecture/messaging.md](../architecture/messaging.md), [docs/architecture/resiliency.md](../architecture/resiliency.md), [docs/architecture/feature-flags.md](../architecture/feature-flags.md), [docs/api/openapi-tooling.md](../api/openapi-tooling.md), [docs/auth/authentication-strategy.md](../auth/authentication-strategy.md), [docs/observability/telemetry-strategy.md](../observability/telemetry-strategy.md), [colorly-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/i18n/localization-strategy.md)
 
 **Backend Deployment:**
 - **Azure App Service** (Linux container, auto-scale)
@@ -146,11 +146,11 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 
 #### 2. **Color Matching (Camera)**
 - User points phone at paint pot or color swatch
-- App captures image → extracts dominant color (Canvas API — see [docs/frontend/camera-color-extraction.md](../frontend/camera-color-extraction.md); Azure AI Vision was considered and ruled out, precision-incompatible with the ΔE < 5 requirement below)
+- App captures image → extracts dominant color (Canvas API — see [colorly-web/docs/camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md); Azure AI Vision was considered and ruled out, precision-incompatible with the ΔE < 5 requirement below)
 - Sends RGB to backend → backend calculates LAB + ΔE
 - Returns top 10 closest matches with confidence scores
 - **Optional white-reference calibration**: point at white paper first to correct the camera's white balance and exposure (on the device, no new service)
-- **Scan pot mode**: with the pot in hand, scan its barcode or code instead and get the paint's exact catalog color and equivalents — see docs/frontend/camera-color-extraction.md
+- **Scan pot mode**: with the pot in hand, scan its barcode or code instead and get the paint's exact catalog color and equivalents — see colorly-web/docs/camera-color-extraction.md
 - **Tech:** POST `/api/paints/match-color` → `MatchColorQueryHandler` → `sp_FindEquivalentPaints`
 - Full flow: [workflows/camera-color-match.md](../workflows/camera-color-match.md)
 
@@ -187,7 +187,7 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 - Entire app chrome (labels, buttons, validation/error messages) available in English (default) and Spanish
 - Language switcher persists to the user's profile (`PreferredLocale`) when logged in, to a cookie otherwise
 - Locale-prefixed URLs (`/en/...`, `/es/...`) so a link to the paint catalog renders in the intended language
-- **Tech:** `next-intl` (frontend) + `IStringLocalizer` (backend) — see [docs/frontend/i18n/localization-strategy.md](../frontend/i18n/localization-strategy.md)
+- **Tech:** `next-intl` (frontend) + `IStringLocalizer` (backend) — see [colorly-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/i18n/localization-strategy.md)
 
 ---
 
@@ -204,7 +204,7 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 #### 7. **Async conversion and Admin import progress**
 - Recipe conversion can run as a queued background job (feature flag `RecipeConversion.AsyncViaQueue`); the user gets a toast when it's ready
 - An Admin bulk-importing the paint catalog sees a live progress bar; a bad row doesn't stop the import, and the failed rows are listed with the reason
-- **Tech:** Azure Service Bus + Azure Functions; completion and progress events pushed through Azure SignalR Service — see [docs/frontend/realtime-signalr.md](../frontend/realtime-signalr.md)
+- **Tech:** Azure Service Bus + Azure Functions; completion and progress events pushed through Azure SignalR Service — see [colorly-web/docs/realtime-signalr.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/realtime-signalr.md)
 
 ---
 
@@ -215,7 +215,7 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 - ❌ Video tutorials
 - ❌ Community features — comments, notifications, public/shared recipes, community recipe browse, upvotes, following painters, recipe favorites (removed, see [pendings.md](pendings.md) #49)
 - ❌ Advanced analytics (user heatmaps, trending recipes)
-- ❌ Native mobile app (React Native/MAUI) — deferred post-MVP; MVP ships an installable PWA instead, see [docs/frontend/mobile-pwa-strategy.md](../frontend/mobile-pwa-strategy.md)
+- ❌ Native mobile app (React Native/MAUI) — deferred post-MVP; MVP ships an installable PWA instead, see [colorly-web/docs/mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mobile-pwa-strategy.md)
 - ❌ Offline *editing* (offline viewing of cached recipes is in scope via the PWA service worker; offline sync-conflict handling is not)
 
 ---
@@ -290,9 +290,9 @@ Full resource diagram: [diagrams/azure-infrastructure.md](../diagrams/azure-infr
 - [ ] Setup Serilog → Seq + OpenTelemetry → Azure Monitor pipeline
 
 **Frontend** (`colorly-web`):
-- [ ] Initialize NextJS 16 (`npx create-next-app`) — see [docs/frontend/nextjs-framework.md](../frontend/nextjs-framework.md)
-- [ ] Install PrimeReact v9 + PrimeFlex + PrimeIcons + Zustand + TanStack Query + Zod/React Hook Form + SignalR client + `next-intl`
-- [ ] Create folder structure per [docs/frontend/folder-structure.md](../frontend/folder-structure.md): `/app/[locale]/...`, `/components`, `/features`, `/lib`, `/utils`, `/messages`
+- [ ] Initialize NextJS 16 (`npx create-next-app`) — see [colorly-web/docs/nextjs-framework.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/nextjs-framework.md)
+- [ ] Install shadcn/ui (Base UI) + Tailwind CSS v4 + Lucide + Zustand + TanStack Query + Zod/React Hook Form + SignalR client + `next-intl`
+- [ ] Create folder structure per [colorly-web/docs/folder-structure.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/folder-structure.md): `/app/[locale]/...`, `/components`, `/features`, `/lib`, `/utils`, `/messages`
 - [ ] Setup Axios interceptors for Entra External ID auth tokens
 - [ ] Environment variables (.env.local)
 
@@ -366,14 +366,14 @@ Moved to [docs/testing/testing-strategy.md](../testing/testing-strategy.md) — 
 ## Known Limitations & Future Work
 
 ### MVP Limitations
-1. **No offline editing** → offline *viewing* of cached recipes ships via the PWA service worker ([docs/frontend/mobile-pwa-strategy.md](../frontend/mobile-pwa-strategy.md)); full offline editing with sync-conflict resolution is future work
+1. **No offline editing** → offline *viewing* of cached recipes ships via the PWA service worker ([colorly-web/docs/mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mobile-pwa-strategy.md)); full offline editing with sync-conflict resolution is future work
 2. **Paint database is static** → Add admin panel to manually add new paints (Phase 2), fed through the batched import workflow ([workflows/database-seeding.md](../workflows/database-seeding.md))
 3. **No machine learning** → Future: train a model on user paint swatches to improve matching
 4. **No ARCore/ARKit** → Separate app (app #3: LoS validator)
 5. **No dilution scanner** → Separate app (app #4)
 
 ### Post-MVP Features
-- [ ] Native mobile app (React Native), if PWA gaps (push notifications, iOS Safari limitations) actually block users — see the revisit trigger in [docs/frontend/mobile-pwa-strategy.md](../frontend/mobile-pwa-strategy.md)
+- [ ] Native mobile app (React Native), if PWA gaps (push notifications, iOS Safari limitations) actually block users — see the revisit trigger in [colorly-web/docs/mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mobile-pwa-strategy.md)
 - [ ] Quantities in Existences ("I have 3 Leadbelchers") — MVP Existences records owned / not owned only
 - [ ] Shopping list generator ("Buy these paints for this recipe") — now easy to build on Existences: a recipe's ingredients minus the paints you own
 - [ ] Warhammer 40K faction integration (suggest recipes per army)
@@ -388,7 +388,7 @@ Moved to [docs/testing/testing-strategy.md](../testing/testing-strategy.md) — 
 
 - **Color Science:** [CIE 1976 L*a*b* Standard](https://en.wikipedia.org/wiki/CIELAB_color_space)
 - **ΔE Calculation:** [Delta E 76, 94, 2000 Comparison](https://www.colorwiki.com/wiki/Delta_E:_The_L*a*b*_Color_Difference)
-- **Canvas API:** [MDN CanvasRenderingContext2D.getImageData()](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/getImageData) — see [docs/frontend/camera-color-extraction.md](../frontend/camera-color-extraction.md) for why this replaced OpenCV.js
+- **Canvas API:** [MDN CanvasRenderingContext2D.getImageData()](https://developer.mozilla.org/en-US/docs/Web/API/CanvasRenderingContext2D/getImageData) — see [colorly-web/docs/camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md) for why this replaced OpenCV.js
 - **.NET 10:** [Microsoft Docs](https://learn.microsoft.com/en-us/dotnet/core/whats-new/dotnet-10)
 - **NextJS 16:** [Next.js Documentation](https://nextjs.org/docs)
 - **Dapper:** [Dapper GitHub](https://github.com/DapperLib/Dapper)
