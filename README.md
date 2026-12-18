@@ -23,6 +23,8 @@ az login
 
 Authorize again to get a token that carries the role. Details: [authentication-strategy.md](docs/auth/authentication-strategy.md#the-dev-tenant-as-built).
 
+Role changes and account deletion from the API go through Microsoft Graph. To try them, someone who may grant admin consent in the dev tenant runs `./scripts/setup-graph.sh` once: it creates the Graph app registration and puts its settings and a client secret in your user secrets. Without it those routes answer 503 and the rest works.
+
 ## Reading a code from a photo
 
 `POST /api/v1/paints/identify` reads text with Azure AI Document Intelligence. It needs the dev resource and your `az login` identity with the **Cognitive Services User** role on it; without them the route answers 503 and everything else works. Setup and the commands: [docs/devops/azure-dev-resources.md](docs/devops/azure-dev-resources.md).
