@@ -11,7 +11,7 @@ An Admin adds paints **one at a time or in bulk**:
 | How many | How | Details |
 |---|---|---|
 | One paint | `POST /api/v1/paints` (and `PUT /api/v1/paints/{id}` to edit), with the bottles of the paint if it has any | The diagram below |
-| Many paints | Upload a CSV to `POST /api/v1/admin/paints/imports`; each line is checked and imported on its own, and the import can be repeated safely | [database-seeding.md](database-seeding.md) |
+| Many paints | Upload a CSV to `POST /api/v1/admin/paints/imports`; each line is checked and imported on its own, and the import can be repeated safely | [database-seeding.md](database-seeding.md); an import can be cancelled and undone |
 
 Both need the `Admin` role.
 

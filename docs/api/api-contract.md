@@ -605,6 +605,42 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       404:
         description: No such import
 
+/api/v1/admin/paints/imports/{id}/cancel:
+  post:
+    summary: Cancel an import and undo it (Admin only)
+    description: >
+      Stops the batches still on the queue and rolls back what the import already did: paints it created
+      are deleted (or marked deleted when a user already saved one), and paints and bottles it changed go back
+      to how they were. Failed rows stay failed. Calling it again is harmless.
+    security:
+      - entraId: [access_as_user]
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    responses:
+      200:
+        description: What was undone
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                importId:
+                  type: integer
+                rolledBackRows:
+                  type: integer
+                  description: Rows that had imported and were undone
+                alreadyCancelled:
+                  type: boolean
+      400:
+        description: The id is not a positive integer
+      404:
+        description: No such import
+
 /api/v1/admin/users:
   get:
     summary: Search/list users (Admin only)
@@ -1047,13 +1083,16 @@ components:
           format: date-time
         status:
           type: string
-          enum: [Processing, Completed]
+          enum: [Processing, Completed, Cancelling, Cancelled]
         totalRows:
           type: integer
         succeeded:
           type: integer
         failed:
           type: integer
+        cancelledRows:
+          type: integer
+          description: Rows undone, or skipped, because the import was cancelled
         errors:
           type: array
           items:
