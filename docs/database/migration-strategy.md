@@ -102,7 +102,7 @@ database/
       R__fn_DeltaE2000.sql
 ```
 
-Note: paint search itself (`sp_SearchPaintsByBrand`, previously here) no longer exists as a stored procedure — that read path moved to Meilisearch entirely, see [../architecture/search-strategy.md](../architecture/search-strategy.md). Nothing under `repeatable/` needs to keep a paint-search procedure around for it.
+Note: text search is Meilisearch's job ([../architecture/search-strategy.md](../architecture/search-strategy.md)). The database's part is small: `sp_ListPaintSearchDocuments` (what to index), the `dbo.PaintMatchTableType` type (`V11`) and the `@UseMatches` / `@Matches` parameters of the three list procedures.
 
 Full schema (tables, ERD, DDL) lives in [schema.md](schema.md).
 

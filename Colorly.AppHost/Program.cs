@@ -19,19 +19,37 @@ var serviceBus = builder.AddAzureServiceBus("servicebus").RunAsEmulator();
 serviceBus.AddServiceBusQueue("catalog-import").WithProperties(queue => queue.MaxDeliveryCount = 10);
 var storage = builder.AddAzureStorage("storage").RunAsEmulator();
 
+// Typo-tolerant paint search. SQL Server stays the source of truth: if this container is down or empty the API
+// falls back to its SQL text filter, and `POST /api/v1/admin/search/reindex` (or the API's start-up) refills it.
+// The master key is generated once and kept in the AppHost's user secrets, so no key is committed.
+var searchKey = builder.AddParameter("meilisearch-master-key",
+    new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
+var search = builder.AddContainer("meilisearch", "getmeili/meilisearch", "v1.11")
+    .WithHttpEndpoint(targetPort: 7700, name: "http")
+    .WithVolume("colorly-meilisearch-data", "/meili_data")
+    .WithEnvironment("MEILI_MASTER_KEY", searchKey)
+    .WithEnvironment("MEILI_NO_ANALYTICS", "true")
+    .WithHttpHealthCheck("/health", endpointName: "http");
+
 // Needs Azure Functions Core Tools (`func`) on the PATH.
 builder.AddAzureFunctionsProject<Projects.Colorly_Functions>("functions")
     .WithHostStorage(storage)
     .WithReference(db)
     .WithReference(serviceBus)
+    .WithEnvironment("Meilisearch__Url", search.GetEndpoint("http"))
+    .WithEnvironment("Meilisearch__MasterKey", searchKey)
     .WaitFor(serviceBus)
+    .WaitFor(search)
     .WaitForCompletion(flyway);
 
 // The API starts after the migrations; the dashboard shows it healthy once it reaches the database.
 builder.AddProject<Projects.Colorly_Api>("api")
     .WithReference(db)
     .WithReference(serviceBus)
+    .WithEnvironment("Meilisearch__Url", search.GetEndpoint("http"))
+    .WithEnvironment("Meilisearch__MasterKey", searchKey)
     .WaitFor(serviceBus)
+    .WaitFor(search)
     .WaitForCompletion(flyway)
     .WithHttpHealthCheck("/health/ready")
     .WithUrlForEndpoint("http", url =>

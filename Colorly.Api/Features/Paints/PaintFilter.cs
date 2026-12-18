@@ -1,4 +1,6 @@
+using System.Data;
 using Colorly.Api.Common.Cqrs;
+using Colorly.Core.Search;
 using Dapper;
 using FluentValidation;
 
@@ -51,6 +53,34 @@ public abstract record PaintFilter : IQuery
         $"q={Clean(Q)?.ToLowerInvariant()}", $"c={Clean(Category)?.ToLowerInvariant()}", $"f={Clean(Finish)?.ToLowerInvariant()}",
         $"cf={ColorFamilies.Find(ColorFamily)?.ToLowerInvariant()}", $"d={Discontinued}", $"s={PaintSorts.ToCode(Sort)}",
         $"skip={Skip}", $"take={Take}");
+
+    /// <summary>
+    /// Settles what <see cref="Q"/> means for this request. With a search engine that finds paints, those paints (best match
+    /// first) go to the procedure and SQL applies every other filter; the plain LIKE stays off. When there is no engine, it is
+    /// down or it finds nothing (a word inside a name, such as "belcher" in Leadbelcher, is not a prefix), the procedure
+    /// keeps the LIKE it always had.
+    /// </summary>
+    protected async Task ApplyTextSearchAsync(DynamicParameters parameters, IPaintSearch search, int? brandId, string? brand, CancellationToken ct)
+    {
+        parameters.Add("UseMatches", false);
+        var text = Clean(Q);
+        if (text is null)
+            return;
+
+        var ids = await search.FindAsync(new PaintSearchRequest(text, brandId, Clean(brand), Clean(Category)), ct);
+        if (ids is not { Count: > 0 })
+            return;
+
+        var matches = new DataTable();
+        matches.Columns.Add("PaintId", typeof(int));
+        matches.Columns.Add("Rank", typeof(int));
+        for (var rank = 0; rank < ids.Count; rank++)
+            matches.Rows.Add(ids[rank], rank);
+
+        parameters.Add("Q", null);
+        parameters.Add("UseMatches", true);
+        parameters.Add("Matches", matches.AsTableValuedParameter("dbo.PaintMatchTableType"));
+    }
 
     public DynamicParameters ToParameters()
     {

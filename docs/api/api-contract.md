@@ -17,7 +17,7 @@ Moved out of the main MVP overview so API surface changes don't require touching
 
 ## Pagination
 
-Every `skip`/`take` pair below is a thin passthrough to database-level (or Meilisearch-level, for `/api/v1/paints`) paging — the API layer never fetches a full result set and slices it in memory. See ["Pagination" in schema.md](../database/schema.md#pagination-implemented-at-the-database-level-the-api-is-a-thin-passthrough) for why this is implemented as `OFFSET`/`FETCH` against an already-matching index rather than app-level slicing or cursor-based pagination.
+Every `skip`/`take` pair below is a thin passthrough to database-level paging — the API layer never fetches a full result set and slices it in memory. See ["Pagination" in schema.md](../database/schema.md#pagination-implemented-at-the-database-level-the-api-is-a-thin-passthrough) for why this is implemented as `OFFSET`/`FETCH` against an already-matching index rather than app-level slicing or cursor-based pagination.
 
 ## Caching of catalog reads
 
@@ -530,12 +530,25 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/admin/search/reindex:
   post:
     summary: Rebuild the Meilisearch paint index from the database (Admin only — recovery tool)
-    description: Reads every row from vw_ActivePaints and re-indexes it. See docs/architecture/search-strategy.md.
+    description: >
+      Empties the index and re-adds every active paint, then answers with how many it indexed. While it runs, text searches
+      use SQL. One call per 5 minutes. See docs/architecture/search-strategy.md.
     security:
       - entraId: [access_as_user]
     responses:
-      202:
-        description: Reindex started
+      200:
+        description: The index was rebuilt
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                indexed:
+                  type: integer
+      429:
+        description: Called again within 5 minutes
+      503:
+        description: Search is not configured, or the engine cannot be reached
 
 /api/v1/admin/paints/imports:
   post:
@@ -852,7 +865,11 @@ components:
     PaintTextFilter:
       name: q
       in: query
-      description: Part of a paint name or brand code, case ignored. "70.951", "70951" and "70 951" all find the same code. Wildcard characters are taken literally. Up to 64 characters; blank is no filter.
+      description: >
+        Words to look for in a paint's name (English or Spanish), brand, brand code or the code printed on a bottle, case ignored.
+        Typos in names are tolerated ("Leadbelchr" finds Leadbelcher) and every word has to match. "70.951", "70951" and "70 951" all find the same code, which tolerates no typos.
+        With the default sort the best match comes first. Without the search engine, or when it finds nothing, a plain "part of the name or code" match is used instead,
+        so "belcher" finds Leadbelcher. Wildcard characters are taken literally. Up to 64 characters; blank is no filter. See docs/architecture/search-strategy.md.
       schema:
         type: string
         maxLength: 64

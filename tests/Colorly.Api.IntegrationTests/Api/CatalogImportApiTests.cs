@@ -7,6 +7,7 @@ using Azure.Messaging.ServiceBus;
 using Colorly.Api.Features.Admin;
 using Colorly.Api.IntegrationTests.Database;
 using Colorly.Core;
+using Colorly.Core.Search;
 using Colorly.Functions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Data.SqlClient;
@@ -59,7 +60,7 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
     private Task<int> RunFunctionAsync(int timesPerMessage = 1) => ReceiveAsync(async message =>
     {
         await using var connection = new SqlConnection(_database.AppConnectionString);
-        var function = new ImportCatalogBatchFunction(connection, TimeProvider.System, NullLogger<ImportCatalogBatchFunction>.Instance);
+        var function = new ImportCatalogBatchFunction(connection, new NoPaintSearch(), TimeProvider.System, NullLogger<ImportCatalogBatchFunction>.Instance);
         for (var i = 0; i < timesPerMessage; i++)
             await function.Run(message, Ct);
     });

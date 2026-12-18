@@ -2,6 +2,7 @@ using System.Data;
 using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Results;
+using Colorly.Core.Search;
 using Dapper;
 
 namespace Colorly.Api.Features.Paints;
@@ -11,7 +12,7 @@ internal static class PaintWrites
 {
     private sealed record Written(string Outcome, int? PaintId);
 
-    public static async Task<Result<PaintWithPackagesDto>> SaveAsync(IDbConnection db, ICatalogCache cache, string procedure, DynamicParameters parameters, CancellationToken ct)
+    public static async Task<Result<PaintWithPackagesDto>> SaveAsync(IDbConnection db, ICatalogCache cache, IPaintSearch search, string procedure, DynamicParameters parameters, CancellationToken ct)
     {
         var written = await db.QuerySingleAsync<Written>(new CommandDefinition(
             procedure, parameters, commandType: CommandType.StoredProcedure, cancellationToken: ct));
@@ -21,6 +22,9 @@ internal static class PaintWrites
 
         // Explore pages and counts include this paint now (or no longer do).
         await cache.InvalidateAsync(ct);
+
+        // The index follows SQL Server, which already has the change. A failure here is logged, not returned.
+        await search.SyncAsync([written.PaintId!.Value], ct);
 
         var paint = await db.QuerySingleAsync<PaintWithPackagesDto>(new CommandDefinition(
             "sp_GetPaintById", new { written.PaintId }, commandType: CommandType.StoredProcedure, cancellationToken: ct));

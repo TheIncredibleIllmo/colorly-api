@@ -6,6 +6,7 @@ using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
+using Colorly.Core.Search;
 using Dapper;
 using FluentValidation;
 using Wolverine;
@@ -20,6 +21,16 @@ public sealed record ListFavoritePaintsQuery : PaintFilter
     public required string UserId { get; init; }
     public int? BrandId { get; init; }
     public bool? Owned { get; init; }
+
+    public async Task<DynamicParameters> ToParametersAsync(IPaintSearch search, CancellationToken ct)
+    {
+        var parameters = ToParameters();
+        await ApplyTextSearchAsync(parameters, search, BrandId, null, ct);
+        parameters.Add("UserId", UserId);
+        parameters.Add("BrandId", BrandId);
+        parameters.Add("Owned", Owned);
+        return parameters;
+    }
 }
 
 public sealed class ListFavoritePaintsValidator : PaintFilterValidator<ListFavoritePaintsQuery>
@@ -29,12 +40,9 @@ public sealed class ListFavoritePaintsValidator : PaintFilterValidator<ListFavor
 
 public static class ListFavoritePaintsHandler
 {
-    public static async Task<Result<PaginatedPaints>> Handle(ListFavoritePaintsQuery query, IDbConnection db, CancellationToken ct)
+    public static async Task<Result<PaginatedPaints>> Handle(ListFavoritePaintsQuery query, IDbConnection db, IPaintSearch search, CancellationToken ct)
     {
-        var parameters = query.ToParameters();
-        parameters.Add("UserId", query.UserId);
-        parameters.Add("BrandId", query.BrandId);
-        parameters.Add("Owned", query.Owned);
+        var parameters = await query.ToParametersAsync(search, ct);
         await using var results = await db.QueryMultipleAsync(new CommandDefinition(
             "sp_ListFavoritePaints", parameters,
             commandType: CommandType.StoredProcedure, cancellationToken: ct));

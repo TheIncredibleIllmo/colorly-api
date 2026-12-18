@@ -2,13 +2,14 @@ using System.Data;
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
 using Colorly.Core;
+using Colorly.Core.Search;
 using Microsoft.Azure.Functions.Worker;
 using Microsoft.Extensions.Logging;
 
 namespace Colorly.Functions;
 
 /// <summary>Consumes the catalog-import queue. A thrown exception sends the message back to be redelivered.</summary>
-public sealed class ImportCatalogBatchFunction(IDbConnection db, TimeProvider time, ILogger<ImportCatalogBatchFunction> logger)
+public sealed class ImportCatalogBatchFunction(IDbConnection db, IPaintSearch search, TimeProvider time, ILogger<ImportCatalogBatchFunction> logger)
 {
     [Function(nameof(ImportCatalogBatchFunction))]
     public Task Run(
@@ -18,6 +19,6 @@ public sealed class ImportCatalogBatchFunction(IDbConnection db, TimeProvider ti
         var batch = message.Body.ToObjectFromJson<ImportCatalogBatch>(JsonSerializerOptions.Web)!;
         var lastAttempt = message.DeliveryCount >= CatalogImportQueue.MaxDeliveries;
 
-        return CatalogImporter.ImportAsync(batch, lastAttempt, db, time, logger, ct);
+        return CatalogImporter.ImportAsync(batch, lastAttempt, db, search, time, logger, ct);
     }
 }

@@ -20,6 +20,9 @@ internal static class ApiFactory
         Action<IServiceCollection>? configureServices = null, IReadOnlyDictionary<string, string>? settings = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(host =>
         {
+            // No search engine unless a test gives one, whatever a developer has in user secrets. Settings below win.
+            host.UseSetting("Meilisearch:Url", "");
+            host.UseSetting("Meilisearch:BootstrapOnStart", "false");
             foreach (var (key, value) in settings ?? new Dictionary<string, string>())
                 host.UseSetting(key, value);
 
