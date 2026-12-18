@@ -4,13 +4,14 @@ Backend, database and infrastructure for Colorly. Full design index: [docs/READM
 
 Baseline: .NET 10 LTS / C# 14.
 
-**Current state:** the database, the Aspire AppHost, `Colorly.Api` (health, feature flags, brands and their categories; Explore (brands, categories, filtered and cached paint lists; the same filters on Favorites and Existences), view with equivalents, create and edit paints; camera color match; CSV catalog import; favorites and Existences; your own recipes and converting one to another brand; paint lookup by barcode or brand code and by photo; typo-tolerant text search on Meilisearch, with SQL as the fallback), `Colorly.Functions` (imports the queued catalog batches), `Colorly.Core` (rules both share) and integration tests exist. The API validates Entra External ID tokens (dev tenant) and guards Admin routes; no web sign-in yet. Running the AppHost needs Azure Functions Core Tools (`func`) and Docker (it also starts Meilisearch).
+**Current state:** the database, the Aspire AppHost, `Colorly.Api` (health, feature flags, brands and their categories; Explore (brands, categories, filtered and cached paint lists; the same filters on Favorites and Existences), view with equivalents, create and edit paints; camera color match; CSV catalog import; favorites and Existences; your own recipes and converting one to another brand; paint lookup by barcode or brand code and by photo; typo-tolerant text search on Meilisearch, with SQL as the fallback), `Colorly.Functions` (imports the queued catalog batches), `Colorly.Core` (rules both share), unit tests and integration tests exist. The API validates Entra External ID tokens (dev tenant) and guards Admin routes; no web sign-in yet. Running the AppHost needs Azure Functions Core Tools (`func`) and Docker (it also starts Meilisearch).
 
 ## Commands
 
 ```bash
 ./scripts/build.sh                      # restore, build with warnings as errors, format check
-./scripts/test.sh                       # tests; needs Docker, not the AppHost
+./scripts/test.sh                       # unit tests, then integration tests (these need Docker, not the AppHost)
+dotnet test --project tests/Colorly.Api.Tests   # the unit tests alone: fast, no Docker
 dotnet run --project Colorly.AppHost    # SQL Server, Flyway, Service Bus and storage emulators, Meilisearch, API, Functions
 ./scripts/migrate.sh                    # re-apply database changes while the AppHost runs
 ```
@@ -26,7 +27,7 @@ dotnet run --project Colorly.AppHost    # SQL Server, Flyway, Service Bus and st
 | Data access | Dapper and stored procedures, no EF Core | [schema](docs/database/schema.md) |
 | Migrations | Flyway; `database/` is the source of truth for SQL | [migration-strategy](docs/database/migration-strategy.md) |
 | Local orchestration | Aspire AppHost, no docker-compose | [dotnet-aspire](docs/architecture/dotnet-aspire.md) |
-| Tests | xUnit v3 on Microsoft.Testing.Platform; Testcontainers, not database mocks | [testing-strategy](docs/testing/testing-strategy.md) |
+| Tests | xUnit v3 on Microsoft.Testing.Platform; unit tests in `Colorly.Api.Tests`; Testcontainers, not database mocks, for integration | [testing-strategy](docs/testing/testing-strategy.md) |
 | CI/CD | Azure Pipelines | [ci-cd-strategy](docs/devops/ci-cd-strategy.md) |
 
 ## Rules
@@ -37,4 +38,6 @@ dotnet run --project Colorly.AppHost    # SQL Server, Flyway, Service Bus and st
 - Never edit a merged versioned (`V`) migration; add a new one. Functions, views and procedures are repeatable (`R__`).
 - Package versions go only in `Directory.Packages.props`.
 - Every Admin-only route implements `IAdminEndpoint`, which requires the Admin role. Routes for the caller's own data implement `IUserEndpoint`, which requires sign-in; take the user id from the token (`user.UserId()`), never from the request.
+- Every new validator and every pure helper gets a unit test in `tests/Colorly.Api.Tests`; every new route gets an integration test.
+- No unused `using` directives (build warning IDE0005). The `.claude/` folder has the rules, skills, agents and hooks for this repo.
 - Flow `CancellationToken` from the endpoint; use `TimeProvider`, not `DateTime.UtcNow`.

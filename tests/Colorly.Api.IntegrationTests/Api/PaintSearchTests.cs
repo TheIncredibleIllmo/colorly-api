@@ -9,7 +9,6 @@ using Colorly.Api.IntegrationTests.Database;
 using Colorly.Core;
 using Colorly.Core.Search;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Colorly.Api.IntegrationTests.Api;

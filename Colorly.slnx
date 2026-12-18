@@ -3,5 +3,6 @@
   <Project Path="Colorly.Core/Colorly.Core.csproj" />
   <Project Path="Colorly.Functions/Colorly.Functions.csproj" />
   <Project Path="Colorly.AppHost/Colorly.AppHost.csproj" />
+  <Project Path="tests/Colorly.Api.Tests/Colorly.Api.Tests.csproj" />
   <Project Path="tests/Colorly.Api.IntegrationTests/Colorly.Api.IntegrationTests.csproj" />
 </Solution>

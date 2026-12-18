@@ -1,11 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Ocr;
 using Colorly.Api.Features.Paints;
 using Colorly.Api.IntegrationTests.Database;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Colorly.Api.IntegrationTests.Api;
