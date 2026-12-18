@@ -18,7 +18,7 @@ public sealed class GetCatalogImportValidator : AbstractValidator<GetCatalogImpo
 public sealed record CatalogImportError(int RowNumber, string? BrandName, string? PaintName, string Error);
 
 public sealed record CatalogImportDto(
-    int Id, string FileName, DateTime CreatedAt, string Status, int TotalRows, int Succeeded, int Failed,
+    int Id, string FileName, DateTime CreatedAt, string Status, int TotalRows, int Succeeded, int Failed, int CancelledRows,
     IReadOnlyList<CatalogImportError> Errors);
 
 public static class GetCatalogImportHandler
@@ -31,6 +31,8 @@ public static class GetCatalogImportHandler
         public int TotalRows { get; init; }
         public int Succeeded { get; init; }
         public int Failed { get; init; }
+        public int CancelledRows { get; init; }
+        public DateTime? CancelledAt { get; init; }
     }
 
     private sealed record FailedRow
@@ -39,6 +41,15 @@ public static class GetCatalogImportHandler
         public string? BrandName { get; init; }
         public string? PaintName { get; init; }
         public string Error { get; init; } = "";
+    }
+
+    /// <summary>Processing, then Completed; after a cancel, Cancelling until every row has reported, then Cancelled.</summary>
+    private static string Status(Summary summary)
+    {
+        var finished = summary.Succeeded + summary.Failed + summary.CancelledRows >= summary.TotalRows;
+        return summary.CancelledAt is null
+            ? finished ? "Completed" : "Processing"
+            : finished ? "Cancelled" : "Cancelling";
     }
 
     public static async Task<Result<CatalogImportDto>> Handle(GetCatalogImportQuery query, IDbConnection db, CancellationToken ct)
@@ -58,10 +69,11 @@ public static class GetCatalogImportHandler
             summary.Id,
             summary.FileName,
             DateTime.SpecifyKind(summary.CreatedAt, DateTimeKind.Utc), // stored as UTC
-            summary.Succeeded + summary.Failed >= summary.TotalRows ? "Completed" : "Processing",
+            Status(summary),
             summary.TotalRows,
             summary.Succeeded,
             summary.Failed,
+            summary.CancelledRows,
             errors));
     }
 }

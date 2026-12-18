@@ -29,10 +29,11 @@ public static class CatalogImporter
         foreach (var row in batch.Rows)
         {
             string? error;
+            var cancelled = false;
             try
             {
                 int? paintId;
-                (error, paintId) = await ImportRowAsync(row, brands, validator, db, ct);
+                (error, paintId, cancelled) = await ImportRowAsync(batch.ImportId, row, brands, validator, db, ct);
                 if (paintId is { } id)
                     imported.Add(id);
             }
@@ -49,7 +50,7 @@ public static class CatalogImporter
 
             await db.ExecuteAsync(new CommandDefinition(
                 "sp_SaveCatalogImportRow",
-                new { batch.ImportId, row.RowNumber, BrandName = row.Brand, PaintName = row.Name, Error = Shorten(error) },
+                new { batch.ImportId, row.RowNumber, BrandName = row.Brand, PaintName = row.Name, Error = Shorten(error), Cancelled = cancelled },
                 commandType: CommandType.StoredProcedure, cancellationToken: ct));
         }
 
@@ -57,22 +58,25 @@ public static class CatalogImporter
         await search.SyncAsync(imported, ct);
     }
 
-    /// <returns>Why the line was rejected, or null and the paint's id when it was imported.</returns>
-    private static async Task<(string? Error, int? PaintId)> ImportRowAsync(
-        CatalogRow row, Dictionary<string, int> brands, CatalogPaintValidator validator, IDbConnection db, CancellationToken ct)
+    /// <returns>
+    /// Why the line was rejected, or null and the paint's id when it was imported. Cancelled is true when an Admin cancelled
+    /// the import: the line is skipped, which is neither an error nor an import.
+    /// </returns>
+    private static async Task<(string? Error, int? PaintId, bool Cancelled)> ImportRowAsync(
+        int importId, CatalogRow row, Dictionary<string, int> brands, CatalogPaintValidator validator, IDbConnection db, CancellationToken ct)
     {
         if (!brands.TryGetValue(row.Brand, out var brandId))
-            return ($"Unknown brand '{row.Brand}'.", null);
+            return ($"Unknown brand '{row.Brand}'.", null, false);
 
         // A color is RGB or hex, or none at all (a varnish or a medium); a half-filled one is caught by the validator.
         if (!TryOptionalNumber(row.RgbR, out var r) || !TryOptionalNumber(row.RgbG, out var g) || !TryOptionalNumber(row.RgbB, out var b))
-            return ("rgbR, rgbG and rgbB must be whole numbers.", null);
+            return ("rgbR, rgbG and rgbB must be whole numbers.", null, false);
 
         int? year = null;
         if (row.ReleasedYear.Length > 0)
         {
             if (!TryNumber(row.ReleasedYear, out var parsed))
-                return ("releasedYear must be a whole number.", null);
+                return ("releasedYear must be a whole number.", null, false);
             year = parsed;
         }
 
@@ -80,7 +84,7 @@ public static class CatalogImporter
         if (row.VolumeMl.Length > 0)
         {
             if (!decimal.TryParse(row.VolumeMl, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var parsed))
-                return ("volumeMl must be a number such as 17 or 17.5.", null);
+                return ("volumeMl must be a number such as 17 or 17.5.", null, false);
             volume = parsed;
         }
 
@@ -104,7 +108,7 @@ public static class CatalogImporter
         // Checked here because procedure parameters cut long text silently.
         var validation = validator.Validate(paint);
         if (!validation.IsValid)
-            return (string.Join(" ", validation.Errors.Select(failure => failure.ErrorMessage)), null);
+            return (string.Join(" ", validation.Errors.Select(failure => failure.ErrorMessage)), null, false);
 
         // The file's barcode wins. Without one, Vallejo's own formula fills it, from the code printed on this bottle.
         var barcode = PaintFields.NormalizedBarcode(package.Barcode);
@@ -120,9 +124,12 @@ public static class CatalogImporter
         parameters.Add("PackageCode", PaintFields.Blank(package.PackageCode));
         parameters.Add("Barcode", barcode);
         parameters.Add("BarcodeDerived", derived);
-        var paintId = await db.QuerySingleAsync<int>(new CommandDefinition(
+        parameters.Add("ImportId", importId);
+        parameters.Add("RowNumber", row.RowNumber);
+        var paintId = await db.QuerySingleAsync<int?>(new CommandDefinition(
             "sp_UpsertPaint", parameters, commandType: CommandType.StoredProcedure, cancellationToken: ct));
-        return (null, paintId);
+        // No id: the import was cancelled and the procedure did nothing for this line.
+        return paintId is null ? (null, null, true) : (null, paintId, false);
     }
 
     private static bool TryNumber(string text, out int value) =>

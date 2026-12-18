@@ -308,4 +308,61 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    private Task<HttpResponseMessage> CancelAsync(int id) =>
+        _client.PostAsync($"/api/v1/admin/paints/imports/{id}/cancel", null, Ct);
+
+    [Fact]
+    public async Task Cancelling_a_finished_import_undoes_it_and_the_status_says_so()
+    {
+        var started = await StartAsync(Header + "Vallejo,White,70.951,,255,255,255,,\nVallejo,Black,70.950,,0,0,0,,\nNobody,Blue,,,0,0,255,,");
+        await RunFunctionAsync();
+        Assert.Equal(2, Count("Paints"));
+
+        using var response = await CancelAsync(started.ImportId);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var cancelled = (await response.Content.ReadFromJsonAsync<CatalogImportCancelled>(Ct))!;
+        Assert.Equal((started.ImportId, 2, false), (cancelled.ImportId, cancelled.RolledBackRows, cancelled.AlreadyCancelled));
+        Assert.Equal(0, Count("Paints"));
+
+        var import = (await GetImportAsync(started.ImportId))!;
+        Assert.Equal("Cancelled", import.Status);
+        Assert.Equal((3, 0, 1, 2), (import.TotalRows, import.Succeeded, import.Failed, import.CancelledRows));
+        Assert.Equal([4], import.Errors.Select(error => error.RowNumber)); // only the real failure is listed
+    }
+
+    [Fact]
+    public async Task Batches_still_on_the_queue_when_the_import_is_cancelled_import_nothing()
+    {
+        var started = await StartAsync(Header + "Vallejo,White,70.951,,255,255,255,,\nVallejo,Black,70.950,,0,0,0,,");
+
+        using var response = await CancelAsync(started.ImportId);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Cancelling", (await GetImportAsync(started.ImportId))!.Status); // no row has reported yet
+
+        await RunFunctionAsync();
+
+        Assert.Equal(0, Count("Paints"));
+        var import = (await GetImportAsync(started.ImportId))!;
+        Assert.Equal(("Cancelled", 0, 0, 2), (import.Status, import.Succeeded, import.Failed, import.CancelledRows));
+    }
+
+    [Fact]
+    public async Task Cancelling_twice_answers_ok_and_an_unknown_or_invalid_id_is_rejected()
+    {
+        var started = await StartAsync(Header + "Vallejo,White,70.951,,255,255,255,,");
+        await RunFunctionAsync();
+        (await CancelAsync(started.ImportId)).Dispose();
+
+        using var again = await CancelAsync(started.ImportId);
+        var second = (await again.Content.ReadFromJsonAsync<CatalogImportCancelled>(Ct))!;
+        Assert.True(second.AlreadyCancelled);
+        Assert.Equal(1, second.RolledBackRows);
+
+        using var unknown = await CancelAsync(99999);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        using var invalid = await CancelAsync(0);
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+    }
 }

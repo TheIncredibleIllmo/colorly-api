@@ -1237,6 +1237,22 @@ CREATE TABLE [dbo].[CatalogImportRows] (
 );
 ```
 
+Cancelling an import (`V13__cancel_catalog_import.sql`) adds `CatalogImports.CancelledAt` and `CancelledBy`, `CatalogImportRows.Cancelled`, and an undo log with one row per imported line: the paint and bottle as they were before it (JSON, NULL when the line created them). The first before-image wins, so a retried line never replaces it.
+
+```sql
+CREATE TABLE [dbo].[CatalogImportChanges] (
+    [ImportId] INT NOT NULL,
+    [RowNumber] INT NOT NULL,
+    [PaintId] INT NOT NULL,
+    [PaintCreated] BIT NOT NULL,
+    [PaintBefore] NVARCHAR(MAX) NULL,       -- JSON of the paint row before the line
+    [PackageId] INT NULL,
+    [PackageCreated] BIT NOT NULL,
+    [PackageBefore] NVARCHAR(MAX) NULL,
+    PRIMARY KEY ([ImportId], [RowNumber])
+);
+```
+
 ```sql
 -- database/repeatable/StoredProcedures/R__sp_CreateCatalogImport.sql
 CREATE OR ALTER PROCEDURE [dbo].[sp_CreateCatalogImport]

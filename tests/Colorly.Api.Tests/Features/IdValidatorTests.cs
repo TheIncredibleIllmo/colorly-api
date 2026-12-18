@@ -52,8 +52,11 @@ public class IdValidatorTests
     }
 
     [Fact]
-    public void Catalog_import_ids() =>
+    public void Catalog_import_ids()
+    {
         Check(new GetCatalogImportValidator(), id => new GetCatalogImportQuery(id), "id");
+        Check(new CancelCatalogImportValidator(), id => new CancelCatalogImportCommand(id, "admin"), "id");
+    }
 
     [Theory]
     [InlineData(0)]

@@ -81,6 +81,8 @@ Vallejo,Black Primer,70.602,,0,0,0,Matt,,Surface Primer,250,74.602
 
 The import is `Completed` when succeeded + failed equals the total. If it stays `Processing`, check the queue's dead-letter queue.
 
+**Cancelling:** `POST /api/v1/admin/paints/imports/{id}/cancel` stops the import and undoes it. While it runs, each row's change is written to an undo log (`CatalogImportChanges`) with how the paint and bottle looked before. The cancel marks the import cancelled, then restores from that log: paints and bottles the import created are deleted, ones it changed go back to their first stored state, and a created paint a user has already saved (favorite, Existences, recipe or equivalency) is only marked deleted. Batches still on the queue find the import cancelled and change nothing. Rows that failed stay failed; every other row counts as `cancelledRows`. The status reads `Cancelling` until every row has reported, then `Cancelled`. Cancelling twice is harmless. The search index is updated for every paint touched.
+
 ## Where the code is
 
 | Part | File |
