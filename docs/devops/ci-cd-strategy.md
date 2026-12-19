@@ -27,7 +27,7 @@ Each repo's `ci` pipeline mirrors the local commands in `scripts/test.sh` and `s
 - **API**: `scripts/build.sh` (restore, build with warnings as errors, `dotnet format --verify-no-changes`) and `scripts/test.sh` (every test project that exists, currently `Colorly.Api.IntegrationTests`), TRX results published to the PR.
 - **Web**: `npm run lint`, `npm run typecheck`, `npm run test` (Vitest), `npm run build` (a production build catches errors lint and unit tests miss).
 - The API's database integration tests **are** in the PR check: they need only Docker, which Microsoft-hosted Ubuntu agents have. Playwright E2E is not, because it needs a deployed environment; it runs against `dev` after the dev deploy.
-- The check must pass and the branch must be up to date with `main` before GitHub allows the merge ([branch-protection-and-approvals.md](branch-protection-and-approvals.md)).
+- The check must pass, and the branch must have no conflicts with `main`, before GitHub allows the merge. The branch does not have to be up to date with `main`: Azure runs one build at a time, and that rule made every merge re-queue every other PR ([branch-protection-and-approvals.md](branch-protection-and-approvals.md)).
 
 ## API CD stages
 
