@@ -60,6 +60,20 @@ public sealed class FavoritesTests(DatabaseFixture database) : DatabaseTest(data
     }
 
     [Fact]
+    public async Task A_favorite_says_whether_it_is_also_in_your_Existences()
+    {
+        await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_red}");
+        await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_blue}");
+        await SendAsync(_alice, HttpMethod.Put, $"/api/v1/users/me/inventory/{_blue}");
+
+        var items = (await ListAsync(_alice, "?sort=name"))!.Items;
+
+        Assert.Equal(["Blue", "Red"], items.Select(item => item.Name));
+        Assert.Equal<bool?[]>([true, false], [.. items.Select(item => item.InExistences)]);
+        Assert.All(items, item => Assert.True(item.IsFavorite));
+    }
+
+    [Fact]
     public async Task Adding_and_removing_twice_is_fine()
     {
         await SendAsync(_alice, HttpMethod.Put, $"{Route}/{_red}");
