@@ -135,4 +135,6 @@ builder.Services.AddCors(options =>
 });
 ```
 
+**Testing on a phone:** a phone reaches the local API and web app through a Microsoft Dev Tunnel. Its web address is a new origin, so it goes in the Development user secrets, never in `appsettings`: `dotnet user-secrets set "Cors:AllowedOrigins:0" "https://<tunnel-id>-3000.<region>.devtunnels.ms" --project Colorly.Api`, then restart the AppHost. `http://localhost:3000` is already allowed in Development, so it needs no secret. The steps and the undo are in [colorly-web testing-on-a-phone.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/testing-on-a-phone.md).
+
 There is no wildcard origin: PR preview deployments were a Vercel feature and the web app is hosted on Azure with fixed hostnames, so the allowlist is short and **environment-specific**, read from configuration: the Production API allows only `https://www.<domain>`; the Development API allows `https://dev.<domain>` and `http://localhost:3000`. `<domain>` is the GoDaddy domain; replace it when the domain is decided. Origin values must match exactly (scheme, host, no trailing slash), and API and web are same-site (`api.<domain>` and `www.<domain>`).
