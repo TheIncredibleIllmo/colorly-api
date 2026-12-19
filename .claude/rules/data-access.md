@@ -1,7 +1,7 @@
 ---
 paths:
-  - "Colorly.Api/**/*.cs"
-  - "Colorly.Core/**/*.cs"
+  - "Colorlyb.Api/**/*.cs"
+  - "Colorlyb.Core/**/*.cs"
   - "database/**/*.sql"
 ---
 

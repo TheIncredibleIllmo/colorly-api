@@ -4,7 +4,7 @@ set -euo pipefail
 email="${1:?usage: ./scripts/grant-admin.sh <email the user signed up with>}"
 cd "$(dirname "$0")/.."
 
-secrets=$(dotnet user-secrets list --project Colorly.Api)
+secrets=$(dotnet user-secrets list --project Colorlyb.Api)
 setting() {
     local value
     value=$(sed -n "s/^Entra:$1 = //p" <<<"$secrets")

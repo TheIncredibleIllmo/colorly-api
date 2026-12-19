@@ -27,7 +27,7 @@ sequenceDiagram
 
 > **Current implementation:** built as drawn, and run locally by the AppHost. A batch is at most 100 rows or 192 KB. The local emulator keeps nothing across restarts, so an import that is unfinished when the AppHost stops stays `Processing`. Upload the file again, which updates rather than duplicates. Both import routes need the `Admin` role, and an import is recorded under the Admin who uploaded it.
 
-**Search:** each batch updates the search index with the paints it saved ([search-strategy.md](../architecture/search-strategy.md)); if the engine is down the batch still succeeds and an Admin reindexes later. **Not built yet:** a live progress bar ([realtime-signalr.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/realtime-signalr.md)). [Equivalent paints](camera-color-match.md) are worked out later, when a user asks.
+**Search:** each batch updates the search index with the paints it saved ([search-strategy.md](../architecture/search-strategy.md)); if the engine is down the batch still succeeds and an Admin reindexes later. **Not built yet:** a live progress bar ([realtime-signalr.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/realtime-signalr.md)). [Equivalent paints](camera-color-match.md) are worked out later, when a user asks.
 
 ## CSV format
 
@@ -48,7 +48,7 @@ UTF-8 (a leading byte order mark is fine), at most 5 MB, first line is the heade
 
 Brands are seeded by a migration; the import never creates one.
 
-**The chart extractor** (the `colorly-extractor` repo, which reads Vallejo's PDF charts) writes `brand,category,brandCode,name,nameEs,hex`, one CSV per range and a master `vallejo_all.csv`. It writes no barcode: for Vallejo the import works the barcode out from the code, and says so (below).
+**The chart extractor** (the `colorlyb-extractor` repo, which reads Vallejo's PDF charts) writes `brand,category,brandCode,name,nameEs,hex`, one CSV per range and a master `vallejo_all.csv`. It writes no barcode: for Vallejo the import works the barcode out from the code, and says so (below).
 
 ### One line per bottle
 
@@ -89,10 +89,10 @@ The import is `Completed` when succeeded + failed equals the total. If it stays 
 
 | Part | File |
 |---|---|
-| Upload endpoint and batching | `Colorly.Api/Features/Admin/StartCatalogImport.cs`, `CatalogCsv.cs` |
-| Queue message and retry limit (10 deliveries) | `Colorly.Core/CatalogImportMessages.cs` |
-| Row rules and import | `Colorly.Core/CatalogImporter.cs`, `PaintFields.cs` |
-| Vallejo's barcode formula | `Colorly.Core/VallejoBarcodes.cs` |
-| Queue consumer | `Colorly.Functions/ImportCatalogBatchFunction.cs` |
+| Upload endpoint and batching | `Colorlyb.Api/Features/Admin/StartCatalogImport.cs`, `CatalogCsv.cs` |
+| Queue message and retry limit (10 deliveries) | `Colorlyb.Core/CatalogImportMessages.cs` |
+| Row rules and import | `Colorlyb.Core/CatalogImporter.cs`, `PaintFields.cs` |
+| Vallejo's barcode formula | `Colorlyb.Core/VallejoBarcodes.cs` |
+| Queue consumer | `Colorlyb.Functions/ImportCatalogBatchFunction.cs` |
 
 `sp_UpsertPaint` (SQL in [schema.md](../database/schema.md#catalog-brands-paint-reads-and-import)) matches an existing paint on **brand + normalized brand code** when the row has a code (else brand + category + name, and a row with no category only meets paints with none), updates it instead of duplicating it, restores it if it was soft-deleted, and fills `BrandCode`, and adds or updates the line's bottle in `PaintPackages` (size, printed code, barcode), which the [Existences scanner](../architecture/existences.md) needs.

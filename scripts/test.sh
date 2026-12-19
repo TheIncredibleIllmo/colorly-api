@@ -3,5 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-dotnet test --project tests/Colorly.Api.Tests --configuration Release "$@"
-dotnet test --project tests/Colorly.Api.IntegrationTests --configuration Release "$@"
+dotnet test --project tests/Colorlyb.Api.Tests --configuration Release "$@"
+dotnet test --project tests/Colorlyb.Api.IntegrationTests --configuration Release "$@"

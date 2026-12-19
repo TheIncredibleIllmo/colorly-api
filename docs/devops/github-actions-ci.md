@@ -1,6 +1,6 @@
 # GitHub Actions: Build + Test Status Checks (superseded)
 
-**Status: superseded and not adopted.** An earlier revision added a GitHub Actions workflow (`.github/workflows/ci.yml`) to each repo so GitHub's branch protection could require a native build + unit-test check. The decision changed: **Azure Pipelines is the single CI/CD engine**, and its PR-validation pipeline (`colorly-api-ci`, `colorly-web-ci`) runs on every pull request and is the required status check.
+**Status: superseded and not adopted.** An earlier revision added a GitHub Actions workflow (`.github/workflows/ci.yml`) to each repo so GitHub's branch protection could require a native build + unit-test check. The decision changed: **Azure Pipelines is the single CI/CD engine**, and its PR-validation pipeline (`colorlyb-api-ci`, `colorlyb-web-ci`) runs on every pull request and is the required status check.
 
 Why the change:
 

@@ -31,7 +31,7 @@ SignalR, Document Intelligence and the third-party API are deliberately excluded
 ```csharp
 // Program.cs
 builder.Services.AddHealthChecks()
-    .AddSqlServer(builder.Configuration.GetConnectionString("ColorlyDb")!, tags: ["ready"])
+    .AddSqlServer(builder.Configuration.GetConnectionString("ColorlybDb")!, tags: ["ready"])
     .AddRedis(builder.Configuration.GetConnectionString("cache")!, tags: ["ready"])
     .AddAzureServiceBusQueue(
         builder.Configuration["ServiceBus:ConnectionString"]!,
@@ -40,7 +40,7 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
-app.MapHealthEndpoints(); // Colorly.Api/Features/System/Health.cs maps /health/live and /health/ready
+app.MapHealthEndpoints(); // Colorlyb.Api/Features/System/Health.cs maps /health/live and /health/ready
 ```
 
 ## .NET Aspire integration

@@ -5,7 +5,7 @@ Unchanged from the original MVP doc — moved here so diagrams live in one place
 ```mermaid
 graph TB
     User["👤 Painter User"]
-    PaintApp["🎨 Colorly<br/>(Web App / PWA)"]
+    PaintApp["🎨 Colorlyb<br/>(Web App / PWA)"]
     BackendAPI["⚙️ .NET 10 Backend<br/>(REST API)"]
     DB["💾 SQL Server<br/>(Paint Database)"]
     DocIntel["🤖 Azure AI Document Intelligence<br/>(OCR of paint brand codes)"]
@@ -18,6 +18,6 @@ graph TB
     BackendAPI -->|Calls| ExternalAPI
 ```
 
-The only change from the original: "Web App" is annotated "Web App / PWA" — see [colorly-web/docs/mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mobile-pwa-strategy.md).
+The only change from the original: "Web App" is annotated "Web App / PWA" — see [colorlyb-web/docs/mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/mobile-pwa-strategy.md).
 
 The label-OCR box, marked "Future" in the original doc, is now real: the Existences scanner reads printed brand codes through Azure AI Document Intelligence (see [existences.md](../architecture/existences.md)). Azure AI Vision's Image Analysis OCR was not used because it retires on 25 September 2028.

@@ -4,7 +4,7 @@ Companion to [terraform-strategy.md](terraform-strategy.md)'s Secrets section (w
 
 ## One Key Vault per environment
 
-Two environments, two vaults — `colorly-kv-dev` and `colorly-kv-prod` — each provisioned by the same `key-vault` Terraform module (see [terraform-strategy.md](terraform-strategy.md#module-layout)), instantiated once per `environments/{dev,prod}` folder (see [../devops/environments.md](../devops/environments.md)). No secret is ever shared across environments; a prod database connection string cannot leak into a dev deploy or a developer's laptop because it's never in the dev vault to begin with.
+Two environments, two vaults — `colorlyb-kv-dev` and `colorlyb-kv-prod` — each provisioned by the same `key-vault` Terraform module (see [terraform-strategy.md](terraform-strategy.md#module-layout)), instantiated once per `environments/{dev,prod}` folder (see [../devops/environments.md](../devops/environments.md)). No secret is ever shared across environments; a prod database connection string cannot leak into a dev deploy or a developer's laptop because it's never in the dev vault to begin with.
 
 ## Runtime consumption: the API reads Key Vault directly
 
@@ -42,17 +42,17 @@ The rule on a laptop: **shared non-sensitive defaults come from `appsettings.jso
 | Tenant and resource identifiers | .NET User Secrets | `Entra:TenantId`, `Entra:ClientId` |
 | Connection strings for local containers | Injected by the .NET Aspire AppHost | SQL Server, Redis, Service Bus emulator, Azurite |
 | Secrets, only for the Azure-backed feature you're working on | .NET User Secrets | Entra client secret, SignalR connection string |
-| Shared dev secrets, opt-in | `colorly-kv-dev`, after setting `KeyVaultUri` | The same secrets, without copying them by hand |
+| Shared dev secrets, opt-in | `colorlyb-kv-dev`, after setting `KeyVaultUri` | The same secrets, without copying them by hand |
 
 An integration with no configuration is switched off (no Azure Monitor exporter, no Azure SignalR, no OCR, no sign-in), not replaced by a fake. Each registration checks for its own setting.
 
 ```bash
-cd Colorly.Api
-dotnet user-secrets init                                  # once per project; Colorly.Api already has its id
+cd Colorlyb.Api
+dotnet user-secrets init                                  # once per project; Colorlyb.Api already has its id
 dotnet user-secrets set "Authentication:ClientSecret" "<value>"
 
 # opt in to the shared dev vault (needs `az login`)
-dotnet user-secrets set "KeyVaultUri" "https://colorly-kv-dev.vault.azure.net/"
+dotnet user-secrets set "KeyVaultUri" "https://colorlyb-kv-dev.vault.azure.net/"
 ```
 
 User secrets are written to `~/.microsoft/usersecrets/<UserSecretsId>/secrets.json`, **outside the repo**. VS Code users can open the file with right-click → **Manage User Secrets** (C# Dev Kit). With the vault on, a vault value beats a same-named user secret, because the vault provider is added later; to make a personal override win, call `builder.Configuration.AddUserSecrets<Program>()` again after `AddAzureKeyVault` in `Development` only.
@@ -76,11 +76,11 @@ Set `AZURE_TOKEN_CREDENTIALS=dev` in the API's `launchSettings.json` (Developmen
 
 Access is granted per person, not by sharing a secret:
 
-- Developers get the **Key Vault Secrets User** role (read-only) on **`colorly-kv-dev` only**, assigned through an Entra group managed in Terraform. They have no access to `colorly-kv-prod`, and no one writes secrets from a laptop. Terraform and the pipeline do.
+- Developers get the **Key Vault Secrets User** role (read-only) on **`colorlyb-kv-dev` only**, assigned through an Entra group managed in Terraform. They have no access to `colorlyb-kv-prod`, and no one writes secrets from a laptop. Terraform and the pipeline do.
 - Rotating or revoking someone's access is removing them from the group. There is no shared password or file to chase.
 - Emulator connection strings (SQL Server, Redis, Service Bus emulator, Azurite) are still injected by the .NET Aspire AppHost ([dotnet-aspire.md](../architecture/dotnet-aspire.md)) and are not secrets.
 
-**Automated tests do not touch Azure.** Unit tests and `Colorly.Api.IntegrationTests` (Testcontainers, run in CI on agents with no developer identity) use test doubles for Key Vault-backed settings, SignalR, and the auth scheme. Those fakes exist in test projects only, never in the running application.
+**Automated tests do not touch Azure.** Unit tests and `Colorlyb.Api.IntegrationTests` (Testcontainers, run in CI on agents with no developer identity) use test doubles for Key Vault-backed settings, SignalR, and the auth scheme. Those fakes exist in test projects only, never in the running application.
 
 ## Summary: where each secret lives
 

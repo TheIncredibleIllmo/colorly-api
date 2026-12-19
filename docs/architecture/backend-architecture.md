@@ -48,11 +48,11 @@ The original MVP doc used a straight layered architecture: `Minimal API → Serv
 
 ## Folder structure
 
-> **Separate folder, separate repo.** The application structure must be handled as two separate folders backed by two separate GitHub repos, not a monorepo. This backend tree lives in its own folder and its own repo, **`colorly-api`**. The frontend lives in **`colorly-web`**, with its own folder and its own repo (see [colorly-web/docs/folder-structure.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/folder-structure.md)). Nothing in the backend tree may reference frontend files by relative path, and the reverse also holds. See [dev-environment-standards.md](../devops/dev-environment-standards.md#repository-split-two-github-repos-not-a-monorepo) for the full rationale.
+> **Separate folder, separate repo.** The application structure must be handled as two separate folders backed by two separate GitHub repos, not a monorepo. This backend tree lives in its own folder and its own repo, **`colorlyb-api`**. The frontend lives in **`colorlyb-web`**, with its own folder and its own repo (see [colorlyb-web/docs/folder-structure.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/folder-structure.md)). Nothing in the backend tree may reference frontend files by relative path, and the reverse also holds. See [dev-environment-standards.md](../devops/dev-environment-standards.md#repository-split-two-github-repos-not-a-monorepo) for the full rationale.
 
 ```
-colorly-api/
-  Colorly.Api/
+colorlyb-api/
+  Colorlyb.Api/
     Features/
       Paints/
         SearchPaints.cs        # Query + Handler + Endpoint — no validator needed, all inputs are optional filters
@@ -105,7 +105,7 @@ colorly-api/
       ErrorHandling/         # GlobalExceptionHandler (IExceptionHandler) — catches what Result doesn't
       Identity/              # UserProvisioningMiddleware — creates the Users row on first sign-in, refreshes Email; see docs/auth/authentication-strategy.md
     Program.cs
-  Colorly.ServiceDefaults/   # AddColorlyTelemetry(): OpenTelemetry for the API and the Functions worker; see docs/observability/telemetry-strategy.md
+  Colorlyb.ServiceDefaults/   # AddColorlybTelemetry(): OpenTelemetry for the API and the Functions worker; see docs/observability/telemetry-strategy.md
 ```
 
 Each feature file is a **vertical slice**: it owns its request/response shape, its validation rules, its handler, and its own endpoint route registration, all in one place — no jumping between four files to read one use case end to end. Nothing outside `Common/` is shared by default — that's the point. A developer working on `ConvertRecipe.cs` never has to open a shared `RecipeService.cs` that also contains `CreateRecipe` and `UpdateRecipe` logic; the slice is the unit of change, review, and (mostly) testing.
@@ -126,7 +126,7 @@ A command record declares `: ICommand`, a query record `: IQuery`; neither affec
 
 - One handler per message, in the same file as the message.
 - Handlers are `public static class {UseCase}Handler` with `public static async Task<Result<T>> Handle(TMessage message, <services...>, CancellationToken ct)`. Static handlers avoid allocations and make dependencies explicit as parameters; the endpoint lambda declares the same services and Minimal APIs resolve them from DI per request.
-- A handler **returns `Result` / `Result<T>`** and is called only by its endpoint. A handler does not call another slice's handler. Messages that go out to a queue (see [messaging.md](messaging.md)) are separate message types in `Colorly.Core`, consumed by Azure Functions.
+- A handler **returns `Result` / `Result<T>`** and is called only by its endpoint. A handler does not call another slice's handler. Messages that go out to a queue (see [messaging.md](messaging.md)) are separate message types in `Colorlyb.Core`, consumed by Azure Functions.
 - When the message has a validator, the endpoint runs it first: `await validator.ProblemIfInvalidAsync(message, ct) ?? (await Handler.Handle(...)).ToHttpResult()`. Validate the message the handler receives, after the route values and the caller's id are set on it.
 
 ## Self-registering endpoints (`Common/Endpoints/`)
@@ -391,7 +391,7 @@ Stated explicitly, since getting this wrong (particularly `IDbConnection` as any
 
 ```csharp
 // Program.cs
-builder.Services.AddScoped<IDbConnection>(sp => new SqlConnection(builder.Configuration.GetConnectionString("ColorlyDb")));
+builder.Services.AddScoped<IDbConnection>(sp => new SqlConnection(builder.Configuration.GetConnectionString("ColorlybDb")));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddValidators(typeof(Program).Assembly); // see "Pipeline" below
 ```
@@ -400,7 +400,7 @@ builder.Services.AddValidators(typeof(Program).Assembly); // see "Pipeline" belo
 
 **Rule**: any C# code in this project that needs "the current time" takes a `TimeProvider` via DI and calls `timeProvider.GetUtcNow()` — never `DateTime.Now`, `DateTime.UtcNow`, or `DateTimeOffset.Now`/`UtcNow` directly in a handler, validator, or any other class this project owns.
 
-**Use the BCL's own `TimeProvider` (.NET 8+), not a hand-rolled interface.** An earlier draft of this rule considered a custom `ITimeProvider`/`IClock` abstraction — the kind of thing many older .NET codebases hand-roll for exactly this reason — but .NET has shipped precisely this abstraction since .NET 8 (this project targets .NET 10, see [dotnet-aspire.md](dotnet-aspire.md)), with first-class DI support and an official testing package. Writing a bespoke wrapper around a solved problem the framework already ships would be the same mistake [camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md) and [search-strategy.md](search-strategy.md) both already argue against elsewhere in this doc set (OpenCV.js for pixel averaging, a custom `ITimeProvider` for the system clock) — reaching for a bigger or more novel tool than a solved problem needs.
+**Use the BCL's own `TimeProvider` (.NET 8+), not a hand-rolled interface.** An earlier draft of this rule considered a custom `ITimeProvider`/`IClock` abstraction — the kind of thing many older .NET codebases hand-roll for exactly this reason — but .NET has shipped precisely this abstraction since .NET 8 (this project targets .NET 10, see [dotnet-aspire.md](dotnet-aspire.md)), with first-class DI support and an official testing package. Writing a bespoke wrapper around a solved problem the framework already ships would be the same mistake [camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/camera-color-extraction.md) and [search-strategy.md](search-strategy.md) both already argue against elsewhere in this doc set (OpenCV.js for pixel averaging, a custom `ITimeProvider` for the system clock) — reaching for a bigger or more novel tool than a solved problem needs.
 
 ```csharp
 // Program.cs
@@ -422,7 +422,7 @@ public static class SomeHandler
 **Why this matters beyond style — it's what makes time-dependent logic actually unit-testable.** A handler that calls `DateTime.UtcNow` directly can't be unit-tested against a specific instant (a message queued "at midnight," a token "about to expire," a rate-limit window boundary) without the test's pass/fail depending on when it happens to run. `Microsoft.Extensions.TimeProvider.Testing`'s `FakeTimeProvider` fixes this by making time an injectable, advanceable test double, the same way `IDbConnection`/`IDistributedCache` are already fakeable via DI:
 
 ```csharp
-// Colorly.Api.Tests/Features/Whatever/SomeHandlerTests.cs — see testing-strategy.md
+// Colorlyb.Api.Tests/Features/Whatever/SomeHandlerTests.cs — see testing-strategy.md
 var fakeTime = new FakeTimeProvider(DateTimeOffset.Parse("2026-01-15T00:00:00Z"));
 var result = await SomeHandler.Handle(command, mockDb.Object, fakeTime, CancellationToken.None); // static handlers are plain functions — no object to construct
 
@@ -611,6 +611,6 @@ Repository interfaces (`IRecipeRepository`, etc.) don't live in `Common/` by def
 
 ## Testing implication
 
-Test project structure mirrors `Features/` 1:1 (`Colorly.Api.Tests/Features/Paints/MatchColorTests.cs` for one use case's file, `Colorly.Api.IntegrationTests/` for the Testcontainers-backed suite), so a slice and its test are one file each, at matching relative paths in two different projects — see [../testing/testing-strategy.md](../testing/testing-strategy.md). The slice-isolation and Result-return rules described above aren't just convention: `Colorly.Api.Tests/Architecture/` enforces them as compiled `NetArchTest` checks in the same test run — see "Architectural tests" in [../testing/testing-strategy.md](../testing/testing-strategy.md#architectural-tests-netarchtest).
+Test project structure mirrors `Features/` 1:1 (`Colorlyb.Api.Tests/Features/Paints/MatchColorTests.cs` for one use case's file, `Colorlyb.Api.IntegrationTests/` for the Testcontainers-backed suite), so a slice and its test are one file each, at matching relative paths in two different projects — see [../testing/testing-strategy.md](../testing/testing-strategy.md). The slice-isolation and Result-return rules described above aren't just convention: `Colorlyb.Api.Tests/Architecture/` enforces them as compiled `NetArchTest` checks in the same test run — see "Architectural tests" in [../testing/testing-strategy.md](../testing/testing-strategy.md#architectural-tests-netarchtest).
 
 Updated C4 component diagram, now grouped by slice: [diagrams/component-diagram.md](../diagrams/component-diagram.md).

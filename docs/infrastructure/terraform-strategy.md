@@ -6,7 +6,7 @@ Resolves pendings #2 ("Terraform for azure resources").
 
 Bicep is the "native" Azure IaC option, but Terraform is the explicit ask, and it has a real advantage here: this project already spans multiple concerns that benefit from Terraform's module ecosystem and state-diffing workflow — Service Bus, SQL, App Service, SignalR, Functions, Key Vault, Entra External ID app registrations — and `terraform plan` gives a reviewable diff before every apply, which matters once Azure Pipelines is driving deploys unattended (see [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md)).
 
-`infra/` lives inside the **`colorly-api`** repo (see [dev-environment-standards.md](../devops/dev-environment-standards.md#repository-split-two-github-repos-not-a-monorepo)), not a separate repo — every resource this module set provisions (App Service, SQL, Service Bus, SignalR, Functions, Key Vault, App Configuration) supports the backend, **and also the frontend's hosting**: the Next.js web app runs on Azure App Service too (see [../devops/hosting-and-domain.md](../devops/hosting-and-domain.md)), so its web app, app settings (with Key Vault references) and custom domain are provisioned here, even though its code lives in `colorly-web`. The web repo's pipeline only deploys code to those apps.
+`infra/` lives inside the **`colorlyb-api`** repo (see [dev-environment-standards.md](../devops/dev-environment-standards.md#repository-split-two-github-repos-not-a-monorepo)), not a separate repo — every resource this module set provisions (App Service, SQL, Service Bus, SignalR, Functions, Key Vault, App Configuration) supports the backend, **and also the frontend's hosting**: the Next.js web app runs on Azure App Service too (see [../devops/hosting-and-domain.md](../devops/hosting-and-domain.md)), so its web app, app settings (with Key Vault references) and custom domain are provisioned here, even though its code lives in `colorlyb-web`. The web repo's pipeline only deploys code to those apps.
 
 ## Module layout
 
@@ -46,7 +46,7 @@ One module per Azure resource type, one environment folder per environment — t
 ```hcl
 # infra/terraform/modules/sql-database/main.tf
 resource "azurerm_mssql_server" "this" {
-  name                         = "colorly-sql-${var.environment}"
+  name                         = "colorlyb-sql-${var.environment}"
   resource_group_name          = var.resource_group_name
   location                     = var.location
   version                      = "12.0"
@@ -58,7 +58,7 @@ resource "azurerm_mssql_server" "this" {
 }
 
 resource "azurerm_mssql_database" "this" {
-  name           = "ColorlyDb"
+  name           = "ColorlybDb"
   server_id      = azurerm_mssql_server.this.id
   sku_name       = var.environment == "prod" ? "S2" : "Basic"
   zone_redundant = false
@@ -107,7 +107,7 @@ resource "null_resource" "grant_app_identity" {
 
   provisioner "local-exec" {
     command = <<-EOT
-      sqlcmd -S ${azurerm_mssql_server.this.fully_qualified_domain_name} -d ColorlyDb -G -Q "
+      sqlcmd -S ${azurerm_mssql_server.this.fully_qualified_domain_name} -d ColorlybDb -G -Q "
         CREATE USER [${var.app_service_identity_name}] FROM EXTERNAL PROVIDER;
         ALTER ROLE db_executor ADD MEMBER [${var.app_service_identity_name}];
       "
@@ -156,11 +156,11 @@ The original doc's "Azure Resource Architecture" diagram is superseded by [../..
 
 ## Developer access to `dev`
 
-The `dev` environment module also creates an Entra security group (`colorly-developers`) and grants it **read-only** data-plane roles on the dev resources only: Key Vault Secrets User and Monitoring Reader on the dev Application Insights, plus **Cognitive Services User** on the dev Document Intelligence resource (so a laptop can run the Existences OCR with the developer's `az login` identity, no key). No App Configuration role is needed: a laptop reads configuration and feature flags from `appsettings.json` and User Secrets, and only the deployed App Services' Managed Identities get **App Configuration Data Reader** on their own environment's store. Laptops authenticate with `az login` (the Azure CLI credential is the one `DefaultAzureCredential` can use on a Mac, see [secrets-management.md](secrets-management.md)), so there are no shared credentials to rotate, and nothing in this group has any role on `prod`. See [../local-setup/local-development-platforms.md](../local-setup/local-development-platforms.md).
+The `dev` environment module also creates an Entra security group (`colorlyb-developers`) and grants it **read-only** data-plane roles on the dev resources only: Key Vault Secrets User and Monitoring Reader on the dev Application Insights, plus **Cognitive Services User** on the dev Document Intelligence resource (so a laptop can run the Existences OCR with the developer's `az login` identity, no key). No App Configuration role is needed: a laptop reads configuration and feature flags from `appsettings.json` and User Secrets, and only the deployed App Services' Managed Identities get **App Configuration Data Reader** on their own environment's store. Laptops authenticate with `az login` (the Azure CLI credential is the one `DefaultAzureCredential` can use on a Mac, see [secrets-management.md](secrets-management.md)), so there are no shared credentials to rotate, and nothing in this group has any role on `prod`. See [../local-setup/local-development-platforms.md](../local-setup/local-development-platforms.md).
 
 ## Secrets
 
-No secret ever lives in a `.tfvars` file committed to the repo. Connection strings, admin passwords, and API keys are written to Key Vault by Terraform (`azurerm_key_vault_secret`) using values pulled from Azure Pipelines variable groups (themselves backed by Key Vault) — Terraform provisions the *shape* of secret storage, not the secret values checked into source control. One vault per environment (`colorly-kv-dev`, `colorly-kv-prod`) — see [secrets-management.md](secrets-management.md) for how the running API actually reads these at startup, and how local development handles the equivalent secrets without any Key Vault access at all. This now includes the Meilisearch master key (see [search-strategy.md](../architecture/search-strategy.md)) — provisioned and stored the same way as every other secret, not a special case.
+No secret ever lives in a `.tfvars` file committed to the repo. Connection strings, admin passwords, and API keys are written to Key Vault by Terraform (`azurerm_key_vault_secret`) using values pulled from Azure Pipelines variable groups (themselves backed by Key Vault) — Terraform provisions the *shape* of secret storage, not the secret values checked into source control. One vault per environment (`colorlyb-kv-dev`, `colorlyb-kv-prod`) — see [secrets-management.md](secrets-management.md) for how the running API actually reads these at startup, and how local development handles the equivalent secrets without any Key Vault access at all. This now includes the Meilisearch master key (see [search-strategy.md](../architecture/search-strategy.md)) — provisioned and stored the same way as every other secret, not a special case.
 
 ## Cost note on the two newest modules
 

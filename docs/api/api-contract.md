@@ -129,7 +129,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/paints/{id}:
   get:
     summary: Get a single paint's detail, including its top 3 brand equivalencies
-    description: Backs screen 1's paint detail Sidebar/Dialog in colorly-web/docs/mvp-mockup-spec.md. Equivalents are worked out when the detail is requested — see docs/workflows/paint-browse-and-detail.md.
+    description: Backs screen 1's paint detail Sidebar/Dialog in colorlyb-web/docs/mvp-mockup-spec.md. Equivalents are worked out when the detail is requested — see docs/workflows/paint-browse-and-detail.md.
     parameters:
       - name: id
         in: path
@@ -1039,7 +1039,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/feature-flags:
   get:
     summary: Evaluated feature flags for the current request
-    description: No Azure App Configuration access from the browser — this returns already-evaluated booleans. See docs/architecture/feature-flags.md and colorly-web/docs/feature-flags-consumption.md.
+    description: No Azure App Configuration access from the browser — this returns already-evaluated booleans. See docs/architecture/feature-flags.md and colorlyb-web/docs/feature-flags-consumption.md.
     responses:
       200:
         description: Flag name → evaluated boolean. Anonymous; every known flag is present, and one not set in configuration is false.
@@ -1753,7 +1753,7 @@ components:
 
     FeatureFlagsDto:
       type: object
-      description: Keys match the {Domain}.{FlagName} convention in docs/architecture/feature-flags.md — this schema is the source openapi-typescript generates the frontend's FeatureFlagName union from, see colorly-web/docs/feature-flags-consumption.md
+      description: Keys match the {Domain}.{FlagName} convention in docs/architecture/feature-flags.md — this schema is the source openapi-typescript generates the frontend's FeatureFlagName union from, see colorlyb-web/docs/feature-flags-consumption.md
       properties:
         RecipeConversion.Enabled:
           type: boolean

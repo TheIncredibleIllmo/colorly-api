@@ -68,7 +68,7 @@ Every write goes to SQL Server first. Then the same request tells the index to f
 | Where | When |
 |---|---|
 | `POST /paints`, `PUT /paints/{id}` | After the stored procedure succeeds |
-| Catalog import (`Colorly.Core/CatalogImporter.cs`, run by the Functions host) | Once per batch, for the paints the batch saved |
+| Catalog import (`Colorlyb.Core/CatalogImporter.cs`, run by the Functions host) | Once per batch, for the paints the batch saved |
 | `POST /admin/search/reindex` | Rebuilds everything |
 | API start-up | Creates the index and, if it holds nothing, fills it |
 
@@ -103,13 +103,13 @@ The AppHost runs the container, generates the master key once and keeps it in th
 
 | Part | File |
 |---|---|
-| Interface, no-op stand-in, document, options | `Colorly.Core/Search/` |
-| Meilisearch implementation (search, sync, reindex, settings) | `Colorly.Core/Search/MeilisearchPaintSearch.cs` |
-| Turning `q` into ids for a query (`ApplyTextSearchAsync`) | `Colorly.Api/Features/Paints/PaintFilter.cs` |
-| Reindex route | `Colorly.Api/Features/Admin/ReindexSearch.cs` |
-| Start-up and health check | `Colorly.Api/Common/Search/PaintSearchBootstrap.cs` |
+| Interface, no-op stand-in, document, options | `Colorlyb.Core/Search/` |
+| Meilisearch implementation (search, sync, reindex, settings) | `Colorlyb.Core/Search/MeilisearchPaintSearch.cs` |
+| Turning `q` into ids for a query (`ApplyTextSearchAsync`) | `Colorlyb.Api/Features/Paints/PaintFilter.cs` |
+| Reindex route | `Colorlyb.Api/Features/Admin/ReindexSearch.cs` |
+| Start-up and health check | `Colorlyb.Api/Common/Search/PaintSearchBootstrap.cs` |
 | SQL: match table type, document procedure, `@UseMatches` on the three list procedures | `V11__paint_search_matches.sql`, `R__sp_ListPaintSearchDocuments.sql`, `R__sp_ListPaints.sql`, `R__sp_ListFavoritePaints.sql`, `R__sp_ListInventory.sql` |
-| Tests (real Meilisearch container) | `tests/Colorly.Api.IntegrationTests/Api/PaintSearchTests.cs`, `MeilisearchFixture.cs` |
+| Tests (real Meilisearch container) | `tests/Colorlyb.Api.IntegrationTests/Api/PaintSearchTests.cs`, `MeilisearchFixture.cs` |
 
 The package is `Meilisearch` (the official SDK), pinned in `Directory.Packages.props`.
 
@@ -126,14 +126,14 @@ The package is `Meilisearch` (the official SDK), pinned in `Directory.Packages.p
 ```hcl
 # infra/terraform/modules/search/main.tf
 resource "azurerm_container_app_environment" "search" {
-  name                       = "colorly-search-env-${var.environment}"
+  name                       = "colorlyb-search-env-${var.environment}"
   resource_group_name        = var.resource_group_name
   location                   = var.location
   log_analytics_workspace_id = var.log_analytics_workspace_id
 }
 
 resource "azurerm_container_app" "meilisearch" {
-  name                         = "colorly-meilisearch-${var.environment}"
+  name                         = "colorlyb-meilisearch-${var.environment}"
   container_app_environment_id = azurerm_container_app_environment.search.id
   resource_group_name          = var.resource_group_name
   revision_mode                 = "Single"

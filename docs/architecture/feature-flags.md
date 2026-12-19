@@ -76,9 +76,9 @@ app.MapGet("/feature-flags", async (IFeatureManager features, HttpContext ctx) =
 });
 ```
 
-Naming convention: `{Domain}.{FlagName}` (e.g. `RecipeConversion.Enabled`, `Search.NewMatchAlgorithm`) so flags are grep-able alongside the feature area they gate, matching the namespacing already used for i18n message keys ([colorly-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/i18n/localization-strategy.md)). This same list of names is what `FeatureFlagsDto` in the OpenAPI spec enumerates, so the frontend's typed flag names come from `openapi-typescript`, not a hand-duplicated list.
+Naming convention: `{Domain}.{FlagName}` (e.g. `RecipeConversion.Enabled`, `Search.NewMatchAlgorithm`) so flags are grep-able alongside the feature area they gate, matching the namespacing already used for i18n message keys ([colorlyb-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/i18n/localization-strategy.md)). This same list of names is what `FeatureFlagsDto` in the OpenAPI spec enumerates, so the frontend's typed flag names come from `openapi-typescript`, not a hand-duplicated list.
 
-How the frontend fetches, caches, and gates UI on these flags is its own decision record, not sketched here — see [colorly-web/docs/feature-flags-consumption.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/feature-flags-consumption.md).
+How the frontend fetches, caches, and gates UI on these flags is its own decision record, not sketched here — see [colorlyb-web/docs/feature-flags-consumption.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/feature-flags-consumption.md).
 
 ## Refresh strategy
 
@@ -86,12 +86,12 @@ A sentinel key (`Sentinel`) is watched with a short cache expiration (30s); the 
 
 ## Local development
 
-> **Current implementation:** `Microsoft.FeatureManagement` is wired to the `FeatureManagement` section of the committed `Colorly.Api/appsettings.json`, which holds all three flags (`RecipeConversion.Enabled` on, the other two off). The convert handler checks `RecipeConversion.Enabled` through `IFeatureManager` and answers 503 when it is off. `GET /api/v1/feature-flags` is built (`Features/FeatureFlags/`): anonymous, no database, and it returns every flag in `Flags.Names` as a name → boolean map, so a flag missing from configuration reads `false` and a key nobody listed is never shown. Adding a flag means adding it to `Flags.Names` and to `FeatureFlagsDto` together. Azure App Configuration is not built.
+> **Current implementation:** `Microsoft.FeatureManagement` is wired to the `FeatureManagement` section of the committed `Colorlyb.Api/appsettings.json`, which holds all three flags (`RecipeConversion.Enabled` on, the other two off). The convert handler checks `RecipeConversion.Enabled` through `IFeatureManager` and answers 503 when it is off. `GET /api/v1/feature-flags` is built (`Features/FeatureFlags/`): anonymous, no database, and it returns every flag in `Flags.Names` as a name → boolean map, so a flag missing from configuration reads `false` and a key nobody listed is never shown. Adding a flag means adding it to `Flags.Names` and to `FeatureFlagsDto` together. Azure App Configuration is not built.
 
 Local development reads flags from **`appsettings.json`**, not from Azure App Configuration. `Microsoft.FeatureManagement` reads the `FeatureManagement` configuration section regardless of which provider filled it, so handler code, `IFeatureManager` calls and the `/api/v1/feature-flags` endpoint are identical locally and in Azure; only the source of the values differs:
 
 ```json
-// Colorly.Api/appsettings.json (committed — flag values are not secrets)
+// Colorlyb.Api/appsettings.json (committed — flag values are not secrets)
 {
   "FeatureManagement": {
     "RecipeConversion.Enabled": true,

@@ -7,7 +7,7 @@ Decision: **host the whole application on Azure**, the .NET API *and* the Next.j
 - **One platform, one operational model.** Terraform, Azure Pipelines, Key Vault, Managed Identity, Application Insights and the custom domain are managed in one place. Vercel would add a second vendor, a second set of secrets and environment variables, and cross-cloud CORS and latency between the frontend and the API.
 - **Secrets stay in Key Vault.** The web app's server-only variables (`ENTRA_CLIENT_SECRET`, `NEXTAUTH_SECRET`) come from Key Vault through App Service Key Vault references, set by Terraform, so they never pass through the pipeline or a third-party dashboard.
 - **Predictable cost at MVP scale.** An App Service plan can host both apps. Vercel's free tier is for non-commercial use, and paid plans scale per seat and usage *(verify current terms)*.
-- **Session behavior is simpler.** One always-on instance means the in-memory refresh-token de-duplication in [colorly-web/docs/token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/token-refresh-strategy.md) is a real guarantee instead of the "same warm instance only" caveat it had on a serverless platform.
+- **Session behavior is simpler.** One always-on instance means the in-memory refresh-token de-duplication in [colorlyb-web/docs/token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/token-refresh-strategy.md) is a real guarantee instead of the "same warm instance only" caveat it had on a serverless platform.
 - **Same deployment mechanics as the API.** `AzureWebApp@1`, the same approval gates, the same Terraform patterns.
 
 What it costs, and what replaces it:
@@ -29,15 +29,15 @@ What it costs, and what replaces it:
 | Azure Static Web Apps (hybrid Next.js) | Works (its hybrid mode runs the server side on a managed App Service) but adds a platform with its own Next.js feature matrix and limits *(verify support for Next.js 16)*. Not worth the extra moving part |
 | AKS | Over-engineered for this project |
 
-Deployment shape: `next.config` sets `output: 'standalone'`; the pipeline builds, assembles `public/` and `.next/static` next to the standalone server, zips it, and deploys with `AzureWebApp@1`; the startup command is `node server.js`. See [colorly-web/docs/nextjs-framework.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/nextjs-framework.md).
+Deployment shape: `next.config` sets `output: 'standalone'`; the pipeline builds, assembles `public/` and `.next/static` next to the standalone server, zips it, and deploys with `AzureWebApp@1`; the startup command is `node server.js`. See [colorlyb-web/docs/nextjs-framework.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/nextjs-framework.md).
 
 ## Topology
 
 ```
-GoDaddy DNS ──► www.<domain>      ─CNAME─► colorly-web-prod.azurewebsites.net   (Next.js, App Service)
-              api.<domain>        ─CNAME─► colorly-api-prod.azurewebsites.net   (.NET API, App Service)
-              dev.<domain>        ─CNAME─► colorly-web-dev.azurewebsites.net
-              api-dev.<domain>    ─CNAME─► colorly-api-dev.azurewebsites.net
+GoDaddy DNS ──► www.<domain>      ─CNAME─► colorlyb-web-prod.azurewebsites.net   (Next.js, App Service)
+              api.<domain>        ─CNAME─► colorlyb-api-prod.azurewebsites.net   (.NET API, App Service)
+              dev.<domain>        ─CNAME─► colorlyb-web-dev.azurewebsites.net
+              api-dev.<domain>    ─CNAME─► colorlyb-api-dev.azurewebsites.net
               login.<domain>      ─CNAME─► Azure Front Door ─► <tenant>.ciamlogin.com   (Phase 2, optional: Entra custom URL domain)
               <domain> (apex)     ─────────► redirect to https://www.<domain>
 ```
@@ -56,9 +56,9 @@ GoDaddy DNS ──► www.<domain>      ─CNAME─► colorly-web-prod.azureweb
 
 Repeat for each hostname. The first time, do `api-dev` and `dev` to learn the flow, then production.
 
-1. **Create the app** (Terraform `app-service` / `web-app` modules). Note its default host name (for example `colorly-web-dev.azurewebsites.net`) and, in the portal under **Custom domains**, the **Custom Domain Verification ID** Azure uses to prove you own the domain.
+1. **Create the app** (Terraform `app-service` / `web-app` modules). Note its default host name (for example `colorlyb-web-dev.azurewebsites.net`) and, in the portal under **Custom domains**, the **Custom Domain Verification ID** Azure uses to prove you own the domain.
 2. **In GoDaddy** (My Products → DNS → Manage DNS), add two records per hostname:
-   - `CNAME`: host `dev` → value `colorly-web-dev.azurewebsites.net`
+   - `CNAME`: host `dev` → value `colorlyb-web-dev.azurewebsites.net`
    - `TXT`: host `asuid.dev` → value `<Custom Domain Verification ID>`
    Leave any existing `MX` records alone if the domain is used for email.
 3. **In Azure**: App Service → **Custom domains → Add custom domain** → "All other domain services", enter `dev.<domain>`, validate, add.
@@ -77,7 +77,7 @@ Terraform side: custom hostname bindings and managed certificates use `azurerm_a
 | `NEXT_PUBLIC_API_URL` (web, **build-time**) | `https://api.<domain>` (prod), `https://api-dev.<domain>` (dev) |
 | API CORS origins | `https://www.<domain>`, `https://dev.<domain>`, `http://localhost:3000`; no wildcard ([../architecture/rate-limiting-and-cors.md](../architecture/rate-limiting-and-cors.md)) |
 | Entra redirect URIs | `https://www.<domain>/api/auth/callback/...` on the prod app registration; `https://dev.<domain>/...` and `http://localhost:3000/...` on the dev one |
-| Sitemap / canonical URLs | `https://www.<domain>` ([colorly-web/docs/seo-metadata-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/seo-metadata-strategy.md)) |
+| Sitemap / canonical URLs | `https://www.<domain>` ([colorlyb-web/docs/seo-metadata-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/seo-metadata-strategy.md)) |
 | CSP `connect-src` | The API origin plus the Application Insights ingestion endpoint |
 
 **`NEXT_PUBLIC_*` values are inlined at build time**, so the dev and prod web builds are separate builds of the same commit (each with its own API URL and the same version string), not one artifact promoted. Accept that, or switch to a runtime-config pattern (the root layout reads a server-only `API_URL` and passes it to the client) if you want to build once. The web pipeline in [ci-cd-strategy.md](ci-cd-strategy.md) builds per environment.

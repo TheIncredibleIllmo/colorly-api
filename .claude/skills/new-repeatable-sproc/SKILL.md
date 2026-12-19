@@ -28,5 +28,5 @@ description: Scaffold a repeatable stored procedure, view or function under data
    - Timestamps are `GETUTCDATE()` inside the procedure.
    - A user's own data is filtered by `@UserId` inside the procedure.
 4. A new table-valued parameter type or a new column needs a versioned migration first (`new-migration` skill).
-5. Cover it with a test in `tests/Colorly.Api.IntegrationTests/Database/` (real SQL Server, no mocks).
+5. Cover it with a test in `tests/Colorlyb.Api.IntegrationTests/Database/` (real SQL Server, no mocks).
 6. Use the `sql-migration-reviewer` agent on the result.

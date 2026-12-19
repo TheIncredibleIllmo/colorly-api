@@ -1,6 +1,6 @@
 # Existences: Your Paint Stock, Filled by Scanning
 
-New MVP feature (pendings #50). **Existences** is the list of paints a user owns: their personal stock ("existencias"). The phone camera works as a scanner: point it at a paint pot and Colorly identifies the paint from its **barcode** or from the **brand's own product code** printed on the label (usually on the front or back), then adds it to the list.
+New MVP feature (pendings #50). **Existences** is the list of paints a user owns: their personal stock ("existencias"). The phone camera works as a scanner: point it at a paint pot and Colorlyb identifies the paint from its **barcode** or from the **brand's own product code** printed on the label (usually on the front or back), then adds it to the list.
 
 **Naming.** "Existences" (Spanish UI: "Existencias") is the name users see, and the route is `/[locale]/existences`. In code, the database and the API the feature is called **inventory** (`UserPaintInventory`, `Features/Inventory/`, `/api/v1/users/me/inventory`), which reads naturally to developers. Both names mean the same thing everywhere in these docs.
 
@@ -29,7 +29,7 @@ The list shows one row per owned paint, newest added first. It can be filtered a
 - **Each row**: a color swatch filled with the paint's `HexCode`, the paint **name**, its **brand**, and its **brand code** (the manufacturer's product code, `Paints.BrandCode`).
 - **Right side of the row**: two icon buttons, **favorite** (Lucide `heart`, filled when on, and then **remove** (`trash-2`). Favorite is the same favorite-paints list used everywhere else (see [schema.md](../database/schema.md#favorite-paints)): favoriting from Existences and from the paint catalog are the same action.
 - Tapping a row opens the same paint detail `Sidebar`/`Dialog` as the catalog (equivalents in other brands included).
-- Screen-level details (states, empty list, desktop) are in [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md#11-existences--localeexistences-authenticated).
+- Screen-level details (states, empty list, desktop) are in [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/mvp-mockup-spec.md#11-existences--localeexistences-authenticated).
 
 **One row per paint, with a count.** A paint is either in your Existences or not, and the row says how many pots you own (`Quantity`, 1 to 999, one by default): "1 Shiny Skin, 2 Off-White, 1 Khaki". Scanning a paint you already have says "Already in your Existences" and leaves the count alone; the list shows the count and lets the user change it (`PUT /users/me/inventory/{paintId}?quantity=N`).
 
@@ -60,7 +60,7 @@ Paint pots carry a retail barcode (EAN-13 in most of the world, UPC-A in North A
 Implementation notes:
 
 - Import the **ponyfill** entry (`barcode-detector/ponyfill`), not the polyfill, so nothing global is patched; prefer `globalThis.BarcodeDetector` when it exists and supports the formats.
-- **Self-host the `.wasm` file** (copy it into `public/` at build time and point the library's `locateFile` hook at it). By default it downloads from the jsDelivr CDN, which the app's Content Security Policy doesn't allow and which would be a third party seeing every scanner session. WebAssembly compilation also needs `'wasm-unsafe-eval'` in the CSP's `script-src` (see [nextjs-framework.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/nextjs-framework.md#content-security-policy)).
+- **Self-host the `.wasm` file** (copy it into `public/` at build time and point the library's `locateFile` hook at it). By default it downloads from the jsDelivr CDN, which the app's Content Security Policy doesn't allow and which would be a third party seeing every scanner session. WebAssembly compilation also needs `'wasm-unsafe-eval'` in the CSP's `script-src` (see [nextjs-framework.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/nextjs-framework.md#content-security-policy)).
 - Load the scanner code and the `.wasm` file **only when the scanner opens** (dynamic `import()`), so the rest of the PWA doesn't pay for it.
 - Restrict formats to `ean_13`, `ean_8`, `upc_a`, `upc_e`, and scan only the on-screen guide box, a few times per second; stop at the first successful read and give feedback (`navigator.vibrate` where supported, a short sound).
 - The API **normalizes** the code before lookup: UPC-A becomes EAN-13 with a leading zero, UPC-E is expanded, and the check digit is verified. `PaintPackages.Barcode` stores the normalized value; a barcode belongs to one bottle (size) of a paint, not to the paint (see below).
@@ -96,7 +96,7 @@ A brand `Dropdown` plus a code field (`GET /api/v1/paints/lookup?brandId=&code=`
 
 ## Phone-only scanner, like Match
 
-The live scanner renders only on phone-class devices, for the same reason as camera color-match: a laptop webcam can't usefully be held against a paint pot (see [camera-color-match.md](../workflows/camera-color-match.md#mobile-only-this-flow-never-renders-on-desktop)). Desktop shows the Existences list with manual entry and a QR hand-off to open the scanner on a phone. The camera plumbing (rear camera, permission states, guide box) is shared with Match through `features/camera/`, and the scanner itself (`features/scanner/`) is also used by Match's "Scan pot" mode (see [folder-structure.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/folder-structure.md)).
+The live scanner renders only on phone-class devices, for the same reason as camera color-match: a laptop webcam can't usefully be held against a paint pot (see [camera-color-match.md](../workflows/camera-color-match.md#mobile-only-this-flow-never-renders-on-desktop)). Desktop shows the Existences list with manual entry and a QR hand-off to open the scanner on a phone. The camera plumbing (rear camera, permission states, guide box) is shared with Match through `features/camera/`, and the scanner itself (`features/scanner/`) is also used by Match's "Scan pot" mode (see [folder-structure.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/folder-structure.md)).
 
 ## Data
 

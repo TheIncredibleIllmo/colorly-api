@@ -10,5 +10,5 @@ description: Scaffold a versioned Flyway migration for a schema change (table, c
 3. Stored procedures, views and functions are **not** migrations: they go in `database/repeatable/` (use the `new-repeatable-sproc` skill). If the change alters a table that a repeatable object reads, update that object in the same change.
 4. If the change is not purely additive (drops, renames, type changes, constraints on existing data), add `database/migrations/rollback/U{n}__{same_description}.sql`. It must reverse the change and delete its own version row from `flyway_schema_history` in the same transaction. Flyway Community does not run `U` files; they are run by hand with `sqlcmd -I -b` (see `docs/database/migration-strategy.md`).
 5. Update `docs/database/schema.md` if the schema it describes changed.
-6. Check it: `./scripts/test.sh` migrates a fresh SQL Server with Flyway (needs Docker). Add or extend a test in `tests/Colorly.Api.IntegrationTests/Database/`, for example in `SchemaTests.cs`.
+6. Check it: `./scripts/test.sh` migrates a fresh SQL Server with Flyway (needs Docker). Add or extend a test in `tests/Colorlyb.Api.IntegrationTests/Database/`, for example in `SchemaTests.cs`.
 7. Use the `sql-migration-reviewer` agent on the result.

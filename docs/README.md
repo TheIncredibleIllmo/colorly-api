@@ -1,6 +1,6 @@
 # Documentation Index
 
-Full technical design docs for **Colorly**, a paint recipe manager and brand-equivalency app (personal, not social: recipes are private, and there are no community features — see pendings #49). Start at [general/colorly_mvp.md](general/colorly_mvp.md) for the executive overview, [general/pendings.md](general/pendings.md) to see how each open question was resolved and where, or [general/mvp-gaps.md](general/mvp-gaps.md) for what's still *un*resolved — an audited list of missing decisions across FE/BE/DB, by severity.
+Full technical design docs for **Colorlyb**, a paint recipe manager and brand-equivalency app (personal, not social: recipes are private, and there are no community features — see pendings #49). Start at [general/colorlyb_mvp.md](general/colorlyb_mvp.md) for the executive overview, [general/pendings.md](general/pendings.md) to see how each open question was resolved and where, or [general/mvp-gaps.md](general/mvp-gaps.md) for what's still *un*resolved — an audited list of missing decisions across FE/BE/DB, by severity.
 
 **Implementation starts with the local environment and setup** (no Azure needed): [local-setup/local-development-platforms.md](local-setup/local-development-platforms.md#0-implementation-order-local-environment-first).
 
@@ -22,12 +22,12 @@ A document lives in the repo of the code it describes. Two repos, two doc folder
 
 | Repo | Folder | What goes there |
 |---|---|---|
-| `colorly-web` | [`docs/`](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/README.md) | The web app: framework, UI and styling (shadcn/ui, tokens), components, state, forms, i18n, PWA, error handling, web testing, the Figma mockup spec |
-| `colorly-api` | `docs/` (this folder) | The API, database, infrastructure, DevOps, observability, and decisions or workflows for the product as a whole (auth, MVP scope, the workflow of each app section) |
+| `colorlyb-web` | [`docs/`](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/README.md) | The web app: framework, UI and styling (shadcn/ui, tokens), components, state, forms, i18n, PWA, error handling, web testing, the Figma mockup spec |
+| `colorlyb-api` | `docs/` (this folder) | The API, database, infrastructure, DevOps, observability, and decisions or workflows for the product as a whole (auth, MVP scope, the workflow of each app section) |
 
-1. **A doc about the web app is never added here**, and a doc about the API, database or infrastructure never goes in `colorly-web`. Past mistake: every web doc, shadcn/ui included, was written in this folder because the design docs were first written in one place.
-2. **A change that touches both gets one doc in each repo**, each describing its own side and linking to the other (for example an endpoint: its contract here, its screen in `colorly-web/docs`).
-3. **Links across repos are full `https://github.com/TheIncredibleIllmo/...` addresses**, never `../../colorly-web/...`: a path out of the repo works on one laptop and is broken on GitHub. Links inside a repo stay relative.
+1. **A doc about the web app is never added here**, and a doc about the API, database or infrastructure never goes in `colorlyb-web`. Past mistake: every web doc, shadcn/ui included, was written in this folder because the design docs were first written in one place.
+2. **A change that touches both gets one doc in each repo**, each describing its own side and linking to the other (for example an endpoint: its contract here, its screen in `colorlyb-web/docs`).
+3. **Links across repos are full `https://github.com/TheIncredibleIllmo/...` addresses**, never `../../colorlyb-web/...`: a path out of the repo works on one laptop and is broken on GitHub. Links inside a repo stay relative.
 4. **Not sure?** Ask which repo you would open to change the thing the doc describes.
 
 `./scripts/check-docs.py` (run by `./scripts/build.sh`, so by CI and before a commit) fails on a broken relative link, a relative link that leaves the repo, and a `docs/frontend/` folder.
@@ -43,7 +43,7 @@ A document lives in the repo of the code it describes. Two repos, two doc folder
 | [auth/](auth) | [authentication-strategy.md](auth/authentication-strategy.md) (Microsoft Entra External ID) |
 | [observability/](observability) | [telemetry-strategy.md](observability/telemetry-strategy.md) (Seq + OpenTelemetry), [database-telemetry.md](observability/database-telemetry.md) (Query Store), [health-checks.md](observability/health-checks.md) (liveness/readiness) |
 | [testing/](testing) | [testing-strategy.md](testing/testing-strategy.md) (xUnit, Vitest, Playwright, NetArchTest architectural tests) |
-| web app docs | In the `colorly-web` repo: [docs/README.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/README.md) indexes the framework, UI and styling (shadcn/ui), state, forms, validation, i18n, PWA, onboarding, error handling, testing and the Figma mockup spec |
+| web app docs | In the `colorlyb-web` repo: [docs/README.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/README.md) indexes the framework, UI and styling (shadcn/ui), state, forms, validation, i18n, PWA, onboarding, error handling, testing and the Figma mockup spec |
 | [devops/](devops) | [ci-cd-strategy.md](devops/ci-cd-strategy.md) (Azure Pipelines: PR validation + deploy), [azure-dev-resources.md](devops/azure-dev-resources.md) (what exists in Azure `dev` before Terraform, and how it was made), [branch-protection-and-approvals.md](devops/branch-protection-and-approvals.md) (protected `main`, required PR checks, Admin approval for Production), [versioning.md](devops/versioning.md) (build versions), [github-actions-ci.md](devops/github-actions-ci.md) (superseded), [dev-environment-standards.md](devops/dev-environment-standards.md) (.editorconfig, CPM, CLAUDE.md), [ide-setup-macos.md](devops/ide-setup-macos.md) (running the project on Mac), [environments.md](devops/environments.md) (Development + Production only, why no Stage), [hosting-and-domain.md](devops/hosting-and-domain.md) (everything on Azure, GoDaddy DNS steps) |
 | [local-setup/](local-setup) | [local-development-platforms.md](local-setup/local-development-platforms.md) (what runs locally on a MacBook via Docker/Aspire vs. what runs in the shared Azure `dev` environment, Apple Silicon notes, run profiles) |
 | [claude-code/](claude-code) | [claude-code-setup.md](claude-code/claude-code-setup.md) (per-repo `.claude/` setup, skills, agents, hooks, memory, MCP, .NET 10 / C# 14 and web stack-currency rules) |
@@ -68,7 +68,7 @@ One per app section. Each says what is built today.
 
 ## Root
 
-> **One `.claude/` per repo.** `colorly-api` and `colorly-web` each own their `CLAUDE.md` and `.claude/` (rules, skills, agents, commands, hooks), committed with that repo. The `color/` planning folder's own `.claude/` applies only when Claude is launched there, and is not inherited by either app repo. Don't add a `color/CLAUDE.md`. Details and the current scan: [claude-code/claude-code-setup.md](claude-code/claude-code-setup.md#parent-folder-claude--what-exists-today-and-what-to-do-with-it).
+> **One `.claude/` per repo.** `colorlyb-api` and `colorlyb-web` each own their `CLAUDE.md` and `.claude/` (rules, skills, agents, commands, hooks), committed with that repo. The `color/` planning folder's own `.claude/` applies only when Claude is launched there, and is not inherited by either app repo. Don't add a `color/CLAUDE.md`. Details and the current scan: [claude-code/claude-code-setup.md](claude-code/claude-code-setup.md#parent-folder-claude--what-exists-today-and-what-to-do-with-it).
 
 
-`CLAUDE.md` — now two files, not one, per the repository split: `colorly-api/CLAUDE.md` and `colorly-web/CLAUDE.md`, each planned and specified in [devops/dev-environment-standards.md](devops/dev-environment-standards.md#claudemd-files). Neither lives in this docs/planning repo (this repo isn't `-api` or `-web`); this `docs/` tree is what each app repo's `CLAUDE.md` points back to as its full reference index.
+`CLAUDE.md` — now two files, not one, per the repository split: `colorlyb-api/CLAUDE.md` and `colorlyb-web/CLAUDE.md`, each planned and specified in [devops/dev-environment-standards.md](devops/dev-environment-standards.md#claudemd-files). Neither lives in this docs/planning repo (this repo isn't `-api` or `-web`); this `docs/` tree is what each app repo's `CLAUDE.md` points back to as its full reference index.

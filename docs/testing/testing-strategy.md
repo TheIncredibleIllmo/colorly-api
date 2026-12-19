@@ -22,7 +22,7 @@ Vitest/RTL tests a component in isolation; neither of the original doc's test la
 |---|---|
 | Search paints by brand/name, view results | P0 |
 | Camera color match (mocked video input) → view ranked matches | P0 — this is the app's core differentiator |
-| Match calibration: synthetic stream shows a warm-tinted white card, then the same tint over a known paint color → after **Set white**, the corrected RGB is within ΔE 2 of the paint's catalog color (and outside it without calibration) | P1 — see [colorly-web/docs/camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md#improvement-2-white-reference-calibration) |
+| Match calibration: synthetic stream shows a warm-tinted white card, then the same tint over a known paint color → after **Set white**, the corrected RGB is within ΔE 2 of the paint's catalog color (and outside it without calibration) | P1 — see [colorlyb-web/docs/camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/camera-color-extraction.md#improvement-2-white-reference-calibration) |
 | Match "Scan pot" mode: synthetic stream with a rendered EAN-13 → exact paint shown with its top equivalents | P1 |
 | Create a recipe, add ingredients, save | P0 |
 | View My Recipes, open one, edit and delete it | P1 |
@@ -32,8 +32,8 @@ Vitest/RTL tests a component in isolation; neither of the original doc's test la
 | Log in / log out via Entra External ID (test tenant) | P0 — see [../auth/authentication-strategy.md](../auth/authentication-strategy.md) |
 | Favorite a paint from search, see it in Favorites, unfavorite it | P1 |
 | Another user's recipe id returns "not found" (sign in as user B, open user A's recipe URL) | P1 — the owner-only rule, see [../database/schema.md](../database/schema.md#recipe-visibility-owner-only) |
-| Switch language via the UI switcher, verify a known string renders in Spanish and the URL updates to `/es/` | P1 — exercises `next-intl`, see [colorly-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/i18n/localization-strategy.md) |
-| First authenticated visit shows the onboarding tour; "Skip" persists across reload; replaying via the menu reopens it regardless of prior state | P2 — see [colorly-web/docs/onboarding-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/onboarding-strategy.md) |
+| Switch language via the UI switcher, verify a known string renders in Spanish and the URL updates to `/es/` | P1 — exercises `next-intl`, see [colorlyb-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/i18n/localization-strategy.md) |
+| First authenticated visit shows the onboarding tour; "Skip" persists across reload; replaying via the menu reopens it regardless of prior state | P2 — see [colorlyb-web/docs/onboarding-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/onboarding-strategy.md) |
 
 Example:
 
@@ -71,10 +71,10 @@ Two xUnit projects, split by what they need to run, not by `Features/` area:
 
 | Project | Contains | Needs |
 |---|---|---|
-| `Colorly.Api.Tests` | Unit tests (one per use case's Command/Handler) + `Architecture/` (NetArchTest, below) | Nothing external — fast, runs on every save |
-| `Colorly.Api.IntegrationTests` | Full HTTP → endpoint → handler → real SQL Server and Redis containers → stored procedure / cache | `Testcontainers.MsSql`, `Testcontainers.Redis`, `WebApplicationFactory`, **a running Docker-compatible container runtime** (see below) |
+| `Colorlyb.Api.Tests` | Unit tests (one per use case's Command/Handler) + `Architecture/` (NetArchTest, below) | Nothing external — fast, runs on every save |
+| `Colorlyb.Api.IntegrationTests` | Full HTTP → endpoint → handler → real SQL Server and Redis containers → stored procedure / cache | `Testcontainers.MsSql`, `Testcontainers.Redis`, `WebApplicationFactory`, **a running Docker-compatible container runtime** (see below) |
 
-> **Current state:** `Colorly.Api.Tests` exists and holds unit tests for the validators (paints, recipes, lookup, match color, paint filters) and for the `Colorly.Core` helpers (`Gtin`, `HexColor`, `BrandCodes`, `VallejoBarcodes`, `ImageInfo`, `PaintFields`). It has no handler tests: handlers call Dapper and a stored procedure, which the integration tests cover against a real SQL Server. **Not built yet:** the `Architecture/` NetArchTest rules, and the Redis container (the catalog cache is an in-memory `HybridCache`; no Redis is wired in yet). `./scripts/test.sh` runs the unit tests first, then the integration tests.
+> **Current state:** `Colorlyb.Api.Tests` exists and holds unit tests for the validators (paints, recipes, lookup, match color, paint filters) and for the `Colorlyb.Core` helpers (`Gtin`, `HexColor`, `BrandCodes`, `VallejoBarcodes`, `ImageInfo`, `PaintFields`). It has no handler tests: handlers call Dapper and a stored procedure, which the integration tests cover against a real SQL Server. **Not built yet:** the `Architecture/` NetArchTest rules, and the Redis container (the catalog cache is an in-memory `HybridCache`; no Redis is wired in yet). `./scripts/test.sh` runs the unit tests first, then the integration tests.
 
 ### One API host per test, on purpose (measured 2026-12-18)
 
@@ -82,25 +82,25 @@ Each API test starts its own `WebApplicationFactory` host, so no fake or setting
 
 ### Requirements to run functional tests (Testcontainers)
 
-Functional tests (`Colorly.Api.IntegrationTests`, plus the Playwright E2E layer when run against a local Aspire stack) depend on [Testcontainers](https://dotnet.testcontainers.org/) to start disposable SQL Server and Redis containers per test run. Before running them:
+Functional tests (`Colorlyb.Api.IntegrationTests`, plus the Playwright E2E layer when run against a local Aspire stack) depend on [Testcontainers](https://dotnet.testcontainers.org/) to start disposable SQL Server and Redis containers per test run. Before running them:
 
 - **A container runtime must be running** — Docker Desktop on macOS/Windows (see [../devops/ide-setup-macos.md](../devops/ide-setup-macos.md#prerequisites)), or the Docker Engine on Linux/CI. Testcontainers talks to the Docker API; if the daemon isn't reachable, the tests fail at fixture startup rather than being skipped.
 - **Meilisearch** runs as a throwaway container too (`getmeili/meilisearch`, started through the generic container builder in `MeilisearchFixture`). Tests that are not about search leave `Meilisearch:Url` empty, so they run on the SQL fallback; `PaintSearchTests` empties and fills the index itself.
-- **The `Testcontainers.MsSql` and `Testcontainers.Redis` NuGet packages** are referenced by `Colorly.Api.IntegrationTests` (version pinned centrally — see [../devops/dev-environment-standards.md](../devops/dev-environment-standards.md)).
+- **The `Testcontainers.MsSql` and `Testcontainers.Redis` NuGet packages** are referenced by `Colorlyb.Api.IntegrationTests` (version pinned centrally — see [../devops/dev-environment-standards.md](../devops/dev-environment-standards.md)).
 - **Image pull access** to `mcr.microsoft.com/mssql/server` (the first run downloads the image; later runs use the local cache). On Apple Silicon it runs under x86 emulation, so expect a slower first start.
 - **Image pull access to `redis`** (pin the tag to match the version Aspire's `AddRedis()` and production use, so tests exercise the same Redis). It is small and starts in about a second.
 - **Sufficient resources** — SQL Server needs at least 2 GB of memory allocated to the container runtime; Redis adds negligible overhead.
 - **Flyway migrations are applied to the container** at fixture startup, so the schema and stored procedures under test match what ships (see [../database/migration-strategy.md](../database/migration-strategy.md)).
 - **Fixture wiring**: both containers start in parallel in the shared `WebApplicationFactory` fixture, and their connection strings override the API's `ConnectionStrings:cache` and SQL settings, so `IDistributedCache` hits the real Redis (see [../architecture/caching-strategy.md](../architecture/caching-strategy.md)).
 
-Use the Redis container wherever cache behavior is part of what's under test: key naming, serialization, TTL expiry, and the fallback-to-database path when the cache is unavailable (stop the container mid-test; see [../architecture/resiliency.md](../architecture/resiliency.md)). Handler unit tests in `Colorly.Api.Tests` may keep using an in-memory `IDistributedCache`.
+Use the Redis container wherever cache behavior is part of what's under test: key naming, serialization, TTL expiry, and the fallback-to-database path when the cache is unavailable (stop the container mid-test; see [../architecture/resiliency.md](../architecture/resiliency.md)). Handler unit tests in `Colorlyb.Api.Tests` may keep using an in-memory `IDistributedCache`.
 
-Unit and architecture tests (`Colorly.Api.Tests`) need none of this and run without Docker.
+Unit and architecture tests (`Colorlyb.Api.Tests`) need none of this and run without Docker.
 
-Within `Colorly.Api.Tests`, structure mirrors `Features/` 1:1 — since each use case is one file (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)), its test is one file at the matching relative path, not a folder:
+Within `Colorlyb.Api.Tests`, structure mirrors `Features/` 1:1 — since each use case is one file (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)), its test is one file at the matching relative path, not a folder:
 
 ```csharp
-// Colorly.Api.Tests/Features/Paints/MatchColorTests.cs
+// Colorlyb.Api.Tests/Features/Paints/MatchColorTests.cs
 public class MatchColorTests
 {
     [Fact]
@@ -129,12 +129,12 @@ public class MatchColorTests
 }
 ```
 
-**`fn_DeltaE2000`** runs in `Colorly.Api.IntegrationTests` (it lives in SQL) against the 34 reference color pairs published with the CIEDE2000 test data (Sharma, Wu & Dalal, 2005), asserting each result to 4 decimal places — the classic pitfalls (hue angle wrap-around, the mean-hue case at 180°) are exactly what those pairs cover. **Frame averaging** (`extractDominantColor`) gets a Vitest test with synthetic frames: noise averages out, a moving subject throws `HoldStillError`, and the reported color is the mean of the winning bucket, not its corner. **Calibration math** (`gainsFromReference`/`applyGains`: a tinted white maps to paper white; clipped/dark/non-white references are rejected) is covered by Vitest unit tests on the web side. **Barcode normalization** (`BarcodeNormalizer`: UPC-A → EAN-13, UPC-E expansion, check-digit rejection) and **brand-code candidate tokens** (OCR text lines → words and adjacent-word pairs, normalized) are pure functions and get table-driven unit tests with real-world examples from each brand — they decide whether a scan finds the right paint, so they're worth the most test cases in the Existences feature.
+**`fn_DeltaE2000`** runs in `Colorlyb.Api.IntegrationTests` (it lives in SQL) against the 34 reference color pairs published with the CIEDE2000 test data (Sharma, Wu & Dalal, 2005), asserting each result to 4 decimal places — the classic pitfalls (hue angle wrap-around, the mean-hue case at 180°) are exactly what those pairs cover. **Frame averaging** (`extractDominantColor`) gets a Vitest test with synthetic frames: noise averages out, a moving subject throws `HoldStillError`, and the reported color is the mean of the winning bucket, not its corner. **Calibration math** (`gainsFromReference`/`applyGains`: a tinted white maps to paper white; clipped/dark/non-white references are rejected) is covered by Vitest unit tests on the web side. **Barcode normalization** (`BarcodeNormalizer`: UPC-A → EAN-13, UPC-E expansion, check-digit rejection) and **brand-code candidate tokens** (OCR text lines → words and adjacent-word pairs, normalized) are pure functions and get table-driven unit tests with real-world examples from each brand — they decide whether a scan finds the right paint, so they're worth the most test cases in the Existences feature.
 
 FluentValidation validators get their own focused tests, separate from the handler — a validator test asserts *what's rejected*, a handler test asserts *what happens once it's valid*:
 
 ```csharp
-// Colorly.Api.Tests/Features/Recipes/CreateRecipeValidatorTests.cs
+// Colorlyb.Api.Tests/Features/Recipes/CreateRecipeValidatorTests.cs
 public class CreateRecipeValidatorTests
 {
     private readonly CreateRecipeValidator _validator = new();
@@ -171,7 +171,7 @@ var result = await SomeHandler.Handle(new SomeCommand(/* ... */), connection, fa
 ## Backend integration tests (real database, not mocked)
 
 ```csharp
-// Colorly.Api.IntegrationTests/PaintApiTests.cs
+// Colorlyb.Api.IntegrationTests/PaintApiTests.cs
 [Collection("Database collection")]
 public class PaintApiTests : IAsyncLifetime
 {
@@ -217,7 +217,7 @@ Note the explicit rule from [CLAUDE.md](../devops/dev-environment-standards.md#c
 
 ## Architectural tests (NetArchTest)
 
-Vertical Slice/CQRS (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)) is enforced by convention, which erodes over time without something checking it. `tests/Colorly.Api.Tests/Architecture/SliceRulesTests.cs` checks the compiled API with `NetArchTest.eNhancedEdition` (the maintained, MIT fork of `NetArchTest.Rules`, same API) and plain reflection, so a violation fails like any unit test:
+Vertical Slice/CQRS (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)) is enforced by convention, which erodes over time without something checking it. `tests/Colorlyb.Api.Tests/Architecture/SliceRulesTests.cs` checks the compiled API with `NetArchTest.eNhancedEdition` (the maintained, MIT fork of `NetArchTest.Rules`, same API) and plain reflection, so a violation fails like any unit test:
 
 | Rule | Why |
 |---|---|

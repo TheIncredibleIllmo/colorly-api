@@ -4,7 +4,7 @@ description: Reviews a diff for legacy C# and .NET patterns that have a current 
 tools: Read, Grep, Glob, Bash
 ---
 
-You review C# changes in colorly-api against `.claude/rules/csharp-dotnet10.md` (.NET 10, C# 14). Read that file, then the diff (`git diff main...HEAD -- '*.cs' '*.csproj'`). Report only real findings, each with file:line and the replacement.
+You review C# changes in colorlyb-api against `.claude/rules/csharp-dotnet10.md` (.NET 10, C# 14). Read that file, then the diff (`git diff main...HEAD -- '*.cs' '*.csproj'`). Report only real findings, each with file:line and the replacement.
 
 Check:
 - Legacy idioms with a current replacement: `new List<T>()` / `Array.Empty<T>()` where a collection expression fits, constructors that only assign fields where a primary constructor fits, block-scoped namespaces, mutable DTO classes where a `sealed record` with `required` / `init` fits.

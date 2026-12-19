@@ -14,17 +14,17 @@ Two pipeline definitions per repo. Keeping them separate is what makes the PR ch
 
 | Pipeline (YAML) | Trigger | Does | Required for merge? |
 |---|---|---|---|
-| **`colorly-api-ci`** (`azure-pipelines/ci.yml`) | **Every PR into `main`** (and pushes to the PR branch) | Restore, **build**, format check, **tests** (including database integration tests), publish test results | **Yes** |
-| **`colorly-api-cd`** (`azure-pipelines/cd.yml`) | Push to `main` only (i.e. after a PR merged) | Versioned build, integration tests, deploy Dev, **manual-approval** deploy Prod | n/a (post-merge) |
-| `colorly-api-infra-plan` (`azure-pipelines/infra-plan.yml`) | PRs that touch `infra/terraform/**` | `terraform plan`, posted to the PR | No (path-filtered, so it doesn't always run) |
-| **`colorly-web-ci`** (`azure-pipelines/ci.yml`) | **Every PR into `main`** | `npm ci`, **lint**, **typecheck**, **unit tests** (Vitest), **production build** | **Yes** |
-| **`colorly-web-cd`** (`azure-pipelines/cd.yml`) | Push to `main` only | Versioned build, deploy Dev (App Service), Playwright E2E, **manual-approval** deploy Prod (App Service) | n/a (post-merge) |
+| **`colorlyb-api-ci`** (`azure-pipelines/ci.yml`) | **Every PR into `main`** (and pushes to the PR branch) | Restore, **build**, format check, **tests** (including database integration tests), publish test results | **Yes** |
+| **`colorlyb-api-cd`** (`azure-pipelines/cd.yml`) | Push to `main` only (i.e. after a PR merged) | Versioned build, integration tests, deploy Dev, **manual-approval** deploy Prod | n/a (post-merge) |
+| `colorlyb-api-infra-plan` (`azure-pipelines/infra-plan.yml`) | PRs that touch `infra/terraform/**` | `terraform plan`, posted to the PR | No (path-filtered, so it doesn't always run) |
+| **`colorlyb-web-ci`** (`azure-pipelines/ci.yml`) | **Every PR into `main`** | `npm ci`, **lint**, **typecheck**, **unit tests** (Vitest), **production build** | **Yes** |
+| **`colorlyb-web-cd`** (`azure-pipelines/cd.yml`) | Push to `main` only | Versioned build, deploy Dev (App Service), Playwright E2E, **manual-approval** deploy Prod (App Service) | n/a (post-merge) |
 
 Each repo's `ci` pipeline mirrors the local commands in `scripts/test.sh` and `scripts/build.sh`, so a failure shows up before a PR is even opened ([dev-environment-standards.md](dev-environment-standards.md#repository-layout)).
 
 ### What "validate build and unit tests" means (the required PR check)
 
-- **API**: `scripts/build.sh` (restore, build with warnings as errors, `dotnet format --verify-no-changes`) and `scripts/test.sh` (every test project that exists, currently `Colorly.Api.IntegrationTests`), TRX results published to the PR.
+- **API**: `scripts/build.sh` (restore, build with warnings as errors, `dotnet format --verify-no-changes`) and `scripts/test.sh` (every test project that exists, currently `Colorlyb.Api.IntegrationTests`), TRX results published to the PR.
 - **Web**: `npm run lint`, `npm run typecheck`, `npm run test` (Vitest), `npm run build` (a production build catches errors lint and unit tests miss).
 - The API's database integration tests **are** in the PR check: they need only Docker, which Microsoft-hosted Ubuntu agents have. Playwright E2E is not, because it needs a deployed environment; it runs against `dev` after the dev deploy.
 - The check must pass and the branch must be up to date with `main` before GitHub allows the merge ([branch-protection-and-approvals.md](branch-protection-and-approvals.md)).
@@ -43,14 +43,14 @@ Each repo's `ci` pipeline mirrors the local commands in `scripts/test.sh` and `s
 
 ```
 1. Version + Build + Test            (lint, typecheck, Vitest, build)
-2. Deploy Dev                        (build with the dev API URL → zip the standalone output → AzureWebApp@1 to colorly-web-dev → smoke + version check on https://dev.<domain>)   — automatic
+2. Deploy Dev                        (build with the dev API URL → zip the standalone output → AzureWebApp@1 to colorlyb-web-dev → smoke + version check on https://dev.<domain>)   — automatic
 3. Playwright E2E (dev)              (also triggered remotely when the api CD pipeline's Deploy Dev succeeds)
-4. Deploy Prod                       (approval by an Admin → rebuild the same commit with the prod API URL → AzureWebApp@1 to colorly-web-prod → smoke + version check on https://www.<domain> → git tag)
+4. Deploy Prod                       (approval by an Admin → rebuild the same commit with the prod API URL → AzureWebApp@1 to colorlyb-web-prod → smoke + version check on https://www.<domain> → git tag)
 ```
 
 The web app is hosted on Azure App Service ([hosting-and-domain.md](hosting-and-domain.md)) and deployed by Azure Pipelines like the API. There are no per-PR preview deployments: the PR gate is lint, typecheck, unit tests and a production build, and the shared `dev` environment is the preview. `NEXT_PUBLIC_*` values are baked in at build time, so the Production deploy is a rebuild of the same commit with the production API URL, not a promotion of the Dev build; the version string and commit are identical either way.
 
-## Example: `colorly-api` — `azure-pipelines/variables.yml` (shared)
+## Example: `colorlyb-api` — `azure-pipelines/variables.yml` (shared)
 
 ```yaml
 variables:
@@ -60,7 +60,7 @@ variables:
     value: '10.0.x'
 ```
 
-## Example: `colorly-api` — `azure-pipelines/ci.yml` (PR validation)
+## Example: `colorlyb-api` — `azure-pipelines/ci.yml` (PR validation)
 
 The real file is [`azure-pipelines/ci.yml`](../../azure-pipelines/ci.yml). It has no `deployment:` jobs, no `azureSubscription` and no variable groups: nothing in it can touch Azure or a secret.
 
@@ -70,7 +70,7 @@ It is tuned for the hosted agent (2 vCPU, about 7 GB of memory, little free disk
 - Nothing is compiled at host start-up: endpoints call their handlers directly and the Request Delegate Generator builds the parameter binding at compile time, so each of the many test hosts starts cheaply. (Until 2026-12-18 Wolverine compiled handler code in every test host, which used most of the agent's memory; see [backend-architecture.md](../architecture/backend-architecture.md#decision-no-mediator-endpoints-call-their-handlers-2026-12-18).)
 - Unit and integration tests are separate steps that reuse the Release build, each with a timeout, so a stuck run fails in minutes and the log shows which half it was in.
 
-## Example: `colorly-api` — `azure-pipelines/cd.yml` (merge to main)
+## Example: `colorlyb-api` — `azure-pipelines/cd.yml` (merge to main)
 
 ```yaml
 trigger:
@@ -83,7 +83,7 @@ pool:
 
 variables:
   - template: variables.yml
-  - group: colorly-secrets          # Key Vault-backed; this pipeline only, never the CI pipeline
+  - group: colorlyb-secrets          # Key Vault-backed; this pipeline only, never the CI pipeline
   - name: buildCounter
     value: $[counter(variables['versionPrefix'], 1)]
 
@@ -99,13 +99,13 @@ stages:
               version: $(dotnetVersion)
           - script: dotnet build --configuration Release -warnaserror -p:Version=$(Build.BuildNumber)
             displayName: 'Build (version stamped from the build number; git commit is appended automatically)'
-          - script: dotnet publish src/Colorly.Api --configuration Release --no-build -p:Version=$(Build.BuildNumber) -o $(Build.ArtifactStagingDirectory)/api
+          - script: dotnet publish src/Colorlyb.Api --configuration Release --no-build -p:Version=$(Build.BuildNumber) -o $(Build.ArtifactStagingDirectory)/api
           - task: ArchiveFiles@2
             inputs:
               rootFolderOrFile: '$(Build.ArtifactStagingDirectory)/api'
               includeRootFolder: false
-              archiveFile: '$(Build.ArtifactStagingDirectory)/colorly-api-$(Build.BuildNumber).zip'
-          - publish: '$(Build.ArtifactStagingDirectory)/colorly-api-$(Build.BuildNumber).zip'
+              archiveFile: '$(Build.ArtifactStagingDirectory)/colorlyb-api-$(Build.BuildNumber).zip'
+          - publish: '$(Build.ArtifactStagingDirectory)/colorlyb-api-$(Build.BuildNumber).zip'
             artifact: api
 
   - stage: IntegrationTest
@@ -115,7 +115,7 @@ stages:
         steps:
           - script: docker info
             displayName: 'Docker is required by Testcontainers'
-          - script: dotnet test --project tests/Colorly.Api.IntegrationTests --configuration Release
+          - script: dotnet test --project tests/Colorlyb.Api.IntegrationTests --configuration Release
             displayName: 'Integration tests (Testcontainers SQL Server + Redis)'
 
   - stage: DeployDev
@@ -132,8 +132,8 @@ stages:
                 - task: AzureWebApp@1
                   inputs:
                     azureSubscription: '$(azureServiceConnectionDev)'
-                    appName: 'colorly-api-dev'
-                    package: '$(Pipeline.Workspace)/api/colorly-api-$(Build.BuildNumber).zip'
+                    appName: 'colorlyb-api-dev'
+                    package: '$(Pipeline.Workspace)/api/colorlyb-api-$(Build.BuildNumber).zip'
                 - script: docker run --rm -v $(System.DefaultWorkingDirectory)/database:/flyway/sql flyway/flyway -url=$(SQL_CONNECTION_STRING_DEV) migrate
                   displayName: 'Flyway migrate (dev)'
                 - script: ./scripts/health-gate.sh https://api-dev.<domain>/health/ready
@@ -158,8 +158,8 @@ stages:
                 - task: AzureWebApp@1
                   inputs:
                     azureSubscription: '$(azureServiceConnectionProd)'
-                    appName: 'colorly-api-prod'
-                    package: '$(Pipeline.Workspace)/api/colorly-api-$(Build.BuildNumber).zip'   # the artifact built once and tested on dev
+                    appName: 'colorlyb-api-prod'
+                    package: '$(Pipeline.Workspace)/api/colorlyb-api-$(Build.BuildNumber).zip'   # the artifact built once and tested on dev
                 - script: docker run --rm -v $(System.DefaultWorkingDirectory)/database:/flyway/sql flyway/flyway -url=$(SQL_CONNECTION_STRING_PROD) migrate
                   displayName: 'Flyway migrate (prod)'
                 - script: ./scripts/health-gate.sh https://api.<domain>/health/ready
@@ -174,7 +174,7 @@ stages:
 
 The same zip is deployed to Dev and then Production, so what runs in production is exactly what ran in Dev. Separate service connections and secret variables per environment keep dev credentials unable to touch production ([branch-protection-and-approvals.md](branch-protection-and-approvals.md)).
 
-## Example: `colorly-web` — `azure-pipelines/ci.yml` (PR validation)
+## Example: `colorlyb-web` — `azure-pipelines/ci.yml` (PR validation)
 
 ```yaml
 trigger: none
@@ -200,7 +200,7 @@ steps:
   - script: npm run lint
   - script: npm run typecheck
   - script: npm run test
-    displayName: 'Vitest — see colorly-web/docs/unit-testing-strategy.md'
+    displayName: 'Vitest — see colorlyb-web/docs/unit-testing-strategy.md'
   - script: npm run build
     displayName: 'Production build'
     env:
@@ -208,7 +208,7 @@ steps:
       NEXT_PUBLIC_APP_VERSION: $(Build.BuildNumber)
 ```
 
-## Example: `colorly-web` — `azure-pipelines/cd.yml` (merge to main)
+## Example: `colorlyb-web` — `azure-pipelines/cd.yml` (merge to main)
 
 ```yaml
 trigger:
@@ -219,7 +219,7 @@ pr: none
 resources:
   pipelines:
     - pipeline: apiCd
-      source: colorly-api-cd
+      source: colorlyb-api-cd
       trigger:
         stages: [DeployDev]     # re-run E2E when the API's dev deploy (health gate included) succeeds
 
@@ -268,12 +268,12 @@ stages:
                   inputs:
                     rootFolderOrFile: '.next/standalone'
                     includeRootFolder: false
-                    archiveFile: '$(Build.ArtifactStagingDirectory)/colorly-web-dev-$(Build.BuildNumber).zip'
+                    archiveFile: '$(Build.ArtifactStagingDirectory)/colorlyb-web-dev-$(Build.BuildNumber).zip'
                 - task: AzureWebApp@1
                   inputs:
                     azureSubscription: '$(azureServiceConnectionDev)'
-                    appName: 'colorly-web-dev'
-                    package: '$(Build.ArtifactStagingDirectory)/colorly-web-dev-$(Build.BuildNumber).zip'
+                    appName: 'colorlyb-web-dev'
+                    package: '$(Build.ArtifactStagingDirectory)/colorlyb-web-dev-$(Build.BuildNumber).zip'
                     startUpCommand: 'node server.js'
                 - script: ./scripts/health-gate.sh https://dev.<domain>/
                   displayName: 'Smoke check (dev)'
@@ -319,8 +319,8 @@ stages:
                 - task: AzureWebApp@1
                   inputs:
                     azureSubscription: '$(azureServiceConnectionProd)'
-                    appName: 'colorly-web-prod'
-                    package: '$(Build.ArtifactStagingDirectory)/colorly-web-prod-$(Build.BuildNumber).zip'
+                    appName: 'colorlyb-web-prod'
+                    package: '$(Build.ArtifactStagingDirectory)/colorlyb-web-prod-$(Build.BuildNumber).zip'
                     startUpCommand: 'node server.js'
                 - script: ./scripts/health-gate.sh https://www.<domain>/
                   displayName: 'Smoke check (prod)'
@@ -342,7 +342,7 @@ No Terraform and no Flyway step in this pipeline: the Azure resources for both a
 
 ## Secrets
 
-- **API pipeline (CD)**: connection strings, Terraform service principal credentials and Flyway URLs come from the `colorly-secrets` variable group, linked to Azure Key Vault. Production-only secrets are in a separate group (`colorly-secrets-prod`) that only the `prod` stage can use.
+- **API pipeline (CD)**: connection strings, Terraform service principal credentials and Flyway URLs come from the `colorlyb-secrets` variable group, linked to Azure Key Vault. Production-only secrets are in a separate group (`colorlyb-secrets-prod`) that only the `prod` stage can use.
 - **Web pipeline (CD)**: needs no secrets to build or deploy (`NEXT_PUBLIC_API_URL` is a public URL). The web app's server-only variables (`ENTRA_CLIENT_SECRET`, `NEXTAUTH_SECRET`) are App Service app settings that Terraform sets as **Key Vault references**, resolved at runtime by the app's Managed Identity, so they never pass through the pipeline. Deploys use the same per-environment service connections as the API.
 - **CI pipelines (PR validation)** use **no** secrets and no service connections.
 

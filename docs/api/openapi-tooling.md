@@ -28,13 +28,13 @@ if (app.Environment.IsDevelopment())
 
 **Two different "v1"s, worth not conflating**: `/openapi/v1.json`'s `v1` is `Microsoft.AspNetCore.OpenApi`'s own *document* name (the string passed to `AddOpenApi(...)`) — it existed before API versioning did, and by itself says nothing about the URLs inside the document. The API version in every route (`/api/v1/paints`, via `Asp.Versioning.Http` — see [backend-architecture.md](../architecture/backend-architecture.md#api-versioning-url-segment-via-aspversioninghttp)) is a separate concern that happens to share the same value today because there's only one of each. They stay in sync automatically once `AddApiExplorer`'s `GroupNameFormat`/`SubstituteApiVersionInUrl` (also in that section) are wired up — a future `v2` API version gets its own `AddOpenApi("v2")` document and its own `/openapi/v2.json`, rather than one document trying to describe two API versions' worth of routes at once.
 
-> **Current implementation:** both are mapped in Development only. Scalar's **Authorize** button signs in against the dev tenant through the `colorly-api-docs-dev` registration.
+> **Current implementation:** both are mapped in Development only. Scalar's **Authorize** button signs in against the dev tenant through the `colorlyb-api-docs-dev` registration.
 
 In non-development environments, `/openapi/v1.json` is still exposed behind the same auth as the rest of the API (see [../auth/authentication-strategy.md](../auth/authentication-strategy.md)) so internal tooling and the frontend's typed-client generation step can still reach it, while `/scalar` itself is gated to internal use (dev and prod behind auth) — no need to expose an interactive "try it" console publicly in production.
 
 ## Frontend typing
 
-The API reads and writes JSON numbers strictly (`JsonNumberHandling.Strict` in `Program.cs`): with the Web defaults, which also accept `"12"` for 12, every integer in the document was "integer or string" and so `number | string` in the generated TypeScript. In `colorly-web`, `npm run api:types` regenerates `src/lib/api-types.ts` from the running API (2026-12-18).
+The API reads and writes JSON numbers strictly (`JsonNumberHandling.Strict` in `Program.cs`): with the Web defaults, which also accept `"12"` for 12, every integer in the document was "integer or string" and so `number | string` in the generated TypeScript. In `colorlyb-web`, `npm run api:types` regenerates `src/lib/api-types.ts` from the running API (2026-12-18).
 
 Rather than NSwag-generated C#/TS clients, the Next.js frontend generates its TypeScript types directly from the same `/openapi/v1.json` using `openapi-typescript` as a build-time dev-dependency script — keeps the type source-of-truth as the OpenAPI spec without adding a second full client-generation toolchain.
 
@@ -72,14 +72,14 @@ What not to over-invest in: once these annotations exist and `Microsoft.AspNetCo
 Now that frontend and backend are [two independently-deployed repos](../devops/dev-environment-standards.md#repository-split-two-github-repos-not-a-monorepo), a backend change to `/openapi/v1.json` doesn't automatically make the frontend's generated `lib/api-types.ts` stale *visibly* — the two repos deploy on their own schedules, so nothing forces a regeneration. No contract-testing tool (Pact, etc.) for this — that's real infrastructure for a problem `openapi-typescript` mostly already solves; the missing piece is just making it a **CI gate instead of a manual step**:
 
 ```yaml
-# colorly-web's azure-pipelines.yml — new step in the E2E stage,
+# colorlyb-web's azure-pipelines.yml — new step in the E2E stage,
 # which already runs after the api repo's DeployDev succeeds (see devops/ci-cd-strategy.md)
 - script: |
-    npx openapi-typescript https://colorly-api-dev.azurewebsites.net/openapi/v1.json -o /tmp/api-types.ts
+    npx openapi-typescript https://colorlyb-api-dev.azurewebsites.net/openapi/v1.json -o /tmp/api-types.ts
     diff /tmp/api-types.ts src/lib/api-types.ts
   displayName: 'Check for API contract drift'
   # A non-zero diff means the checked-in types are stale relative to the deployed API —
   # fail loudly here, not as a confusing runtime type mismatch discovered later.
 ```
 
-This reuses the exact `resources.pipelines` trigger on the api CD pipeline's dev deploy ([ci-cd-strategy.md](../devops/ci-cd-strategy.md#example-colorly-web--azure-pipelinescdyml-merge-to-main)) that already wires up Playwright E2E — a backend change that alters the contract fails this diff check the same run it would trigger E2E, before E2E even gets a chance to fail confusingly on a type mismatch it can't explain.
+This reuses the exact `resources.pipelines` trigger on the api CD pipeline's dev deploy ([ci-cd-strategy.md](../devops/ci-cd-strategy.md#example-colorlyb-web--azure-pipelinescdyml-merge-to-main)) that already wires up Playwright E2E — a backend change that alters the contract fails this diff check the same run it would trigger E2E, before E2E even gets a chance to fail confusingly on a type mismatch it can't explain.

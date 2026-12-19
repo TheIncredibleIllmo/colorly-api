@@ -1,13 +1,13 @@
-# colorly-api
+# colorlyb-api
 
-Backend, database and infrastructure for Colorly. Design docs: [docs/README.md](docs/README.md).
+Backend, database and infrastructure for Colorlyb. Design docs: [docs/README.md](docs/README.md).
 
 ## Running locally
 
 Needs the .NET 10 SDK 10.0.400 or newer (`global.json` pins it; the C# Dev Kit also refuses an older one), Docker and Azure Functions Core Tools (`npm i -g azure-functions-core-tools@4`, or Homebrew).
 
 ```bash
-dotnet run --project Colorly.AppHost
+dotnet run --project Colorlyb.AppHost
 ```
 
 This starts SQL Server, the Service Bus and storage emulators, the API and the Functions app. No Azure account is needed to run it or to read the catalog. The emulators run under Microsoft's license terms.

@@ -1,12 +1,12 @@
 # C4 Level 2: Container Diagram
 
-Updated from the original MVP doc to reflect CQRS/Wolverine ([../docs/architecture/backend-architecture.md](../architecture/backend-architecture.md)), async messaging ([../docs/architecture/messaging.md](../architecture/messaging.md)), SignalR ([colorly-web/docs/colorly-web/docs/realtime-signalr.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/realtime-signalr.md)), and Seq ([../docs/observability/telemetry-strategy.md](../observability/telemetry-strategy.md)).
+Updated from the original MVP doc to reflect CQRS/Wolverine ([../docs/architecture/backend-architecture.md](../architecture/backend-architecture.md)), async messaging ([../docs/architecture/messaging.md](../architecture/messaging.md)), SignalR ([colorlyb-web/docs/colorlyb-web/docs/realtime-signalr.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/realtime-signalr.md)), and Seq ([../docs/observability/telemetry-strategy.md](../observability/telemetry-strategy.md)).
 
 ```mermaid
 graph TB
     subgraph Client["Client (Browser / Installed PWA)"]
         NextJS["NextJS 16<br/>(SPA + SSR)"]
-        Canvas["Canvas API<br/>(Color extraction — see colorly-web/docs/camera-color-extraction.md)"]
+        Canvas["Canvas API<br/>(Color extraction — see colorlyb-web/docs/camera-color-extraction.md)"]
         Barcode["BarcodeDetector / zxing-wasm<br/>(Existences barcode scanning)"]
         Zustand["Zustand Store<br/>(State mgmt)"]
         SignalRClient["SignalR Client<br/>(background-job events)"]

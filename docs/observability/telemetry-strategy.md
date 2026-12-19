@@ -2,7 +2,7 @@
 
 Resolves pendings #6 ("Seq and distributed telemetry").
 
-> **Current implementation (2026-12-18):** OpenTelemetry logs, traces and metrics in the API and the Functions worker, set up once in `Colorly.ServiceDefaults` (`AddColorlyTelemetry`): ASP.NET Core (health probes left out), HttpClient, SqlClient, runtime metrics and the Azure SDK's sources (Service Bus, Blob Storage). They export over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, which the AppHost does, so locally everything is in the Aspire dashboard. The Service Bus SDK writes the upload's trace context on every queued batch (`Diagnostic-Id`; tested in `CatalogImportRobustnessTests`), and the Functions host (`"telemetryMode": "OpenTelemetry"` in `host.json`) and worker (`UseFunctionsWorkerDefaults`) continue it. The switch the Azure SDK needs for this (`Azure.Experimental.EnableActivitySource`) is set for every program in `Directory.Build.props`. **Not built:** Serilog and Seq (the Aspire dashboard covers local structured logs for now), the Azure Monitor exporter and the alert rules (they need the Azure resources).
+> **Current implementation (2026-12-18):** OpenTelemetry logs, traces and metrics in the API and the Functions worker, set up once in `Colorlyb.ServiceDefaults` (`AddColorlybTelemetry`): ASP.NET Core (health probes left out), HttpClient, SqlClient, runtime metrics and the Azure SDK's sources (Service Bus, Blob Storage). They export over OTLP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, which the AppHost does, so locally everything is in the Aspire dashboard. The Service Bus SDK writes the upload's trace context on every queued batch (`Diagnostic-Id`; tested in `CatalogImportRobustnessTests`), and the Functions host (`"telemetryMode": "OpenTelemetry"` in `host.json`) and worker (`UseFunctionsWorkerDefaults`) continue it. The switch the Azure SDK needs for this (`Azure.Experimental.EnableActivitySource`) is set for every program in `Directory.Build.props`. **Not built:** Serilog and Seq (the Aspire dashboard covers local structured logs for now), the Azure Monitor exporter and the alert rules (they need the Azure resources).
 
 ## Three signal types, three tools, one pipeline
 
@@ -16,7 +16,7 @@ The original doc's "Serilog + Application Insights" line becomes "Serilog → Se
 
 ## Environments
 
-The deployed dev API exports traces and metrics to the **Application Insights / Log Analytics resource in the `dev` environment**. A laptop does the same only when a connection string is configured (User Secrets or the dev vault); otherwise the exporter isn't registered. The Aspire dashboard still runs locally and is the faster feedback loop while coding. Tag every export so shared dev data stays readable: `service.name = Colorly.Api`, `deployment.environment = Development`, plus a `developer` attribute (the OS user name) on local runs, and never mix dev and prod in one workspace (separate resources per [../devops/environments.md](../devops/environments.md)). Seq runs as a local container (and in Azure per the deployment plan). Application Insights charges for ingestion beyond its free allowance *(verify the current free amount)*, so keep dev sampling on.
+The deployed dev API exports traces and metrics to the **Application Insights / Log Analytics resource in the `dev` environment**. A laptop does the same only when a connection string is configured (User Secrets or the dev vault); otherwise the exporter isn't registered. The Aspire dashboard still runs locally and is the faster feedback loop while coding. Tag every export so shared dev data stays readable: `service.name = Colorlyb.Api`, `deployment.environment = Development`, plus a `developer` attribute (the OS user name) on local runs, and never mix dev and prod in one workspace (separate resources per [../devops/environments.md](../devops/environments.md)). Seq runs as a local container (and in Azure per the deployment plan). Application Insights charges for ingestion beyond its free allowance *(verify the current free amount)*, so keep dev sampling on.
 
 ## Why not just Application Insights for everything
 
@@ -30,11 +30,11 @@ builder.Host.UseSerilog((context, services, config) => config
     .ReadFrom.Configuration(context.Configuration)
     .WriteTo.Seq(context.Configuration["Seq:ServerUrl"]!)
     .Enrich.FromLogContext()
-    .Enrich.WithProperty("Service", "Colorly.Api")
+    .Enrich.WithProperty("Service", "Colorlyb.Api")
     .Enrich.WithProperty("Version", AppVersion.Current));
 
 builder.Services.AddOpenTelemetry()
-    .ConfigureResource(r => r.AddService("Colorly.Api", serviceVersion: AppVersion.Current)) // build version from the assembly — see ../devops/versioning.md
+    .ConfigureResource(r => r.AddService("Colorlyb.Api", serviceVersion: AppVersion.Current)) // build version from the assembly — see ../devops/versioning.md
     .WithTracing(t => t
         .AddAspNetCoreInstrumentation()
         .AddSqlClientInstrumentation()

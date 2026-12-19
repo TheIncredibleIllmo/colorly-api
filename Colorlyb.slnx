@@ -1,0 +1,9 @@
+<Solution>
+  <Project Path="Colorlyb.Api/Colorlyb.Api.csproj" />
+  <Project Path="Colorlyb.Core/Colorlyb.Core.csproj" />
+  <Project Path="Colorlyb.Functions/Colorlyb.Functions.csproj" />
+  <Project Path="Colorlyb.ServiceDefaults/Colorlyb.ServiceDefaults.csproj" />
+  <Project Path="Colorlyb.AppHost/Colorlyb.AppHost.csproj" />
+  <Project Path="tests/Colorlyb.Api.Tests/Colorlyb.Api.Tests.csproj" />
+  <Project Path="tests/Colorlyb.Api.IntegrationTests/Colorlyb.Api.IntegrationTests.csproj" />
+</Solution>

@@ -1,10 +1,10 @@
 # Branch Protection and Production Approvals
 
-Goal: **nothing reaches `main` except through a reviewed, green pull request, and nothing reaches Production without an Admin's explicit approval.** This applies to the three repos (`colorly-api`, `colorly-web` and `colorly-e2e`). Today the Admin is you; the settings below say how to add more people later.
+Goal: **nothing reaches `main` except through a reviewed, green pull request, and nothing reaches Production without an Admin's explicit approval.** This applies to the three repos (`colorlyb-api`, `colorlyb-web` and `colorlyb-e2e`). Today the Admin is you; the settings below say how to add more people later.
 
 ## 1. GitHub: protect `main` in both repos
 
-> **Status (2026-12-16): active.** Both repos are public, and each has a `protect-main` ruleset with no bypass: pull request required (0 approvals), conversations resolved, squash merge only, linear history, no force pushes or deletion. `colorly-api` also requires the `colorly-api-ci` check, with the branch up to date with `main`. `colorly-web` has its own pipeline, `colorly-web-ci` (Azure DevOps pipeline 2, registered 2026-12-18, separate from `colorly-api-ci`; it runs on pull requests into `main` only and has no secrets or deploy steps). `colorly-e2e` (the Playwright browser tests, public, created 2026-12-18) has the same `protect-main` ruleset and its own pipeline, `colorly-e2e-ci` (Azure DevOps pipeline 3): it installs, type checks and lists the tests on pull requests into `main`; it does not run them yet because that needs the API and the web app. The ruleset requires the check once the Azure Pipelines GitHub App has access to that repo. CODEOWNERS is not set up. The local guards (`.githooks/pre-push`, `.claude/hooks/protect-main.sh`) stop a mistake before it reaches GitHub.
+> **Status (2026-12-16): active.** Both repos are public, and each has a `protect-main` ruleset with no bypass: pull request required (0 approvals), conversations resolved, squash merge only, linear history, no force pushes or deletion. `colorlyb-api` also requires the `colorlyb-api-ci` check, with the branch up to date with `main`. `colorlyb-web` has its own pipeline, `colorlyb-web-ci` (Azure DevOps pipeline 2, registered 2026-12-18, separate from `colorlyb-api-ci`; it runs on pull requests into `main` only and has no secrets or deploy steps). `colorlyb-e2e` (the Playwright browser tests, public, created 2026-12-18) has the same `protect-main` ruleset and its own pipeline, `colorlyb-e2e-ci` (Azure DevOps pipeline 3): it installs, type checks and lists the tests on pull requests into `main`; it does not run them yet because that needs the API and the web app. The ruleset requires the check once the Azure Pipelines GitHub App has access to that repo. CODEOWNERS is not set up. The local guards (`.githooks/pre-push`, `.claude/hooks/protect-main.sh`) stop a mistake before it reaches GitHub.
 
 Use a **ruleset** (Settings → Rules → Rulesets → New branch ruleset) or classic branch protection (Settings → Branches), applied to `main`. Rulesets are the newer mechanism and what I'd use; both can express the same rules *(verify the current UI labels)*.
 
@@ -25,9 +25,9 @@ Use a **ruleset** (Settings → Rules → Rulesets → New branch ruleset) or cl
 
 **Required status checks** (select them after each pipeline has run once, since GitHub only lists checks it has seen):
 
-- `colorly-api-ci` on `colorly-api`
-- `colorly-web-ci` on `colorly-web`
-- `colorly-e2e-ci` on `colorly-e2e`
+- `colorlyb-api-ci` on `colorlyb-api`
+- `colorlyb-web-ci` on `colorlyb-web`
+- `colorlyb-e2e-ci` on `colorlyb-e2e`
 
 The exact check name is what the Azure Pipelines GitHub App reports, usually the pipeline name *(verify)*. Do **not** require the `infra-plan` pipeline: it is path-filtered and doesn't run on every PR, so requiring it would block unrelated PRs.
 
@@ -65,7 +65,7 @@ Everything that can change Production runs in the CD pipelines' `prod` stage, wh
 Related permissions:
 
 - **Service connections**: separate connections for Dev and Prod (`azureServiceConnectionDev`, `azureServiceConnectionProd`). Set the Prod connection's **security** so only the CD pipeline (and only after the approval check) can use it.
-- **Variable groups**: production secrets (`colorly-secrets-prod`) are readable only by the CD pipeline's `prod` stage. Link them to Key Vault where possible.
+- **Variable groups**: production secrets (`colorlyb-secrets-prod`) are readable only by the CD pipeline's `prod` stage. Link them to Key Vault where possible.
 - **Who is an Admin**: add yourself to the `prod` environment's approvers and keep the Azure DevOps **Project Administrators** group small. Review it whenever someone joins.
 - **Terraform apply (prod)** is inside the `prod` stage, so infrastructure changes to Production are approved by the same gate.
 - **Web app**: its Production deploy is the `prod` stage of the web CD pipeline (same approval and branch-control checks), using the Production service connection. There is no separate host dashboard that can deploy `main` on its own, which keeps Azure DevOps the single place where production is approved.
@@ -73,10 +73,10 @@ Related permissions:
 ## 4. The resulting flow
 
 ```
-Developer branch ──PR──► [colorly-*-ci runs: build + unit tests]  ← required, must be green & up to date
+Developer branch ──PR──► [colorlyb-*-ci runs: build + unit tests]  ← required, must be green & up to date
                           │
                           ▼  (reviewed, squash-merged; direct pushes to main are blocked)
-                         main ──► [colorly-*-cd]
+                         main ──► [colorlyb-*-cd]
                                    build + version stamp ─► integration tests (API) ─► deploy DEV (automatic) ─► E2E
                                    │
                                    ▼  waits for the Admin's approval (branch must be main)

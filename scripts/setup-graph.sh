@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 name=colorly-api-graph-dev
 graph_app_id=00000003-0000-0000-c000-000000000000 # Microsoft Graph, the same in every tenant
 
-secrets=$(dotnet user-secrets list --project Colorly.Api)
+secrets=$(dotnet user-secrets list --project Colorlyb.Api)
 setting() {
     local value
     value=$(sed -n "s/^Entra:$1 = //p" <<<"$secrets")
@@ -73,7 +73,7 @@ end=$(date -u -v+6m +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -d '+6 months' +%
 secret=$(graph --method post --url "$url/applications/$app_object/addPassword" \
     --body "{\"passwordCredential\":{\"displayName\":\"local dev $(date -u +%Y-%m-%d)\",\"endDateTime\":\"$end\"}}" --query secretText -o tsv)
 
-project=Colorly.Api
+project=Colorlyb.Api
 dotnet user-secrets set --project "$project" Graph:TenantId "$tenant" > /dev/null
 dotnet user-secrets set --project "$project" Graph:ClientId "$client" > /dev/null
 dotnet user-secrets set --project "$project" Graph:ClientSecret "$secret" > /dev/null

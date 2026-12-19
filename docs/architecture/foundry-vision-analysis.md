@@ -1,6 +1,6 @@
 # Analysis: Microsoft Foundry for Reading Paint Labels and for Paint Color
 
-Asked in pendings #51: is a Microsoft Foundry service (Azure AI Foundry) a better option than the current choices for (A) **reading the text on a paint pot** to identify it in the [Existences](existences.md) scanner, and (B) **analyzing a paint's color** from the camera in [Match](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md)?
+Asked in pendings #51: is a Microsoft Foundry service (Azure AI Foundry) a better option than the current choices for (A) **reading the text on a paint pot** to identify it in the [Existences](existences.md) scanner, and (B) **analyzing a paint's color** from the camera in [Match](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/camera-color-extraction.md)?
 
 > **Revised after clarification (pendings #51).** The scanner only needs **the barcode number or the printed brand code** as a key to look up in our own database; it doesn't need to understand the label. With that requirement, the Foundry model's advantages (reading logos and paint names, telling text apart) don't matter: the database does the identifying, and text that isn't a code simply matches nothing. **Decision: keep Document Intelligence `prebuilt-read` for "Read code", match every OCR word (and adjacent pair) against the stored codes, and drop the per-brand regex.** Tesseract.js stays as the free on-device fallback, and the iPhone's built-in Scan Text covers manual entry for free. The analysis below is kept for the record; its recommendation for (A) applied to the broader "read the whole label" problem, not to the lookup we're building. Color (B) is unchanged and its two improvements are now part of the Match design.
 
@@ -73,7 +73,7 @@ The Match feature turns a camera frame into an RGB value and finds the closest p
 
 - **The error is in the capture, not the analysis.** Phone cameras apply automatic white balance and exposure, and room lighting shifts every color. A model receives the same already-shifted pixels the Canvas code reads; it can't recover the true color without a reference in the frame.
 - **A language model guesses colors; it doesn't measure them.** Asked for a hex value, it returns a plausible-looking estimate that can vary between calls. That's incompatible with a ΔE < 5 tolerance, and we couldn't explain or reproduce a result.
-- **It makes the feature worse in practice**: a network call and 1-3 s per capture instead of instant, a cost per capture, and no offline use, which the PWA design relies on ([mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mobile-pwa-strategy.md)).
+- **It makes the feature worse in practice**: a network call and 1-3 s per capture instead of instant, a cost per capture, and no offline use, which the PWA design relies on ([mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/mobile-pwa-strategy.md)).
 
 What would actually improve color results (all on the device, no new service):
 
@@ -88,6 +88,6 @@ A model could still add *descriptive* labels later (for example "metallic" or "w
 ## Decision status
 
 - **(A)** **Not adopted.** For a code lookup, Document Intelligence + matching every token against the database is enough, and the per-brand regex was dropped. Revisit a Foundry model only if the product ever needs to identify pots that have no readable code (by name or logo alone).
-- **(B)** Keep Canvas-based color extraction. **"Scan the pot instead" and white-reference calibration are now part of the Match design** ([camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md)).
+- **(B)** Keep Canvas-based color extraction. **"Scan the pot instead" and white-reference calibration are now part of the Match design** ([camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/camera-color-extraction.md)).
 
 Had (A) been adopted, these docs change: [existences.md](existences.md), [scan-to-existences.md](../workflows/scan-to-existences.md), [schema.md](../database/schema.md) (drop `Brands.CodePattern`), [api-contract.md](../api/api-contract.md) (`PaintIdentifyResponse` returns the extracted brand/name/code instead of raw text lines), [terraform-strategy.md](../infrastructure/terraform-strategy.md) (Foundry resource + model deployment instead of Document Intelligence), [dev-environment-standards.md](../devops/dev-environment-standards.md) (package), [secrets-management.md](../infrastructure/secrets-management.md) and [local-development-platforms.md](../local-setup/local-development-platforms.md) (role and dev resource), the diagrams, and [testing-strategy.md](../testing/testing-strategy.md) (the regression photo set).

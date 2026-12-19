@@ -7,7 +7,7 @@ Answers: *which platforms run locally (natively, in Docker or through .NET Aspir
 **Rules adopted:**
 
 1. **Shared non-sensitive defaults come from `appsettings.json`** (committed), including feature flags. `appsettings.Development.json` is gitignored. Azure App Configuration is not used on a laptop.
-2. **Tenant settings and local secrets come from .NET User Secrets** (a file outside the repo). The dev Key Vault (`colorly-kv-dev`) is **opt-in**: the app reads it only when `KeyVaultUri` is set.
+2. **Tenant settings and local secrets come from .NET User Secrets** (a file outside the repo). The dev Key Vault (`colorlyb-kv-dev`) is **opt-in**: the app reads it only when `KeyVaultUri` is set.
 3. **Azure is needed per feature, not for startup.** Sign-in, OCR and similar integrations use real resources in the Azure `dev` environment when you work on them. When one isn't configured, it is switched off, never faked. There are only two environments, Development and Production; the laptop is not a third one. See [../devops/environments.md](../devops/environments.md).
 
 Companion to [../devops/ide-setup-macos.md](../devops/ide-setup-macos.md) (tools and IDE), [../architecture/dotnet-aspire.md](../architecture/dotnet-aspire.md) (AppHost topology) and [../infrastructure/secrets-management.md](../infrastructure/secrets-management.md).
@@ -50,7 +50,7 @@ Facts from vendor docs are dated **2026-10-09**. Items marked *(verify)* were no
 | **Azure Service Bus** | Async queues | 🟡 Service Bus **emulator** via Aspire; the API and Functions get its connection string | Heavy on a Mac (§4). Opt-in alternative: a Basic-tier queue namespace in `dev` with per-developer queue names |
 | **Azure Functions** | Queue consumers | ✅ Core Tools (`func`) or Aspire Functions integration *(verify)* | Needs Azurite for host storage |
 | **Azure Storage / Blob** | Avatars; Functions host storage | ✅ **Azurite** via Aspire | |
-| **Azure Key Vault** | Secrets in deployed environments | ✅ **Not needed locally**: .NET User Secrets | ☁️ Opt-in: set `KeyVaultUri` to read `colorly-kv-dev` with your `az login` identity |
+| **Azure Key Vault** | Secrets in deployed environments | ✅ **Not needed locally**: .NET User Secrets | ☁️ Opt-in: set `KeyVaultUri` to read `colorlyb-kv-dev` with your `az login` identity |
 | **Azure App Configuration** | Feature flags | ✅ **Not used locally**: flags come from `appsettings.json` | Deployed dev/prod only ([../architecture/feature-flags.md](../architecture/feature-flags.md#local-development)) |
 | **Azure SignalR Service** | Background-job events (async recipe conversion, catalog import progress) | ✅ in-process SignalR when no Azure connection string is set | ☁️ dev instance (Free tier) to test the Azure path; per-developer `ApplicationName` |
 | **Application Insights / Azure Monitor** | Traces, metrics | ✅ Aspire dashboard | ☁️ Exported only when a connection string is set |
@@ -78,14 +78,14 @@ Facts from vendor docs are dated **2026-10-09**. Items marked *(verify)* were no
 
 | Resource | AppHost | Notes |
 |---|---|---|
-| SQL Server + Flyway | `AddSqlServer("sql").WithDataVolume().AddDatabase("ColorlyDb")` + a migrate step | Data volume keeps the DB between runs |
+| SQL Server + Flyway | `AddSqlServer("sql").WithDataVolume().AddDatabase("ColorlybDb")` + a migrate step | Data volume keeps the DB between runs |
 | Redis | `AddRedis("cache")` | |
 | Seq | `AddSeq("seq").WithDataVolume()` | Serilog sink |
 | Meilisearch | `AddContainer("meilisearch", "getmeili/meilisearch", "v1.11")` with a data volume and a generated master key (in the AppHost's user secrets) | Filled from the database when it starts empty; `POST /api/v1/admin/search/reindex` rebuilds it ([../architecture/search-strategy.md](../architecture/search-strategy.md)) |
 | Service Bus | `AddAzureServiceBus("servicebus").RunAsEmulator()` | The API sends with `ServiceBusSender` ([../architecture/messaging.md](../architecture/messaging.md)) |
 | Blob storage | `AddAzureStorage("storage").RunAsEmulator()` | Azurite; avatars ([../architecture/user-avatar-storage.md](../architecture/user-avatar-storage.md)) |
 | Functions | `func start` or Aspire's Functions integration | |
-| Frontend | `AddNpmApp("web", "../../colorly-web")` | Sibling checkout |
+| Frontend | `AddNpmApp("web", "../../colorlyb-web")` | Sibling checkout |
 | Dashboard | Automatic (`http://localhost:15888`) | Complements Application Insights in `dev` |
 
 Docker runtime: Docker Desktop is what the docs assume. **OrbStack** or **Colima** are lighter alternatives on a Mac, and Aspire can use Podman. Whichever you pick must also work with Testcontainers.
@@ -101,13 +101,13 @@ Set up only when working on a feature that needs one. Secret values go in User S
 | **Entra External ID** (dev tenant) | `next-auth` + `Microsoft.Identity.Web` | API: ids in User Secrets, no secret. Web app: client ID and secret in `.env.local` | Localhost redirect URIs only on the dev app registrations ([../auth/authentication-strategy.md](../auth/authentication-strategy.md)) |
 | **Microsoft Graph** (dev tenant) | `IIdentityAdmin` implementation using an app registration | Graph permissions scoped narrowly | Role and account changes happen in the dev tenant only |
 | **Document Intelligence** | Endpoint in configuration, `az login` identity | Role **Cognitive Services User** | Free-tier quota is shared |
-| **SignalR** (dev instance) | `AddAzureSignalR` when a connection string is set | Secret | Set `ApplicationName` per developer ([colorly-web/docs/realtime-signalr.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/realtime-signalr.md)) |
+| **SignalR** (dev instance) | `AddAzureSignalR` when a connection string is set | Secret | Set `ApplicationName` per developer ([colorlyb-web/docs/realtime-signalr.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/realtime-signalr.md)) |
 | **Application Insights** (dev) | OTel exporter when a connection string is set | Secret | Tag `developer`; never mix with prod ([../observability/telemetry-strategy.md](../observability/telemetry-strategy.md)) |
-| **Key Vault** `colorly-kv-dev` | `AddAzureKeyVault` when `KeyVaultUri` is set | Role **Key Vault Secrets User** (read-only). No access to the prod vault | Secrets are shared; developers never write them |
+| **Key Vault** `colorlyb-kv-dev` | `AddAzureKeyVault` when `KeyVaultUri` is set | Role **Key Vault Secrets User** (read-only). No access to the prod vault | Secrets are shared; developers never write them |
 
 **Signing in on a Mac.** When the app has to authenticate to Azure, use `az login`. The **Azure: Sign in** command of VS Code's Azure Resources extension works for browsing resources, but not as the running app's credential on a Mac that isn't enrolled in Intune: [../infrastructure/secrets-management.md](../infrastructure/secrets-management.md#which-sign-in-the-app-uses-on-a-mac-the-azure-cli-not-the-vs-code-azure-extension).
 
-**Test doubles (🧪) live in test projects only.** `Colorly.Api.Tests` and `Colorly.Api.IntegrationTests` register fakes for secret-backed settings, feature flags (in-memory values), SignalR (in-process hub) and the authentication scheme (locally signed test tokens). The running application has **no** code path that swaps in a fake. An architecture/startup test should fail if a test-only authentication scheme is registered outside the test host.
+**Test doubles (🧪) live in test projects only.** `Colorlyb.Api.Tests` and `Colorlyb.Api.IntegrationTests` register fakes for secret-backed settings, feature flags (in-memory values), SignalR (in-process hub) and the authentication scheme (locally signed test tokens). The running application has **no** code path that swaps in a fake. An architecture/startup test should fail if a test-only authentication scheme is registered outside the test host.
 
 ---
 
@@ -117,7 +117,7 @@ Set up only when working on a feature that needs one. Secret values go in User S
 2. **SQL Server on a Mac:** there is no native ARM64 SQL Server container. Use `mcr.microsoft.com/mssql/server` under **Docker Desktop with "Use Rosetta for x86_64/amd64 emulation on Apple Silicon" enabled** (Settings → General). QEMU-style emulation is unreliable for SQL Server *(verify on your macOS/Docker versions)*. Expect slower start-up and queries than Intel or Azure.
 3. **If local SQL is too slow or flaky:** point the AppHost at a shared **Azure SQL Basic** database in `dev` (`AddConnectionString`). It costs a few dollars a month and removes the biggest emulation pain; the application code is unchanged. Use a per-developer database name or schema so migrations don't collide.
 4. **Service Bus emulator** is amd64-only and starts its own SQL Server dependency, so **memory is the constraint** (community reports several GB *(verify)*). Give Docker 12 to 16 GB if you run it. If it's too heavy, switch to an **Azure Service Bus Basic-tier namespace in `dev`** (this design only uses queues, which Basic supports): prefix queue names per developer (for example `dev-<user>-catalog-import`) so a laptop doesn't consume messages meant for the deployed dev Functions, or vice versa.
-5. **Test containers:** `Colorly.Api.IntegrationTests` starts SQL Server and Redis via Testcontainers, so they inherit item 2. Run them on demand, not on every save.
+5. **Test containers:** `Colorlyb.Api.IntegrationTests` starts SQL Server and Redis via Testcontainers, so they inherit item 2. Run them on demand, not on every save.
 6. **Everything else** (Redis, Seq, Meilisearch, Azurite, Flyway) publishes multi-arch images and runs natively.
 
 ---
@@ -127,7 +127,7 @@ Set up only when working on a feature that needs one. Secret values go in User S
 To run the app (step 1):
 
 1. Install Docker Desktop, the .NET 10 SDK and Node.js. In Docker Desktop, enable Rosetta (§4).
-2. Clone `colorly-api` and `colorly-web` side by side.
+2. Clone `colorlyb-api` and `colorlyb-web` side by side.
 3. Run the AppHost. No Azure sign-in, Flyway install or SQL Server install is needed.
 
 Later, to work on signed-in or Azure-backed features:
@@ -162,7 +162,7 @@ Nothing is needed to start the app.
 | **Realtime** | Lite + Service Bus emulator + Functions | Optional: SignalR | Async recipe conversion, catalog import progress |
 | **Cloud-light** | API + web only | + shared Azure SQL (`dev`), Service Bus (`dev`) | Weak laptop or emulation problems |
 
-Read a `Profile` setting in the AppHost (`dotnet run --project Colorly.AppHost -- --profile async`) and only add heavy resources when their profile is active, using `WithExplicitStart()` for the rest.
+Read a `Profile` setting in the AppHost (`dotnet run --project Colorlyb.AppHost -- --profile async`) and only add heavy resources when their profile is active, using `WithExplicitStart()` for the rest.
 
 ---
 

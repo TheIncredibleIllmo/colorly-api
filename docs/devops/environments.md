@@ -7,12 +7,12 @@ Decision: the application, front end and back end, has exactly **two environment
 | | **Development** (`dev`) | **Production** (`prod`) |
 |---|---|---|
 | Purpose | Day-to-day development (from a laptop) **and** the shared, deployed pre-production environment. It is where automatic deploys land, where Playwright E2E runs, and where manual QA happens | Real users |
-| Where the API runs | Locally (Aspire) *or* the deployed Azure App Service `colorly-api-dev` | Azure App Service `colorly-api-prod` |
-| Where the web app runs | `npm run dev` locally, and Azure App Service `colorly-web-dev` at `https://dev.<domain>` | Azure App Service `colorly-web-prod` at `https://www.<domain>`, deployed only by the pipeline after Admin approval |
+| Where the API runs | Locally (Aspire) *or* the deployed Azure App Service `colorlyb-api-dev` | Azure App Service `colorlyb-api-prod` |
+| Where the web app runs | `npm run dev` locally, and Azure App Service `colorlyb-web-dev` at `https://dev.<domain>` | Azure App Service `colorlyb-web-prod` at `https://www.<domain>`, deployed only by the pipeline after Admin approval |
 | `ASPNETCORE_ENVIRONMENT` | `Development` (local **and** the deployed dev App Service) | `Production` |
 | Terraform folder / state | `infra/terraform/environments/dev` | `infra/terraform/environments/prod` |
 | Azure DevOps environment | `dev`: automatic deploys | `prod`: **manual approval** |
-| Key Vault | `colorly-kv-dev` | `colorly-kv-prod` |
+| Key Vault | `colorlyb-kv-dev` | `colorlyb-kv-prod` |
 | Entra External ID | **Dev** external tenant | **Prod** external tenant (separate tenant, separate app registrations) |
 | Azure SQL | Basic tier, 7-day PITR, locally-redundant backups | Standard or higher, 35-day PITR, geo-redundant backups |
 | Data | Disposable, seeded; never a copy of prod PII | Real |
@@ -34,9 +34,9 @@ Because the deployed dev App Service runs as `Development`, code gated on `IsDev
 ## Pipeline flow with two environments
 
 ```
-PR:     colorly-*-ci: build + unit tests (API: + format and architecture tests; web: + lint, typecheck, production build); Terraform plan if infra changed
-main:   colorly-*-cd: versioned build → API integration tests
-        → Deploy Dev  (Terraform apply dev → deploy API → Flyway migrate → health + version check; web: AzureWebApp@1 to colorly-web-dev at dev.<domain>)
+PR:     colorlyb-*-ci: build + unit tests (API: + format and architecture tests; web: + lint, typecheck, production build); Terraform plan if infra changed
+main:   colorlyb-*-cd: versioned build → API integration tests
+        → Deploy Dev  (Terraform apply dev → deploy API → Flyway migrate → health + version check; web: AzureWebApp@1 to colorlyb-web-dev at dev.<domain>)
         → Playwright E2E against Dev (web pipeline, triggered by the API dev deploy and by web changes)
         → manual approval on the `prod` Azure DevOps environment
         → Deploy Prod (Terraform apply prod → deploy API → Flyway migrate → health gate)

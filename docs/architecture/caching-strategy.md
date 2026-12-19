@@ -2,7 +2,7 @@
 
 How the backend keeps the catalog fast: what is cached, where, for how long, what clears it, and, as important, what is deliberately **not** cached and why.
 
-> **Current implementation:** built in `Colorly.Api/Common/Caching/`. Two layers: HTTP caching (`ETag`, `Cache-Control`) on the three catalog reads, and a small server cache (`HybridCache`, in memory per API instance) for **browse pages of `GET /paints`** only. Redis as a shared second level is **not** wired (see "Later: Redis"). Color-match results are not cached.
+> **Current implementation:** built in `Colorlyb.Api/Common/Caching/`. Two layers: HTTP caching (`ETag`, `Cache-Control`) on the three catalog reads, and a small server cache (`HybridCache`, in memory per API instance) for **browse pages of `GET /paints`** only. Redis as a shared second level is **not** wired (see "Later: Redis"). Color-match results are not cached.
 
 ## The rule used to decide
 
@@ -33,7 +33,7 @@ The three catalog reads (`/explore/brands`, `/explore/brands/{id}`, `/paints`) a
 |---|---|---|
 | `Caching:BrowserSeconds` | 60 | `max-age` for anonymous responses. |
 
-How the web app uses this (TanStack Query `staleTime`, `keepPreviousData`, prefetch) is in [colorly-web/docs/state-management-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/state-management-strategy.md) and [../workflows/explore.md](../workflows/explore.md).
+How the web app uses this (TanStack Query `staleTime`, `keepPreviousData`, prefetch) is in [colorlyb-web/docs/state-management-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/state-management-strategy.md) and [../workflows/explore.md](../workflows/explore.md).
 
 ## 2. The server cache: browse pages of `GET /paints`
 
@@ -61,7 +61,7 @@ The cached page types are `sealed` records marked `[ImmutableObject(true)]`, so 
 ### Invalidation
 
 - **Created or edited through the API** (`POST /paints`, `PUT /paints/{id}`, which includes discontinuing and restoring): the handler calls `InvalidateAsync` after the database write. The next browse read goes to the database.
-- **Imported by the catalog import**: the import runs in `Colorly.Functions`, a different process, which cannot clear the API's memory. Imported paints show up when entries expire (at most `CatalogTtlSeconds`). Accepted: the import is an Admin task, not a live edit.
+- **Imported by the catalog import**: the import runs in `Colorlyb.Functions`, a different process, which cannot clear the API's memory. Imported paints show up when entries expire (at most `CatalogTtlSeconds`). Accepted: the import is an Admin task, not a live edit.
 - **Per instance**: with several API instances each has its own memory, so an edit clears the instance that handled it at once and the others at expiry. Redis removes that gap.
 - **A change made directly in the database** is not seen until expiry. The integration tests rely on this to prove a read really comes from the cache.
 

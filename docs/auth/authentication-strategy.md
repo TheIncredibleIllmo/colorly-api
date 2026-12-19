@@ -23,11 +23,11 @@ Chosen over the two alternatives considered (Keycloak self-hosted, Auth0):
 A browser test cannot use the Microsoft-hosted sign-in page (it asks for a real account, a code by email, and Microsoft may block automated sign-in). So the API has a second way in that exists only on a developer's machine:
 
 - Set `E2E:SigningKey` (environment variable `E2E__SigningKey`, or User Secrets; at least 32 characters; never committed). The same key is given to the web app.
-- With the key set **and the environment Development**, the API accepts tokens signed with that key (HS256, issuer `colorly-e2e`) instead of Entra tokens. A token needs the claims a real one has: `oid` (the user), `scp` = `access_as_user`, and `roles` = `Admin` for an Admin. Everything after the token (user row creation, the Admin policy, blocked users) runs for real.
+- With the key set **and the environment Development**, the API accepts tokens signed with that key (HS256, issuer `colorlyb-e2e`) instead of Entra tokens. A token needs the claims a real one has: `oid` (the user), `scp` = `access_as_user`, and `roles` = `Admin` for an Admin. Everything after the token (user row creation, the Admin policy, blocked users) runs for real.
 - In any other environment the key is ignored, and a key shorter than 32 characters stops the API from starting. The test project has tests for both.
 - While the key is set the API does not accept Entra tokens, so unset it to sign in with a real account.
 
-The web side of this (how the app mints the token and the session) is in [colorly-web e2e](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/e2e-testing.md), and the tests that use it are in the [colorly-e2e](https://github.com/TheIncredibleIllmo/colorly-e2e/blob/main/docs/running-the-tests.md) repo.
+The web side of this (how the app mints the token and the session) is in [colorlyb-web e2e](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/e2e-testing.md), and the tests that use it are in the [colorlyb-e2e](https://github.com/TheIncredibleIllmo/colorlyb-e2e/blob/main/docs/running-the-tests.md) repo.
 
 ## Sign-in methods by phase
 
@@ -74,7 +74,7 @@ The neutral default branding of an external tenant doesn't carry Microsoft brand
 
 Do these in the **external** tenant (switch tenants with the Settings icon in the Entra admin center). You need at least the **Organizational Branding Administrator** role.
 
-1. **Prepare assets** from the app's design tokens ([colorly-web/docs/ui-styling-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/ui-styling-strategy.md) and [colorly-web/docs/mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md)): a background image or brand color, a favicon, a banner logo, and square logos for the light and dark themes. PNG is preferred (JPG accepted). Check each image's size limits in the portal's upload hints and in the [branding guide](https://learn.microsoft.com/en-us/entra/external-id/customers/how-to-customize-branding-customers).
+1. **Prepare assets** from the app's design tokens ([colorlyb-web/docs/ui-styling-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/ui-styling-strategy.md) and [colorlyb-web/docs/mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/mvp-mockup-spec.md)): a background image or brand color, a favicon, a banner logo, and square logos for the light and dark themes. PNG is preferred (JPG accepted). Check each image's size limits in the portal's upload hints and in the [branding guide](https://learn.microsoft.com/en-us/entra/external-id/customers/how-to-customize-branding-customers).
 2. **Set the tenant name** to the app's name: **Tenant properties → Name**. This replaces the Microsoft banner in the neutral default sign-in page and appears in verification emails.
 3. **Open Company branding**: **Entra ID → Custom Branding → Default sign-in → Edit**. Then go through the tabs:
    - **Basics**: favicon, background image, fallback background color.
@@ -83,8 +83,8 @@ Do these in the **external** tenant (switch tenants with the Settings icon in th
    - **Footer**: point *Privacy & Cookies* and *Terms of Use* at this app's own pages, or Microsoft's links stay.
    - **Sign-in form**: banner logo, square logos (light and dark), sign-in page text (Markdown-style links, bold and italics; 1,024 characters max, no sensitive information), self-service password-reset link text.
    - **Text**: custom text and attribute labels. The same strings can also be edited per user flow, and both write to the same JSON, so the last edit made in either place wins. Pick one place to own them and record it here.
-4. **Write the custom CSS.** Start from the [CSS template reference](https://learn.microsoft.com/en-us/entra/fundamentals/reference-company-branding-css-template) for the supported selectors, rather than guessing class names. Mirror the app theme: the same font family (Geist), primary color and button radius as the app's theme (see [ui-styling-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/ui-styling-strategy.md#theme-the-design-tokens)), and add an `@media (prefers-color-scheme: dark)` block so the page follows the same light/dark behavior as the app. External ID tenants keep custom-CSS support, per the information available when this was written; confirm that still holds when you do this step.
-5. **Translate**: the app ships English and Spanish ([colorly-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/i18n/localization-strategy.md)). Add the Spanish language to the user flow and supply the translated custom text, otherwise the hosted page will be English-only for Spanish users.
+4. **Write the custom CSS.** Start from the [CSS template reference](https://learn.microsoft.com/en-us/entra/fundamentals/reference-company-branding-css-template) for the supported selectors, rather than guessing class names. Mirror the app theme: the same font family (Geist), primary color and button radius as the app's theme (see [ui-styling-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/ui-styling-strategy.md#theme-the-design-tokens)), and add an `@media (prefers-color-scheme: dark)` block so the page follows the same light/dark behavior as the app. External ID tenants keep custom-CSS support, per the information available when this was written; confirm that still holds when you do this step.
+5. **Translate**: the app ships English and Spanish ([colorlyb-web/docs/i18n/localization-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/i18n/localization-strategy.md)). Add the Spanish language to the user flow and supply the translated custom text, otherwise the hosted page will be English-only for Spanish users.
 6. **Test** by running the user flow from the portal (**User flows → Run user flow**) and on a phone-width viewport, in light and dark mode, then through the real app. Branding changes can take a few minutes to appear.
 7. **Optional but recommended before Phase 2: a custom URL domain** (`login.<domain>` instead of `<tenant>.ciamlogin.com`, using the GoDaddy domain; see [../devops/hosting-and-domain.md](../devops/hosting-and-domain.md) for the hostname plan, with `login-dev.<domain>` for the dev tenant). It requires adding and verifying the domain in the external tenant, creating an **Azure Front Door** (Standard or Premium) pointing at `<tenant>.ciamlogin.com`, a CNAME and TXT validation in DNS, and enabling the Front Door route. Then update `next-auth`'s issuer to the custom domain and consider asking Microsoft support to block the default domain. Do this *before* registering the Google and Apple redirect URIs so they are registered once. This adds a billable Azure resource (check Front Door pricing) and a DNS record to maintain, so it's a judgment call for a hobby-scale launch; the branding steps above work fine on the default domain.
 
@@ -102,28 +102,28 @@ Two Entra External ID tenants, one per environment ([../devops/environments.md](
 
 ### The dev tenant as built
 
-Created 2026-12-17. The repo is public, so tenant and client ids are not written in it. Find them in the Entra admin center (switch to `colorly-dev` → **App registrations**).
+Created 2026-12-17. The repo is public, so tenant and client ids are not written in it. Find them in the Entra admin center (switch to `colorlyb-dev` → **App registrations**).
 
 | Item | Value |
 |---|---|
-| Tenant | `colorly-dev`, `colorlydev.onmicrosoft.com`, country Mexico |
-| Azure resource | `colorlydev.onmicrosoft.com` in resource group `colorly-identity-dev` (subscription `colorly`), billed per monthly active user |
+| Tenant | `colorlyb-dev`, `colorlybdev.onmicrosoft.com`, country Mexico |
+| Azure resource | `colorlybdev.onmicrosoft.com` in resource group `colorlyb-identity-dev` (subscription `colorlyb`), billed per monthly active user |
 | Issuer | `https://<tenant-id>.ciamlogin.com/<tenant-id>/v2.0` |
-| API registration | `colorly-api-dev`, ID URI `api://colorly-api`, scope `access_as_user`, app roles `Admin` and `Painter`, `email` optional claim, v2 tokens |
-| Web registration | `colorly-web-dev`, redirect `http://localhost:3000/api/auth/callback/microsoft-entra-id`. No client secret yet |
-| API docs registration | `colorly-api-docs-dev`, public (PKCE) client, redirect `http://localhost:15180/scalar/` |
-| User flow | `colorly-signup-signin`: email and password, collects Display Name, linked to the web and API docs registrations |
-| Token lifetime | Policy `colorly-api-15-minute-access`, assigned to the API |
+| API registration | `colorly-api-dev` (name kept from before the rename to Colorlyb; Entra identifiers are not renamed), ID URI `api://colorly-api`, scope `access_as_user`, app roles `Admin` and `Painter`, `email` optional claim, v2 tokens |
+| Web registration | `colorlyb-web-dev`, redirect `http://localhost:3000/api/auth/callback/microsoft-entra-id`. No client secret yet |
+| API docs registration | `colorlyb-api-docs-dev`, public (PKCE) client, redirect `http://localhost:15180/scalar/` |
+| User flow | `colorlyb-signup-signin`: email and password, collects Display Name, linked to the web and API docs registrations |
+| Token lifetime | Policy `colorlyb-api-15-minute-access`, assigned to the API |
 
-The API reads these settings from .NET User Secrets (VS Code: right-click `Colorly.Api` → **Manage User Secrets**). Without them the API still runs and serves the catalog, but accepts no token.
+The API reads these settings from .NET User Secrets (VS Code: right-click `Colorlyb.Api` → **Manage User Secrets**). Without them the API still runs and serves the catalog, but accepts no token.
 
 ```bash
-cd Colorly.Api
-dotnet user-secrets set "Entra:Instance" "https://colorlydev.ciamlogin.com/"
+cd Colorlyb.Api
+dotnet user-secrets set "Entra:Instance" "https://colorlybdev.ciamlogin.com/"
 dotnet user-secrets set "Entra:TenantId" "<tenant id>"
-dotnet user-secrets set "Entra:ClientId" "<colorly-api-dev client id>"
+dotnet user-secrets set "Entra:ClientId" "<colorlyb-api-dev client id>"
 dotnet user-secrets set "Entra:Scope" "api://colorly-api/access_as_user"
-dotnet user-secrets set "Entra:DocsClientId" "<colorly-api-docs-dev client id>"
+dotnet user-secrets set "Entra:DocsClientId" "<colorlyb-api-docs-dev client id>"
 dotnet user-secrets set "Entra:DocsRedirectUri" "http://localhost:15180/scalar/"
 ```
 
@@ -153,13 +153,13 @@ Not done yet: company branding, the Spanish language on the user flow, a Microso
 | Assign roles / manage user accounts (suspend, restore) | – | ✅ |
 | View audit trail (`CreatedBy`/`UpdatedBy`/`IsDeleted`) on any record | – | ✅ |
 
-In the web app an Admin reaches all of these from the **Admin** link in the top bar (a shield button in the phone header, and an item in the avatar menu), shown only when the token carries the `Admin` role (see [colorly-web/docs/mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md#app-shell--navigation)). `Admin` has every `Painter` ability plus everything above — enforced by the `Admin` authorization policy, which `IAdminEndpoint` slices get automatically (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)). There is no `Moderator` role: with comments and every other community feature removed (pendings #49) there is no user-generated content for anyone else to moderate.
+In the web app an Admin reaches all of these from the **Admin** link in the top bar (a shield button in the phone header, and an item in the avatar menu), shown only when the token carries the `Admin` role (see [colorlyb-web/docs/mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/mvp-mockup-spec.md#app-shell--navigation)). `Admin` has every `Painter` ability plus everything above — enforced by the `Admin` authorization policy, which `IAdminEndpoint` slices get automatically (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)). There is no `Moderator` role: with comments and every other community feature removed (pendings #49) there is no user-generated content for anyone else to moderate.
 
 ### What this app owns about a user vs. what Entra owns
 
 Prompted by a direct question: is `Users.PreferredBrand` worth having, and if not, is there a more valuable field to store instead (email, first name, last name)? Answer: **drop `PreferredBrand`; keep `Email` as a read-only copy of the Entra value, refreshed at sign-in (revised, see below); don't add first/last name.** The fix for "there's no way to update your email/name/password" is a link out, not a local edit form.
 
-**`PreferredBrand` is removed.** It modeled a sticky "default brand filter," but nothing in this app actually reads it — the paint search filter and the create-recipe ingredient picker (see [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md)) already let a user pick a brand in the moment, which covers the real need without a persisted preference nobody asked for. `Brands` (see [schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column)) is still fully justified without it — the ingredient-brand dropdown and the recipe-conversion target-brand selector are reason enough on their own.
+**`PreferredBrand` is removed.** It modeled a sticky "default brand filter," but nothing in this app actually reads it — the paint search filter and the create-recipe ingredient picker (see [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/mvp-mockup-spec.md)) already let a user pick a brand in the moment, which covers the real need without a persisted preference nobody asked for. `Brands` (see [schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column)) is still fully justified without it — the ingredient-brand dropdown and the recipe-conversion target-brand selector are reason enough on their own.
 
 **`Email` stays as a column — a copy, not a second source of truth (revised decision).** An earlier version of this section dropped email from the `Users` table on the grounds that a local copy goes stale when the user changes it in Entra. The column has real value, though: the Admin user search (`GET /api/v1/admin/users?q=` matches username *or* email), support ("which account is this?") and GDPR erasure all need the email next to the app's own data, and a Microsoft Graph call per lookup would be slower and need more permissions. The staleness problem is solved the easy way rather than with a sync job:
 
@@ -170,7 +170,7 @@ Prompted by a direct question: is `Users.PreferredBrand` worth having, and if no
 
 First and last name remain Entra-only: nothing in the app needs them. The `Users` table holds the fields the app needs next to its own data (see the note in [schema.md](../database/schema.md): `Username`, `Email`, `PreferredLocale`, `AvatarPath`).
 
-**The actual gap the question surfaced is real, though**: there was no way for a user to update their email/name/password *at all*, in-app or otherwise — same for login, which redirects out to Entra and never comes back with an edit affordance. The fix is a **"Manage account" link** in Account Settings (see [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md) screen 7) that redirects to Entra External ID's own hosted self-service experience — the same OIDC-adjacent mechanism `next-auth`'s Entra provider already uses for sign-in, not a new endpoint this app's API serves. Concretely, this is a `window.location` redirect built from tenant configuration already present for auth (the tenant's user-flow/policy URL), landing the user on Entra's own "edit profile" or "change password" page and returning them to the app afterward — zero new backend surface, since the app was never going to be the system of record for that data anyway.
+**The actual gap the question surfaced is real, though**: there was no way for a user to update their email/name/password *at all*, in-app or otherwise — same for login, which redirects out to Entra and never comes back with an edit affordance. The fix is a **"Manage account" link** in Account Settings (see [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/mvp-mockup-spec.md) screen 7) that redirects to Entra External ID's own hosted self-service experience — the same OIDC-adjacent mechanism `next-auth`'s Entra provider already uses for sign-in, not a new endpoint this app's API serves. Concretely, this is a `window.location` redirect built from tenant configuration already present for auth (the tenant's user-flow/policy URL), landing the user on Entra's own "edit profile" or "change password" page and returning them to the app afterward — zero new backend surface, since the app was never going to be the system of record for that data anyway.
 
 | Field | Owned by | Editable how |
 |---|---|---|
@@ -244,7 +244,7 @@ The one user-visible value left is the **profile photo**, shown only to its owne
 
 Antiforgery protects a site that a browser signs in to **with a cookie**: the browser attaches the cookie to every request to that site, even one an attacker's page triggers, so the server needs a second secret (the antiforgery token) to tell the two apart.
 
-This API does not use cookies. Every request carries `Authorization: Bearer <access token>`, which the web app adds itself in code ([colorly-web/docs/token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/token-refresh-strategy.md)); a browser never attaches it on its own. An attacker's page has no token to send, so there is nothing to forge. Adding antiforgery would add moving parts (a token endpoint, a header on every call, a second state to expire) and block no attack.
+This API does not use cookies. Every request carries `Authorization: Bearer <access token>`, which the web app adds itself in code ([colorlyb-web/docs/token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/token-refresh-strategy.md)); a browser never attaches it on its own. An attacker's page has no token to send, so there is nothing to forge. Adding antiforgery would add moving parts (a token endpoint, a header on every call, a second state to expire) and block no attack.
 
 | | Pros of adding it | Cons of adding it |
 |---|---|---|
@@ -254,7 +254,7 @@ What protects the API against the neighbouring attacks instead:
 
 - **Cross-site calls from a browser:** CORS allows only the configured origins, and never sends credentials (`Cors:AllowedOrigins`).
 - **Stolen or wrong token:** short-lived access tokens, the `access_as_user` scope on every policy, and the Admin policy on admin endpoints.
-- **Script injection stealing the token:** the web app's Content-Security-Policy ([colorly-web/docs/nextjs-framework.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/nextjs-framework.md)), and the app never writes the token to `localStorage`. The next-auth session cookie belongs to the web app's own domain; the API never reads it, so it is not a cookie the API trusts.
+- **Script injection stealing the token:** the web app's Content-Security-Policy ([colorlyb-web/docs/nextjs-framework.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/nextjs-framework.md)), and the app never writes the token to `localStorage`. The next-auth session cookie belongs to the web app's own domain; the API never reads it, so it is not a cookie the API trusts.
 
 The four multipart endpoints (profile photo, brand logo, catalog import, paint identify) call `.DisableAntiforgery()` for this reason: .NET asks for an antiforgery token on every form upload unless told otherwise, and with a bearer token there is no cookie to forge.
 
@@ -268,7 +268,7 @@ The four multipart endpoints (profile photo, brand logo, catalog import, paint i
 | Refresh token | Entra's default: 90 days of inactivity for the web app, 24 hours for a browser-only client such as Scalar | [Not configurable](https://learn.microsoft.com/entra/identity-platform/refresh-tokens) |
 | Web session | 7 days from sign-in | `next-auth`, in the web app |
 
-The original checklist asked for 7-day refresh tokens. Entra no longer allows setting that, so the 7-day limit belongs to the web app's session instead. How "refresh handled silently" works is below; the concrete `next-auth` implementation (the `jwt` callback, the Axios retry, SignalR reconnection) lives in [colorly-web/docs/token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/token-refresh-strategy.md).
+The original checklist asked for 7-day refresh tokens. Entra no longer allows setting that, so the 7-day limit belongs to the web app's session instead. How "refresh handled silently" works is below; the concrete `next-auth` implementation (the `jwt` callback, the Axios retry, SignalR reconnection) lives in [colorlyb-web/docs/token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/token-refresh-strategy.md).
 
 **The backend never participates in refreshing a token.** Refresh is entirely a conversation between `next-auth` (server-side, in the Next.js app) and Entra External ID's own token endpoint — this app's API only ever validates whatever access token it's handed on a given request via `Microsoft.Identity.Web`, and has no route, no logic, and no reason to know a refresh token exists at all. This is a direct consequence of the "identity fully delegated to Entra External ID" decision at the top of this doc — refresh-token handling would be exactly the kind of credential-adjacent logic that decision keeps out of this app's own code.
 
@@ -278,14 +278,14 @@ Worth being explicit about, since conflating them would make a client retry-loop
 
 | Status | Where it comes from | What it means | Client reaction |
 |---|---|---|---|
-| **401 Unauthorized** | `Microsoft.Identity.Web`'s JWT bearer authentication middleware, **before** the request ever reaches an endpoint or handler — a missing, malformed, or **expired** access token | "I don't know who you are" (or don't anymore) | Refresh the access token, then retry the original request once — see [token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/token-refresh-strategy.md) |
+| **401 Unauthorized** | `Microsoft.Identity.Web`'s JWT bearer authentication middleware, **before** the request ever reaches an endpoint or handler — a missing, malformed, or **expired** access token | "I don't know who you are" (or don't anymore) | Refresh the access token, then retry the original request once — see [token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/token-refresh-strategy.md) |
 | **403 Forbidden** | A command/query handler returning `Result.Failure(Error.Unauthorized(...))`, mapped by `ToHttpResult()` (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md#error-handling-the-result-pattern)) | "I know exactly who you are, and you're not allowed to do this" (e.g. a `Painter` hitting an Admin-only route, or editing someone else's recipe) | Show the error as-is — a fresh access token changes nothing about whether the caller is an Admin |
 
 A 401 never reaches the `Result`/`ErrorType` pattern at all — it's rejected by ASP.NET Core's authentication middleware itself, ahead of routing. This is also why `ErrorType.Unauthorized` (a domain-level authorization failure a handler decides) maps to `403`, not `401`, in the table in [backend-architecture.md](../architecture/backend-architecture.md#error-handling-the-result-pattern) — the two statuses are already doing different jobs in this API; the frontend's Axios interceptor keys its refresh-and-retry logic specifically off `401`, never `403`, for exactly this reason.
 
 ### Clock skew
 
-`Microsoft.Identity.Web`'s JWT validation applies a default 5-minute clock-skew allowance when checking `exp` — an access token can be honored for up to 5 minutes past its nominal 15-minute lifetime if the app server's clock is slightly ahead of Entra's. This is a validation-side tolerance only; it doesn't change what the frontend stores as the token's expiry (see [token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/token-refresh-strategy.md) for how the client tracks `expiresAt`), so the two clocks being generously forgiving of each other is a safety margin, not something either side's logic depends on.
+`Microsoft.Identity.Web`'s JWT validation applies a default 5-minute clock-skew allowance when checking `exp` — an access token can be honored for up to 5 minutes past its nominal 15-minute lifetime if the app server's clock is slightly ahead of Entra's. This is a validation-side tolerance only; it doesn't change what the frontend stores as the token's expiry (see [token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/token-refresh-strategy.md) for how the client tracks `expiresAt`), so the two clocks being generously forgiving of each other is a safety margin, not something either side's logic depends on.
 
 ### Refresh-token rotation
 
@@ -293,7 +293,7 @@ Each refresh returns a **new** refresh token alongside the new access token. Ent
 
 ### When refresh fails
 
-A refresh token stops working when it expires, the user changes or resets their password, or their sessions are revoked. The frontend detects the failure (a `RefreshAccessTokenError` flag on the session, see [token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/token-refresh-strategy.md)) and forces a full sign-out back through the OIDC flow at the top of this doc — the same redirect-to-Entra a first-time sign-in uses, not a special "session expired" page of its own. The 7-day session limit takes the same path.
+A refresh token stops working when it expires, the user changes or resets their password, or their sessions are revoked. The frontend detects the failure (a `RefreshAccessTokenError` flag on the session, see [token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/token-refresh-strategy.md)) and forces a full sign-out back through the OIDC flow at the top of this doc — the same redirect-to-Entra a first-time sign-in uses, not a special "session expired" page of its own. The 7-day session limit takes the same path.
 
 ## What changes in existing docs
 

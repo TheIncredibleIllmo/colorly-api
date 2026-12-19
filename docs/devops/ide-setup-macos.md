@@ -25,11 +25,11 @@ The closest thing to a literal "Visual Studio-like" full IDE experience on macOS
                          ("C# Doctor" reports it, and IntelliSense loses the analyzers). brew install --cask dotnet-sdk@10
                          (or the official installer). Without admin rights: dotnet-install.sh --version <x> --install-dir ~/.dotnet,
                          then set "dotnet.projectSdkPath" to ~/.dotnet/dotnet in your user settings (not in the repo) and reload the window
-Node.js 20+           — brew install node  (for the Next.js frontend, i.e. only needed if colorly-web is also cloned — see below)
+Node.js 20+           — brew install node  (for the Next.js frontend, i.e. only needed if colorlyb-web is also cloned — see below)
 Docker Desktop        — required: Aspire's SQL Server, Redis, Service Bus emulator, and Seq
                          resources all run as containers (see docs/architecture/dotnet-aspire.md).
                          Also required for functional tests: Testcontainers starts SQL Server and Redis
-                         containers for Colorly.Api.IntegrationTests (see docs/testing/testing-strategy.md)
+                         containers for Colorlyb.Api.IntegrationTests (see docs/testing/testing-strategy.md)
 Azure CLI             — brew install azure-cli  (OPTIONAL: only for Azure-backed features or reading the dev Key Vault;
                          the app starts without it — see docs/infrastructure/secrets-management.md)
 GitHub CLI (gh)       — brew install gh  (both repos live on GitHub — see docs/devops/dev-environment-standards.md)
@@ -39,12 +39,12 @@ GitHub CLI (gh)       — brew install gh  (both repos live on GitHub — see do
 
 ## Cloning: two repos, side by side
 
-**Not a monorepo** — `colorly-api` (backend, database, infra) and `colorly-web` (frontend) are two separate GitHub repos, per [dev-environment-standards.md](dev-environment-standards.md#repository-split-two-github-repos-not-a-monorepo). Clone both as siblings on disk — this exact layout is what [dotnet-aspire.md](../architecture/dotnet-aspire.md#cross-repo-local-dev)'s AppHost path default assumes:
+**Not a monorepo** — `colorlyb-api` (backend, database, infra) and `colorlyb-web` (frontend) are two separate GitHub repos, per [dev-environment-standards.md](dev-environment-standards.md#repository-split-two-github-repos-not-a-monorepo). Clone both as siblings on disk — this exact layout is what [dotnet-aspire.md](../architecture/dotnet-aspire.md#cross-repo-local-dev)'s AppHost path default assumes:
 
 ```bash
 mkdir ~/dev && cd ~/dev
-gh repo clone your-org/colorly-api
-gh repo clone your-org/colorly-web
+gh repo clone your-org/colorlyb-api
+gh repo clone your-org/colorlyb-web
 ```
 
 A backend-only contributor can stop here and skip Node entirely; a frontend-only contributor can skip cloning the api repo and just run `npm run dev` against the shared dev API URL instead of a local Aspire stack.
@@ -53,13 +53,13 @@ A backend-only contributor can stop here and skip Node entirely; a frontend-only
 
 Even across two repos, a single VS Code window with each repo registered as its own workspace root still beats opening two separate windows — each root keeps its own linting/formatting rules, so the C# and TypeScript tooling never fight over settings. VS Code multi-root workspaces don't require the folders to share a parent git repo; referencing two independent sibling checkouts by relative path works the same as it would for two folders of one repo.
 
-`colorly.code-workspace` — kept in the folder that holds both repos:
+`colorlyb.code-workspace` — kept in the folder that holds both repos:
 
 ```json
 {
   "folders": [
-    { "name": "api", "path": "colorly-api" },
-    { "name": "web", "path": "colorly-web" }
+    { "name": "api", "path": "colorlyb-api" },
+    { "name": "web", "path": "colorlyb-web" }
   ],
   "settings": {
     "editor.formatOnSave": true,
@@ -82,18 +82,18 @@ Even across two repos, a single VS Code window with each repo registered as its 
 }
 ```
 
-Open it with `code colorly.code-workspace` (or "File → Open Workspace from File..."). Team members get prompted to install the recommended extensions on first open. A contributor who only ever touches one repo doesn't need this file at all — opening that repo's folder directly in VS Code works fine on its own; the workspace file is purely a convenience for whoever's touching both sides of a change.
+Open it with `code colorlyb.code-workspace` (or "File → Open Workspace from File..."). Team members get prompted to install the recommended extensions on first open. A contributor who only ever touches one repo doesn't need this file at all — opening that repo's folder directly in VS Code works fine on its own; the workspace file is purely a convenience for whoever's touching both sides of a change.
 
 ## Running the stack
 
-F5 (or `dotnet run --project Colorly.AppHost`, from within `colorly-api`) starts the .NET Aspire AppHost, which starts the API, SQL Server/Redis/Service Bus containers, Seq, **and** the Next.js frontend from the sibling `colorly-web` checkout (see [dotnet-aspire.md](../architecture/dotnet-aspire.md)) — one command still starts the whole stack, as long as both repos are cloned per the layout above. This is unchanged by which IDE opens the workspace, since Aspire orchestration lives in `dotnet` tooling, not IDE-specific project files. The Aspire dashboard (`http://localhost:15888`) opens automatically and is the same debugging surface regardless of OS.
+F5 (or `dotnet run --project Colorlyb.AppHost`, from within `colorlyb-api`) starts the .NET Aspire AppHost, which starts the API, SQL Server/Redis/Service Bus containers, Seq, **and** the Next.js frontend from the sibling `colorlyb-web` checkout (see [dotnet-aspire.md](../architecture/dotnet-aspire.md)) — one command still starts the whole stack, as long as both repos are cloned per the layout above. This is unchanged by which IDE opens the workspace, since Aspire orchestration lives in `dotnet` tooling, not IDE-specific project files. The Aspire dashboard (`http://localhost:15888`) opens automatically and is the same debugging surface regardless of OS.
 
-For frontend-only iteration, run `npm run dev` from `colorly-web` directly — no need to clone the api repo or start the whole Aspire stack to iterate on a component in isolation, only when the change needs the real backend/database.
+For frontend-only iteration, run `npm run dev` from `colorlyb-web` directly — no need to clone the api repo or start the whole Aspire stack to iterate on a component in isolation, only when the change needs the real backend/database.
 
 ## Debugging
 
 - **Backend**: set breakpoints in any `Features/{Area}/{UseCase}.cs` slice ([backend-architecture.md](../architecture/backend-architecture.md)); C# Dev Kit attaches automatically when launching via the Aspire AppHost configuration.
-- **Frontend**: VS Code's built-in JavaScript debugger attaches to the Next.js dev server; `colorly-web/.vscode/launch.json` (checked into that repo) configures this so it works out of the box, independent of whether the api repo is even cloned.
+- **Frontend**: VS Code's built-in JavaScript debugger attaches to the Next.js dev server; `colorlyb-web/.vscode/launch.json` (checked into that repo) configures this so it works out of the box, independent of whether the api repo is even cloned.
 - **SQL**: the `ms-mssql.mssql` extension connects directly to the Aspire-provisioned local SQL Server container for ad-hoc query debugging of stored procedures — no need to open a separate database client for quick checks, though Azure Data Studio remains available for deeper work (see the original doc's "Data Tools" line).
 
 ## Local configuration and secrets
@@ -102,7 +102,7 @@ When you press F5 in C# Dev Kit (or run the AppHost), the API builds its configu
 
 1. **`appsettings.json`** — shared non-sensitive configuration, including feature flags (`FeatureManagement` section). Nothing is read from Azure App Configuration locally; see [../architecture/feature-flags.md](../architecture/feature-flags.md#local-development).
 2. **Aspire** — connection strings for the local containers (SQL/Redis/Service Bus emulator/Azurite — see [dotnet-aspire.md](../architecture/dotnet-aspire.md)).
-3. **.NET User Secrets** — secrets, only for the Azure-backed feature you're working on. Right-click `Colorly.Api` → **Manage User Secrets** (C# Dev Kit), or `dotnet user-secrets set`.
+3. **.NET User Secrets** — secrets, only for the Azure-backed feature you're working on. Right-click `Colorlyb.Api` → **Manage User Secrets** (C# Dev Kit), or `dotnet user-secrets set`.
 
 Nothing in Azure is needed to start. The dev Key Vault is opt-in: set `KeyVaultUri` and run `az login`. The VS Code **Azure Resources** extension is useful for browsing Azure resources, but on an unmanaged Mac its sign-in doesn't authenticate the running .NET app. Details: [../infrastructure/secrets-management.md](../infrastructure/secrets-management.md).
 

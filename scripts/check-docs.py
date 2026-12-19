@@ -3,14 +3,14 @@
 
 Rules (see "Where docs live" in CLAUDE.md):
   1. A relative link must point at a file or folder that exists.
-  2. A relative link must stay inside this repository. A document in the other repo (colorly-web)
+  2. A relative link must stay inside this repository. A document in the other repo (colorlyb-web)
      is linked with its full https://github.com/... address, because a relative path out of the
      repo works on one machine and breaks on GitHub.
   3. No design document about the web app lives here: docs/frontend/ is not allowed. Web docs
-     belong in colorly-web/docs.
+     belong in colorlyb-web/docs.
 
 Run from anywhere: ./scripts/check-docs.py   (exit code 1 when something is wrong)
-An optional argument checks another folder instead of this repository (used to check colorly-web).
+An optional argument checks another folder instead of this repository (used to check colorlyb-web).
 """
 import os
 import re
@@ -44,7 +44,7 @@ def targets(path):
 def main():
     problems = []
     if os.path.isdir(os.path.join(ROOT, 'docs', 'frontend')):
-        problems.append('docs/frontend/ exists: web app docs belong in colorly-web/docs')
+        problems.append('docs/frontend/ exists: web app docs belong in colorlyb-web/docs')
     checked = 0
     for d, dirs, files in os.walk(ROOT):
         dirs[:] = [x for x in dirs if x not in SKIP]

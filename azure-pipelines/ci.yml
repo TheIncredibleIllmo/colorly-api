@@ -1,4 +1,4 @@
-# PR validation for colorly-api: build, format check and tests.
+# PR validation for colorlyb-api: build, format check and tests.
 # No secrets, service connections or deployment steps belong in this file: it runs code from pull requests.
 trigger: none # pushes to main are for the CD pipeline
 
@@ -40,7 +40,7 @@ steps:
 
   # build.sh built Release, so the tests run that build (--no-build). Two steps, so a hang shows which half it is in;
   # a step that passes its timeout is stuck, not slow.
-  - script: dotnet test --project tests/Colorly.Api.Tests --configuration Release --no-build --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx
+  - script: dotnet test --project tests/Colorlyb.Api.Tests --configuration Release --no-build --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx
     displayName: Unit tests
     timeoutInMinutes: 5
 
@@ -53,7 +53,7 @@ steps:
     displayName: Wait for the image pulls and disk cleanup
     timeoutInMinutes: 10
 
-  - script: dotnet test --project tests/Colorly.Api.IntegrationTests --configuration Release --no-build --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx
+  - script: dotnet test --project tests/Colorlyb.Api.IntegrationTests --configuration Release --no-build --results-directory "$(Agent.TempDirectory)/trx" -- --report-xunit-trx
     displayName: Integration tests
     timeoutInMinutes: 10
 

@@ -2,7 +2,7 @@
 
 This is how a user finds equivalent paints: take an image of a color and get the closest paints in the catalog. They are worked out at that moment, from the paints an Admin has [imported](database-seeding.md). Nothing is calculated ahead of time.
 
-Moved from the original MVP doc; updated to route through the Wolverine pipeline ([../docs/architecture/backend-architecture.md](../architecture/backend-architecture.md)) instead of a direct service call, and to note the Playwright coverage for this exact flow ([../docs/testing/testing-strategy.md](../testing/testing-strategy.md)). Color extraction updated from the originally-named OpenCV.js to the native Canvas API — see [colorly-web/docs/camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md) for why.
+Moved from the original MVP doc; updated to route through the Wolverine pipeline ([../docs/architecture/backend-architecture.md](../architecture/backend-architecture.md)) instead of a direct service call, and to note the Playwright coverage for this exact flow ([../docs/testing/testing-strategy.md](../testing/testing-strategy.md)). Color extraction updated from the originally-named OpenCV.js to the native Canvas API — see [colorlyb-web/docs/camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/camera-color-extraction.md) for why.
 
 > **Current implementation:** `POST /api/v1/paints/match-color` is built and takes `{ r, g, b }`. It returns the 10 closest paints across all brands. A `calibrated` flag is ignored until telemetry exists. Caching, rate limiting and the web screen are not built.
 
@@ -20,8 +20,8 @@ return isPhoneClass ? <CameraCapture /> : <MatchHandoff />; // MatchHandoff: QR 
 ```
 
 - **`isPhoneClass` check, not a `getUserMedia` capability probe.** A laptop with a webcam *can* satisfy `getUserMedia` — capability alone doesn't tell you whether pointing that camera at a paint pot is a workable interaction. The gate is about the physical camera/ergonomics, not whether the API exists, so it's a coarse device/pointer check, not a feature-detection one.
-- **`MatchHandoff` never calls `getUserMedia`.** This isn't a graceful-degradation fallback after a permission failure — the camera API is never touched on desktop at all. See [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md#2-camera-color-match--localematch) for the hand-off screen's layout (a QR code linking to the same locale-prefixed `/match` URL, plus a "Browse paints instead" escape hatch) and states.
-- **Why PWA-installability matters here**: [mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mobile-pwa-strategy.md) already treats this feature as the reason mobile installability is core MVP scope, not a stretch goal — restricting the live capture UI to phones is the same reasoning applied one level further down, at the single screen that actually needs a camera.
+- **`MatchHandoff` never calls `getUserMedia`.** This isn't a graceful-degradation fallback after a permission failure — the camera API is never touched on desktop at all. See [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/mvp-mockup-spec.md#2-camera-color-match--localematch) for the hand-off screen's layout (a QR code linking to the same locale-prefixed `/match` URL, plus a "Browse paints instead" escape hatch) and states.
+- **Why PWA-installability matters here**: [mobile-pwa-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/mobile-pwa-strategy.md) already treats this feature as the reason mobile installability is core MVP scope, not a stretch goal — restricting the live capture UI to phones is the same reasoning applied one level further down, at the single screen that actually needs a camera.
 
 The rest of this doc — the diagram, the endpoint pipeline, the Playwright coverage — describes the phone-class path only.
 
@@ -79,6 +79,6 @@ Saving a recipe needs a signed-in user (see [recipes.md](recipes.md)). Matching 
 
 **When nothing is very close**, the closest paints are still returned. If the first one is a `PoorMatch` (ΔE above 5), the app shows a "no close match" note.
 
-**Scan pot mode** skips everything above: when the user has the pot in hand, Match switches to the Existences scanner (barcode, then "Read code", then typing) and shows the identified paint's exact catalog color and its top 3 equivalents instead of measured matches — see [scan-to-existences.md](scan-to-existences.md) for that flow and [camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md#improvement-1-scan-the-pot-instead-identify-dont-measure) for why.
+**Scan pot mode** skips everything above: when the user has the pot in hand, Match switches to the Existences scanner (barcode, then "Read code", then typing) and shows the identified paint's exact catalog color and its top 3 equivalents instead of measured matches — see [scan-to-existences.md](scan-to-existences.md) for that flow and [camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/camera-color-extraction.md#improvement-1-scan-the-pot-instead-identify-dont-measure) for why.
 
 Covered end-to-end by the P0 Playwright scenario in [../docs/testing/testing-strategy.md](../testing/testing-strategy.md) using a synthetic `getUserMedia` video track.

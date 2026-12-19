@@ -19,7 +19,7 @@ Both applications carry a build version that is **stamped by the CD pipeline, vi
 
 | Surface | API | Web |
 |---|---|---|
-| Build artifact | `colorly-api-0.1.42.zip` | `colorly-web-dev-0.1.17.zip` / `colorly-web-prod-0.1.17.zip` (built per environment from the same commit, see below) |
+| Build artifact | `colorlyb-api-0.1.42.zip` | `colorlyb-web-dev-0.1.17.zip` / `colorlyb-web-prod-0.1.17.zip` (built per environment from the same commit, see below) |
 | Pipeline run name | `0.1.42` | `0.1.17` |
 | Runtime endpoint / UI | `GET /version` (anonymous): `{ "version": "0.1.42", "commit": "a1b2c3d", "environment": "Production", "builtAt": "…" }` | `GET /version.json` (a static route built from the same values) and the app footer / account settings ("v0.1.17"), with the commit on hover |
 | Logs | Logged once at startup and as a Serilog property on every event, so Seq can filter by version | Logged on client errors |
@@ -30,7 +30,7 @@ Both applications carry a build version that is **stamped by the CD pipeline, vi
 
 ## How it is stamped
 
-**API** (`colorly-api`):
+**API** (`colorlyb-api`):
 
 - The pipeline passes the build number to the compiler: `dotnet build -p:Version=$(Build.BuildNumber)` and `dotnet publish -p:Version=...`. The SDK also appends `+<commit>` to `InformationalVersion` (source-revision metadata) when source linking is on, which it is by default for a normal git checkout.
 - At runtime the app reads it from the assembly:
@@ -44,7 +44,7 @@ var info = typeof(Program).Assembly.GetCustomAttribute<AssemblyInformationalVers
 - `Program.cs` sets `service.version` on the OpenTelemetry resource and adds `Version` to Serilog's enrichers.
 - `scripts/version-check.sh <url> <expected>` is called by the pipeline after each deploy: it fetches `/version` and fails the stage if the running version isn't the one just deployed. This catches a deploy that "succeeded" but didn't actually swap the code.
 
-**Web** (`colorly-web`):
+**Web** (`colorlyb-web`):
 
 - The pipeline exports `NEXT_PUBLIC_APP_VERSION=$(Build.BuildNumber)` and `NEXT_PUBLIC_GIT_SHA=$(Build.SourceVersion)` to the build. Next.js inlines `NEXT_PUBLIC_*` values at build time, which is exactly what we want for a version. These values are public, not secrets.
 - `package.json`'s `version` is **not** the source of truth (it would drift); keep it at `0.0.0` or generate it from the pipeline value if a tool needs it.

@@ -17,12 +17,12 @@ var builder = DistributedApplication.CreateBuilder(args);
 // Fixed host port, so scripts/migrate.sh and database tools can reconnect.
 var sql = builder.AddSqlServer("sql", port: 14333)
     .WithDataVolume();
-var db = sql.AddDatabase("ColorlyDb");
+var db = sql.AddDatabase("ColorlybDb");
 
 // Flyway runs once per start, then exits. `database/` sits next to the AppHost folder.
 var flyway = builder.AddContainer("flyway", "flyway/flyway", "13.15.0")
     .WithBindMount("../database", "/flyway/sql", isReadOnly: true)
-    .WithEnvironment("FLYWAY_URL", "jdbc:sqlserver://sql:1433;databaseName=ColorlyDb;encrypt=true;trustServerCertificate=true")
+    .WithEnvironment("FLYWAY_URL", "jdbc:sqlserver://sql:1433;databaseName=ColorlybDb;encrypt=true;trustServerCertificate=true")
     .WithEnvironment("FLYWAY_USER", "sa")
     .WithEnvironment("FLYWAY_PASSWORD", sql.Resource.PasswordParameter)
     .WithArgs("migrate")
@@ -44,12 +44,12 @@ var searchKey = builder.AddParameter("meilisearch-master-key",
     new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
 var search = builder.AddContainer("meilisearch", "getmeili/meilisearch", "v1.11")
     .WithHttpEndpoint(targetPort: 7700, name: "http")
-    .WithVolume("colorly-meilisearch-data", "/meili_data")
+    .WithVolume("colorlyb-meilisearch-data", "/meili_data")
     .WithEnvironment("MEILI_MASTER_KEY", searchKey)
     .WithEnvironment("MEILI_NO_ANALYTICS", "true")
     .WithHttpHealthCheck("/health", endpointName: "http");
 
-var api = builder.AddProject<Projects.Colorly_Api>("api")
+var api = builder.AddProject<Projects.Colorlyb_Api>("api")
     .WithReference(db)
     .WithReference(redis)
     .WithReference(serviceBus)
@@ -59,14 +59,14 @@ var api = builder.AddProject<Projects.Colorly_Api>("api")
     .WithEnvironment("Meilisearch__MasterKey", searchKey)
     .WaitFor(search)
     .WaitForCompletion(flyway);
-// The Api project references the ServiceDefaults project (Colorly.Api/ServiceDefaults/)
+// The Api project references the ServiceDefaults project (Colorlyb.Api/ServiceDefaults/)
 // directly, not through AppHost — AddServiceDefaults() in its own Program.cs is what actually
 // registers the default health checks/OpenTelemetry wiring; AppHost just orchestrates the resources.
 
-// Frontend lives in a separate repo (colorly-web) — see
+// Frontend lives in a separate repo (colorlyb-web) — see
 // docs/devops/dev-environment-standards.md#repository-split-two-github-repos-not-a-monorepo.
 // Path defaults to a sibling checkout; override via env var for a different local layout.
-var webPath = builder.Configuration["WebRepoPath"] ?? "../../colorly-web"; // relative to the AppHost project folder
+var webPath = builder.Configuration["WebRepoPath"] ?? "../../colorlyb-web"; // relative to the AppHost project folder
 var web = builder.AddNpmApp("web", webPath)
     .WithReference(api)
     .WithHttpEndpoint(env: "PORT")
@@ -86,11 +86,11 @@ Key points:
 
 ```
 ~/dev/
-  colorly-api/     # this repo — AppHost runs from here
-  colorly-web/
+  colorlyb-api/     # this repo — AppHost runs from here
+  colorlyb-web/
 ```
 
-— which is what `../../colorly-web`, seen from `colorly-api/Colorly.AppHost/`, resolves to by default. A developer working only on the backend who hasn't cloned the frontend repo can still run the AppHost; `AddNpmApp` on a missing path fails that one resource, not the whole run, so SQL/Redis/Service Bus/API still start normally. [ide-setup-macos.md](../devops/ide-setup-macos.md) covers the VS Code side of running both repos together.
+— which is what `../../colorlyb-web`, seen from `colorlyb-api/Colorlyb.AppHost/`, resolves to by default. A developer working only on the backend who hasn't cloned the frontend repo can still run the AppHost; `AddNpmApp` on a missing path fails that one resource, not the whole run, so SQL/Redis/Service Bus/API still start normally. [ide-setup-macos.md](../devops/ide-setup-macos.md) covers the VS Code side of running both repos together.
 
 **Memory:** the AppHost caps SQL Server at 2 GB (`MSSQL_MEMORY_LIMIT_MB`), because it otherwise takes most of what Docker Desktop's VM has, and the VM also runs the Service Bus emulator with its own SQL Server, Azurite and Meilisearch. If Docker or a container still reports low free memory, raise Docker Desktop's memory (Settings, Resources) to 10 GB or more, and run `docker system prune` for old images.
 

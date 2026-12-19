@@ -19,8 +19,8 @@ Extended Events remains available as a scalpel for one specific problem, not the
 ```sql
 -- Enabled once per database (already on by default for new Azure SQL databases,
 -- explicit here for clarity/documentation)
-ALTER DATABASE [ColorlyDb] SET QUERY_STORE = ON;
-ALTER DATABASE [ColorlyDb] SET QUERY_STORE (
+ALTER DATABASE [ColorlybDb] SET QUERY_STORE = ON;
+ALTER DATABASE [ColorlybDb] SET QUERY_STORE (
     OPERATION_MODE = READ_WRITE,
     QUERY_CAPTURE_MODE = AUTO,
     MAX_STORAGE_SIZE_MB = 1000,

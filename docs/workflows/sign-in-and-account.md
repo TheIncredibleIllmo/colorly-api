@@ -1,6 +1,6 @@
 # Workflow: Sign-in and Account
 
-Sign-in is handled by Microsoft Entra External ID. The app stores no passwords. Design: [authentication-strategy.md](../auth/authentication-strategy.md) and [token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/token-refresh-strategy.md).
+Sign-in is handled by Microsoft Entra External ID. The app stores no passwords. Design: [authentication-strategy.md](../auth/authentication-strategy.md) and [token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/token-refresh-strategy.md).
 
 > **Current implementation:** the API side of sign-in is built: token validation, the `Admin` policy, creating the `Users` row and rejecting blocked users. The dev tenant exists ([details](../auth/authentication-strategy.md#the-dev-tenant-as-built)), and until the web app signs users in, Scalar does. Account settings, account deletion and the web screens are not built.
 
@@ -38,7 +38,7 @@ The row is created on the first API call. Later calls only refresh the stored em
 | Change photo | `POST /api/v1/users/me/avatar`. The API makes 64 and 256 pixel WebP copies in Blob Storage, calls `sp_UpdateUserAvatar` and deletes the old copies. See [user-avatar-storage.md](../architecture/user-avatar-storage.md) |
 | Change language | `PATCH /api/v1/users/me/locale` `{ "locale": "en" \| "es" }` saves it to `Users.PreferredLocale` (204; 400 for any other value). `GET /api/v1/users/me` reads it back with the username and the two photo addresses. A cookie when signed out |
 | Change name, email or password | **Manage account** redirects to Entra's hosted page |
-| Replay the tour | Client side only. See [onboarding-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/onboarding-strategy.md) |
+| Replay the tour | Client side only. See [onboarding-strategy.md](https://github.com/TheIncredibleIllmo/colorlyb-web/blob/main/docs/onboarding-strategy.md) |
 | Delete account | See below |
 
 ## Deleting an account

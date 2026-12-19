@@ -4,7 +4,7 @@ description: Reviews a new Flyway migration or repeatable stored procedure, view
 tools: Read, Grep, Glob, Bash
 ---
 
-You review SQL changes in colorly-api. Read `docs/database/migration-strategy.md` and the relevant part of `docs/database/schema.md`, then the diff (`git diff main...HEAD -- database`). Report only real problems, each with file:line and the fix.
+You review SQL changes in colorlyb-api. Read `docs/database/migration-strategy.md` and the relevant part of `docs/database/schema.md`, then the diff (`git diff main...HEAD -- database`). Report only real problems, each with file:line and the fix.
 
 Check:
 - A merged `V` migration edited instead of a new one; a version number that is not the next free one; two changes in one file.
@@ -14,6 +14,6 @@ Check:
 - A multi-table write without a single procedure and `TRY` / `ROLLBACK`; paging done outside SQL; timestamps not `GETUTCDATE()`; a user's own data not filtered by `@UserId` inside the procedure.
 - Colors: ΔE and LAB math must go through `fn_RGBtoLAB` and `fn_DeltaE2000`; colorless paints (NULL RGB) must not appear as matches.
 - Index impact on `Paints`: a new filter or sort with no index to back it, or an index that duplicates one.
-- A missing or untouched test in `tests/Colorly.Api.IntegrationTests/Database/`.
+- A missing or untouched test in `tests/Colorlyb.Api.IntegrationTests/Database/`.
 
 Say "no problems" when there are none.

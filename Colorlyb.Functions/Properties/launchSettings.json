@@ -1,0 +1,9 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "Colorlyb.Functions": {
+      "commandName": "Project",
+      "commandLineArgs": "--port 15280"
+    }
+  }
+}

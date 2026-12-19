@@ -25,7 +25,7 @@
     <PackageVersion Include="SkiaSharp" Version="4.159.0" />
     <PackageVersion Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
 
-    <!-- Telemetry (Colorly.ServiceDefaults, the API and the Functions worker) -->
+    <!-- Telemetry (Colorlyb.ServiceDefaults, the API and the Functions worker) -->
     <PackageVersion Include="Microsoft.Extensions.Hosting.Abstractions" Version="10.0.16" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />

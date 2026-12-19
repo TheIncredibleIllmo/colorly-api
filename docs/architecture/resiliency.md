@@ -49,7 +49,7 @@ public sealed class TransientSqlRetryFilter(TimeProvider time, ILogger<Transient
     }
 }
 
-// Transient Azure SQL error numbers (Colorly.Core/SqlErrors.cs, shared with the Functions importer):
+// Transient Azure SQL error numbers (Colorlyb.Core/SqlErrors.cs, shared with the Functions importer):
 //   40613, 40197, 10928, 10929, 1205 (deadlock victim), -2 (timeout) — never constraint violations or syntax errors
 ```
 
