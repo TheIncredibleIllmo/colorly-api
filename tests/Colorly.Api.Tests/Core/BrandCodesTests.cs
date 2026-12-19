@@ -52,10 +52,37 @@ public class BrandCodesTests
         Assert.DoesNotContain("AAABBB", BrandCodes.Candidates(["AAA", "BBB"]));
 
     [Fact]
-    public void Candidates_stops_at_fifty()
+    public void Candidates_stops_at_the_maximum()
     {
-        var lines = Enumerable.Range(0, 200).Select(i => $"CODE{i:000}");
+        var lines = Enumerable.Range(0, 500).Select(i => $"CODE{i:000}");
 
-        Assert.Equal(50, BrandCodes.Candidates(lines).Count);
+        Assert.Equal(300, BrandCodes.Candidates(lines).Count);
     }
+
+    // A real pot photo reads the importer's sticker and the price sticker as well as the label, in any order.
+    private static readonly string[] NoisyLabel =
+    [
+        "Importado por: ACCION Y JUEGO DISTRIBUCIONES S.L.",
+        "C/ de la Industria 24, Pol. Ind. Norte, 28108 Alcobendas",
+        "Madrid, Espana. CIF B-12345678. Tel. 916 543 210",
+        "Contiene: agua, pigmentos, resina acrilica, aditivos.",
+        "No ingerir. Mantener fuera del alcance de los ninos.",
+        "Lote 2024-118 Caducidad 36 meses EAN 8429551975970",
+        "WATERBASED",
+        "RETARDER MEDIUM",
+        "70.597",
+        "RETARDANTE DE SECADO",
+        "TROCKNUNGSVERZOGERER",
+        "vallejo",
+        "17 ml 0.57 fl.oz",
+        "4,95 EUR",
+    ];
+
+    [Fact]
+    public void Candidates_keep_the_code_when_the_label_is_surrounded_by_other_text() =>
+        Assert.Contains("70597", BrandCodes.Candidates(NoisyLabel));
+
+    [Fact]
+    public void Candidates_keep_the_code_when_the_importer_sticker_is_read_first_and_is_long() =>
+        Assert.Contains("70597", BrandCodes.Candidates(NoisyLabel.Prepend(string.Join(' ', Enumerable.Range(1, 40).Select(n => $"texto{n}")))));
 }

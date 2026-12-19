@@ -82,7 +82,7 @@ When there's no barcode, or the barcode is unknown, the user taps **Read code**,
 How text becomes paints — **the database does the identifying**, so there are no per-brand rules:
 
 1. Document Intelligence returns the text lines it found (code, name, volume, lot number, warnings…).
-2. The API turns them into **candidate tokens**: every word, plus every pair of adjacent words joined (so `70 951` also yields `70951`), each **normalized** the same way as the stored codes (upper case, spaces, dots and dashes removed). Tokens shorter than 3 characters are dropped; at most 50 are kept.
+2. The API turns them into **candidate tokens**: every word, plus every pair of adjacent words joined (so `70 951` also yields `70951`), each **normalized** the same way as the stored codes (upper case, spaces, dots and dashes removed). Tokens shorter than 3 characters are dropped; at most 300 are kept (a photo of a pot also reads the importer's sticker and the price tag, and 50 was too few to keep the code).
 3. All candidates go to `sp_FindPaintsByBrandCode` in one call, which matches them against `Paints.BrandCodeNormalized` and the codes printed on a paint's bottles (`PaintPackages.PackageCodeNormalized`, such as the 60 ml primer's `73.602`). Text that isn't a product code ("17ML", a lot number) simply matches nothing. If a brand's name also appears in the text, that brand's matches rank first.
 4. The response lists the candidates: one match → a confirmation card; several (two brands share a code) → the user picks; none → step 3 with the recognized text shown, so the user can see what was read.
 

@@ -8,7 +8,7 @@ public static class BrandCodes
 {
     public const int MaxLength = 32;
     private const int MinCandidateLength = 3;
-    private const int MaxCandidates = 50;
+    private const int MaxCandidates = 300; // a pot photo also reads the importer's sticker and a price tag: a small cap dropped the code
 
     /// <summary>The stored form, or null when nothing is left to match (blank, or only separators).</summary>
     public static string? Normalize(string? code)
