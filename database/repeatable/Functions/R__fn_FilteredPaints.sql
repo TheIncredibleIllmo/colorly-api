@@ -13,7 +13,7 @@ AS RETURN
 (
     SELECT p.[Id], p.[BrandId], b.[Name] AS [Brand], p.[Name], p.[NameEs], p.[BrandCode], p.[BrandCodeNormalized],
            p.[Category], p.[Finish], p.[ColorFamily], p.[HexCode], p.[RgbR], p.[RgbG], p.[RgbB], p.[ReleasedYear],
-           p.[IsDiscontinued], p.[Position], p.[LabL]
+           p.[IsDiscontinued], p.[Position], p.[LabL], p.[CreatedAt]
     FROM [dbo].[Paints] p
     JOIN [dbo].[Brands] b ON b.[Id] = p.[BrandId]
     WHERE p.[IsDeleted] = 0 AND b.[IsDeleted] = 0

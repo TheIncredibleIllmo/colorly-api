@@ -29,8 +29,9 @@ public static class PaintSorts
     public const string Name = "name";
     public const string Code = "code";
     public const string Color = "color";
+    public const string Newest = "newest";
 
-    public static readonly IReadOnlyList<string> All = [Default, Name, Code, Color];
+    public static readonly IReadOnlyList<string> All = [Default, Name, Code, Color, Newest];
 
     public static byte ToCode(string? sort) => (byte)Math.Max(0, All.ToList().FindIndex(s => string.Equals(s, sort?.Trim(), StringComparison.OrdinalIgnoreCase)));
 }

@@ -72,7 +72,7 @@ All combine, all are optional, and blank means off. They are the same for Explor
 | Availability | `discontinued` | `false` = only paints still sold, `true` = only discontinued, left out = both. |
 | In my Existences | `owned` | Signed in only. `true` = paints I own, `false` = the ones I do not. |
 | Favorites | `favorite` | Signed in only. `true` = my favorites, `false` = the others. |
-| Sort | `sort` | `default` (brand, the brand's own order, code, name), `name`, `code`, `color` (rainbow, light to dark). |
+| Sort | `sort` | `default` (brand, the brand's own order, code, name), `name`, `code`, `color` (rainbow, light to dark), `newest` (the paint added to the catalog last first; the paint list items carry `createdAt`, which the Admin Paints tab shows). |
 | Paging | `skip`, `take` | `take` 1 to 100, 20 by default. The response carries the `total` that pass the filters, so the app knows when "load more" ends. |
 
 These are the filters chosen as the most useful for a painter standing at a shelf or planning a purchase: find by what is printed on the pot (search, code), by what the paint looks like (color family, finish), and by what they already have (owned, favorites, available). Brand and category are the navigation itself. What was left out on purpose: release year (nobody shops by it), price and stock (not in the catalog), and a multi-select color family (one chip at a time keeps the list obvious; if painters ask for "greens and blues", `colorFamily` can take a list later without breaking `v1`).

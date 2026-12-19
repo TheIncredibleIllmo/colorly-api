@@ -1,7 +1,8 @@
 -- First result: one page of favorites, newest first unless @Sort says otherwise. Second result: how many pass the filters.
 -- Filters as in fn_FilteredPaints, plus @Owned (1 = only paints in the user's Existences, 0 = only the others).
 -- @UseMatches = 1: only the paints in @Matches (the text search's answer; @Q is then NULL), best match first when @Sort = 0.
--- @Sort: 0 newest saved, 1 name, 2 brand code, 3 color (by family, then light to dark).
+-- @Sort: 0 newest saved, 1 name, 2 brand code, 3 color (by family, then light to dark), 4 newest saved (the same as 0, but
+-- a text search does not put the best match first).
 CREATE OR ALTER PROCEDURE [dbo].[sp_ListFavoritePaints] @UserId NVARCHAR(450), @Skip INT = 0, @Take INT = 20,
     @BrandId INT = NULL, @Category NVARCHAR(64) = NULL, @Q NVARCHAR(64) = NULL, @Finish NVARCHAR(64) = NULL,
     @ColorFamily NVARCHAR(16) = NULL, @Discontinued BIT = NULL, @Owned BIT = NULL, @Sort TINYINT = 0,
@@ -28,7 +29,7 @@ BEGIN
             WHEN N'Purple' THEN 6 WHEN N'Pink' THEN 7 WHEN N'Brown' THEN 8 WHEN N'White' THEN 9 WHEN N'Grey' THEN 10
             ELSE 11 END END,
         CASE WHEN @Sort = 3 THEN x.[LabL] END DESC,
-        CASE WHEN @Sort = 0 THEN f.[SavedAt] END DESC,
+        CASE WHEN @Sort IN (0, 4) THEN f.[SavedAt] END DESC,
         x.[Name], x.[Id] DESC
     OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
 

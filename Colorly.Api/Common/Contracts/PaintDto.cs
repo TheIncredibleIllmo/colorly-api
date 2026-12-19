@@ -57,4 +57,7 @@ public sealed record PaintListItemDto : PaintDto
 
     /// <summary>In the caller's Existences. Null when the caller is not signed in.</summary>
     public bool? InExistences { get; init; }
+
+    /// <summary>When the paint was added to the catalog (UTC). Only the catalog list (GET /paints) fills it; Favorites leaves it null.</summary>
+    public DateTimeOffset? CreatedAt { get; init; }
 }

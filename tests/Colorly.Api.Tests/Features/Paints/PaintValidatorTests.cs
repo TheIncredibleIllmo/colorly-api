@@ -129,6 +129,7 @@ public class PaintFilterValidatorTests
         Assert.Equal(0, PaintSorts.ToCode(null));
         Assert.Equal(0, PaintSorts.ToCode("unknown"));
         Assert.Equal(3, PaintSorts.ToCode(" Color "));
+        Assert.Equal(4, PaintSorts.ToCode("NEWEST"));
     }
 
     [Fact]
