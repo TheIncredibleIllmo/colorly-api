@@ -1098,10 +1098,10 @@ components:
     PaintColorFamilyFilter:
       name: colorFamily
       in: query
-      description: Only this color family, a guide worked out from the paint's color (docs/database/schema.md, "Color family"). Case ignored; blank is no filter.
+      description: Only this color family, a guide worked out from the paint's color (docs/database/schema.md, "Color family"). `None` is the paints with no color (a varnish, a medium, a thinner), which belong to no family. Case ignored; blank is no filter.
       schema:
         type: string
-        enum: [Red, Orange, Yellow, Green, Blue, Purple, Pink, Brown, White, Grey, Black]
+        enum: [Red, Orange, Yellow, Green, Blue, Purple, Pink, Brown, White, Grey, Black, None]
     PaintDiscontinuedFilter:
       name: discontinued
       in: query

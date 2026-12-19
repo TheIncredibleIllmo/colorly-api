@@ -66,7 +66,7 @@ All combine, all are optional, and blank means off. They are the same for Explor
 | Filter | Parameter | Notes |
 |---|---|---|
 | Search | `q` | Words from a paint's name (English or Spanish), brand or code, ignoring case; typos in names are tolerated (`Leadbelchr`). `70.951`, `70951` and `70 951` find the same paint, and a code tolerates no typo. The best match comes first unless another sort is chosen. If the search engine is off or finds nothing, part of a name or code matches instead (`belcher` finds Leadbelcher). Up to 64 characters ([search-strategy.md](../architecture/search-strategy.md)). |
-| Color family | `colorFamily` | Red, Orange, Yellow, Green, Blue, Purple, Pink, Brown, White, Grey, Black. Worked out from the paint's color, so every paint has one; a guide, not exact ([schema.md](../database/schema.md#color-family-a-computed-guide-for-the-explore-filter)). |
+| Color family | `colorFamily` | Red, Orange, Yellow, Green, Blue, Purple, Pink, Brown, White, Grey, Black. Worked out from the paint's color, so every paint with a color has one; a guide, not exact. `None` finds the paints with no color at all (a varnish, a medium, a thinner), which no family contains ([schema.md](../database/schema.md#color-family-a-computed-guide-for-the-explore-filter)). |
 | Brand, category | `brandId` (or `brand` by name), `category` | Category only means something with a brand: two brands can both have a "Base". |
 | Finish | `finish` | Matt, gloss, metallic and so on, exact, ignoring case. |
 | Availability | `discontinued` | `false` = only paints still sold, `true` = only discontinued, left out = both. |
