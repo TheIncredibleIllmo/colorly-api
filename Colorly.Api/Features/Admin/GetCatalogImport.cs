@@ -18,7 +18,7 @@ public sealed class GetCatalogImportValidator : AbstractValidator<GetCatalogImpo
 public sealed record CatalogImportError(int RowNumber, string? BrandName, string? PaintName, string Error);
 
 public sealed record CatalogImportDto(
-    int Id, string FileName, DateTime CreatedAt, string Status, int TotalRows, int Succeeded, int Failed, int CancelledRows,
+    int Id, string FileName, DateTime CreatedAt, string? UploadedByEmail, string Status, int TotalRows, int Succeeded, int Failed, int CancelledRows,
     IReadOnlyList<CatalogImportError> Errors);
 
 public static class GetCatalogImportHandler
@@ -28,6 +28,7 @@ public static class GetCatalogImportHandler
         public int Id { get; init; }
         public string FileName { get; init; } = "";
         public DateTime CreatedAt { get; init; }
+        public string? UploadedByEmail { get; init; }
         public int TotalRows { get; init; }
         public int Succeeded { get; init; }
         public int Failed { get; init; }
@@ -69,6 +70,7 @@ public static class GetCatalogImportHandler
             summary.Id,
             summary.FileName,
             DateTime.SpecifyKind(summary.CreatedAt, DateTimeKind.Utc), // stored as UTC
+            summary.UploadedByEmail,
             Status(summary),
             summary.TotalRows,
             summary.Succeeded,

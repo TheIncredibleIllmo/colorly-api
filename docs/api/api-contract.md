@@ -586,11 +586,14 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 
 /api/v1/admin/paints/imports:
   get:
-    summary: The newest catalog imports with their progress (Admin only)
+    summary: The newest catalog imports with their progress and who uploaded them (Admin only)
     parameters:
       - name: take
         in: query
         description: 1 to 50, default 20
+      - name: skip
+        in: query
+        description: How many of the newest imports to leave out, to page back to older ones. 0 or more, default 0
     responses:
       200:
         description: Array of the same shape as one import, newest first, with an empty errors list
@@ -1126,6 +1129,11 @@ components:
         createdAt:
           type: string
           format: date-time
+          description: When the file was uploaded (UTC)
+        uploadedByEmail:
+          type: string
+          nullable: true
+          description: The Admin who uploaded it. null when the account was erased or the upload has no known user.
         status:
           type: string
           enum: [Processing, Completed, Cancelling, Cancelled]
