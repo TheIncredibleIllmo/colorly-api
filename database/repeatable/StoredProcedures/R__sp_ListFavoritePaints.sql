@@ -11,7 +11,9 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[NameEs], x.[BrandCode], x.[Category], x.[Finish], x.[ColorFamily],
-           x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued], f.[SavedAt]
+           x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued], f.[SavedAt],
+           CAST(1 AS BIT) AS [IsFavorite],
+           CAST(CASE WHEN i.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [InExistences]
     FROM [dbo].[UserFavorites] f
     JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x ON x.[Id] = f.[PaintId]
     LEFT JOIN @Matches m ON m.[PaintId] = x.[Id]
