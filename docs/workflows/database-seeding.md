@@ -77,7 +77,7 @@ Vallejo,Black Primer,70.602,,0,0,0,Matt,,Surface Primer,250,74.602
 | Any other unexpected error on a row | The row is recorded as failed and the rest carry on |
 | The failure persists to the last delivery attempt | The affected rows are recorded as failed with the error, so the import still finishes |
 
-**Listing imports:** `GET /api/v1/admin/paints/imports?take=20` (1 to 50) returns the newest imports first with their status and counts, without the failed rows.
+**Listing imports:** `GET /api/v1/admin/paints/imports?take=20` (1 to 50) returns the newest imports first with their status, counts, upload date and the email of the Admin who uploaded them (empty once that account is erased), without the failed rows. `skip` pages back to older imports.
 
 **Checking the result:** `GET /api/v1/admin/paints/imports/{id}` returns the totals and every failed row with its reason. Fix those rows and upload a CSV with just them (keep the header). Line numbers then refer to the new file.
 

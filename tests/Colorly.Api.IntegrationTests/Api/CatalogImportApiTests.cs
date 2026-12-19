@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
+using Colorly.Api.Common.Identity;
 using Colorly.Api.Features.Admin;
 using Colorly.Api.IntegrationTests.Database;
 using Colorly.Core;
@@ -311,6 +312,49 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
         Assert.Empty(list[0].Errors);
         var one = (await _client.GetFromJsonAsync<List<CatalogImportDto>>("/api/v1/admin/paints/imports?take=1", Ct))!;
         Assert.Equal([second.Id], one.Select(import => import.Id));
+    }
+
+    [Fact]
+    public async Task An_import_says_who_uploaded_it_and_an_erased_uploader_leaves_no_email()
+    {
+        using var uploader = _api.CreateClient().SignInAs("uploader", AuthPolicies.AdminRole, email: "uploader@example.test");
+        using var response = await UploadAsync(Encoding.UTF8.GetBytes(Header + "Vallejo,White,70.951,,255,255,255,,\n"), uploader);
+        var started = (await response.Content.ReadFromJsonAsync<CatalogImportStarted>(Ct))!;
+
+        var one = await GetImportAsync(started.ImportId);
+        var listed = (await _client.GetFromJsonAsync<List<CatalogImportDto>>("/api/v1/admin/paints/imports", Ct))!;
+
+        Assert.Equal("uploader@example.test", one!.UploadedByEmail);
+        Assert.Equal("uploader@example.test", Assert.Single(listed).UploadedByEmail);
+
+        Execute("sp_EraseUser", new { UserId = "uploader" });
+
+        Assert.Null((await GetImportAsync(started.ImportId))!.UploadedByEmail);
+        Assert.Null((await _client.GetFromJsonAsync<List<CatalogImportDto>>("/api/v1/admin/paints/imports", Ct))![0].UploadedByEmail);
+    }
+
+    [Fact]
+    public async Task The_import_list_pages_back_to_older_imports_with_skip()
+    {
+        var first = await ImportAsync(Header + "Vallejo,White,70.951,,255,255,255,,\n");
+        var second = await ImportAsync(Header + "Vallejo,Black,70.950,,0,0,0,,\n");
+        var third = await ImportAsync(Header + "Vallejo,Red,70.926,,200,0,0,,\n");
+
+        async Task<int[]> Ids(string query) =>
+            [.. (await _client.GetFromJsonAsync<List<CatalogImportDto>>("/api/v1/admin/paints/imports" + query, Ct))!.Select(import => import.Id)];
+
+        Assert.Equal([second.Id], await Ids("?take=1&skip=1"));
+        Assert.Equal([first.Id], await Ids("?take=2&skip=2"));
+        Assert.Empty(await Ids("?take=5&skip=3"));
+        Assert.Equal([third.Id, second.Id, first.Id], await Ids("?take=5"));
+    }
+
+    [Fact]
+    public async Task A_negative_skip_is_refused()
+    {
+        using var response = await _client.GetAsync("/api/v1/admin/paints/imports?skip=-1", Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Theory]
