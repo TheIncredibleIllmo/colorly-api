@@ -33,7 +33,7 @@ sequenceDiagram
 
 The Favorites list takes the same filters as [Explore](explore.md#filters): `q` (name or brand code), `brandId`, `category`, `finish`, `colorFamily`, `discontinued` and `sort` (newest saved first by default, or `name`, `code`, `color`). It adds one of its own, `owned`: `true` for the favorites already in the user's Existences, `false` for the ones still to buy. It is not cached (it changes with every heart); it is fast because every query starts from the user's own rows.
 
-On the catalog list the app does not need this list to know which hearts to fill: `GET /api/v1/paints` marks each paint `isFavorite` and `inExistences` for a signed-in caller.
+On the catalog list the app does not need this list to know which hearts to fill: `GET /api/v1/paints` marks each paint `isFavorite` and `inExistences` for a signed-in caller. This list marks its own paints the same way (`isFavorite` is always true, `inExistences` says whether the paint is also in Existences), so the package button on a favorite shows the truth.
 
 ## Rules
 

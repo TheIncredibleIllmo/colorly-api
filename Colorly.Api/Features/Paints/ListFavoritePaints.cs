@@ -13,7 +13,7 @@ using FluentValidation;
 
 namespace Colorly.Api.Features.Paints;
 
-public sealed record PaginatedPaints(IReadOnlyList<PaintDto> Items, int Total);
+public sealed record PaginatedPaints(IReadOnlyList<PaintListItemDto> Items, int Total);
 
 /// <summary>Your favorites with the filters Explore has, plus Owned (true: only paints in your Existences, false: only the others).</summary>
 public sealed record ListFavoritePaintsQuery : PaintFilter
@@ -47,7 +47,7 @@ public static class ListFavoritePaintsHandler
             "sp_ListFavoritePaints", parameters,
             commandType: CommandType.StoredProcedure, cancellationToken: ct));
 
-        var items = (await results.ReadAsync<PaintDto>()).ToList();
+        var items = (await results.ReadAsync<PaintListItemDto>()).ToList();
         var total = await results.ReadSingleAsync<int>();
         return Result<PaginatedPaints>.Success(new(items, total));
     }
