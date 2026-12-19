@@ -85,6 +85,10 @@ The import is `Completed` when succeeded + failed equals the total. If it stays 
 
 **Cancelling:** `POST /api/v1/admin/paints/imports/{id}/cancel` stops the import and undoes it. While it runs, each row's change is written to an undo log (`CatalogImportChanges`) with how the paint and bottle looked before. The cancel marks the import cancelled, then restores from that log: paints and bottles the import created are deleted, ones it changed go back to their first stored state, and a created paint a user has already saved (favorite, Existences, recipe or equivalency) is only marked deleted. Batches still on the queue find the import cancelled and change nothing. Rows that failed stay failed; every other row counts as `cancelledRows`. The status reads `Cancelling` until every row has reported, then `Cancelled`. Cancelling twice is harmless. The search index is updated for every paint touched.
 
+## Cleaning up after the browser tests
+
+The Playwright tests ([colorly-e2e](https://github.com/TheIncredibleIllmo/colorly-e2e)) create their own users, paints, brands, imports and recipes in the local database and leave them there. They show up in Explore (a category per run), in the search and in the Admin lists. `./scripts/purge-e2e-data.sh` removes them, and only them: it recognizes the names the tests use (users `e2e-*`, `painter-*`, `other-*`; brands `E2E Brand *`; paints with a code starting `E2E`, a category starting `E2E `, named `Bottles Paint *` or created by a test user; imports `paints-E2EI-*.csv`). With no argument it is a dry run that counts what would go; `--apply` deletes in one transaction, so a failure leaves everything as it was. It also says how many favorites, pots or recipe lines of a real user point at a test paint (those go too). Run Admin > Import > Rebuild search index afterwards. It works only on the SQL Server container the AppHost starts, never on a deployed database.
+
 ## Where the code is
 
 | Part | File |
