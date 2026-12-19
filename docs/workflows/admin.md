@@ -2,7 +2,7 @@
 
 The Admin dashboard (`/[locale]/admin`) manages the paint catalog, brands, catalog imports and user accounts. Only the `Admin` role sees it. **To open it**, an Admin clicks **Admin** (shield icon) in the top bar on a desktop, or taps the shield in the header on a phone; it is also in the avatar menu. All three show only for the Admin role. the dashboard has four tabs: **Paints**, **Brands** (brands and their logos), **Users** and **Import** (catalog CSV uploads). Screen details: [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md#8-admin-dashboard--localeadmin-admin-role-only). Importing paints from a CSV file is a [separate workflow](database-seeding.md).
 
-> **Current implementation:** paints (one at a time and CSV import), brands and their logos, and user management (search, role, suspend, restore) are built in the API and need the `Admin` role ([sign-in](sign-in-and-account.md)). The web screen is not built.
+> **Current implementation:** paints (one at a time and CSV import), soft delete of paints (one or several), brands and their logos, and user management (search, role, suspend, restore) are built in the API and need the `Admin` role ([sign-in](sign-in-and-account.md)). The web screen is not built.
 
 ## Paints
 
@@ -14,6 +14,8 @@ An Admin adds paints **one at a time or in bulk**:
 | Many paints | Upload a CSV to `POST /api/v1/admin/paints/imports`; each line is checked and imported on its own, and the import can be repeated safely | [database-seeding.md](database-seeding.md); an import can be cancelled and undone |
 
 Both need the `Admin` role.
+
+**Deleting paints** is a soft delete: `DELETE /api/v1/admin/paints/{id}`, or `POST /api/v1/admin/paints/delete` with up to 200 ids. The row stays with `IsDeleted = 1` (a purge of old rows comes later), and every list, the search, the barcode lookup and the edit route stop showing it. A user's favorites and Existences that point at it disappear from their lists but are not removed; recipes that use it keep it. Its bottles keep their barcodes and its brand code stays taken, so adding the same paint again answers 409 until a purge or a restore exists.
 
 ```mermaid
 sequenceDiagram
