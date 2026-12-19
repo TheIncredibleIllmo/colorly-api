@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
 using Colorly.Api.Common.Identity;
+using Colorly.Api.Features.Explore;
 using Colorly.Api.Features.Admin;
 using Colorly.Api.IntegrationTests.Database;
 using Colorly.Core;
@@ -96,6 +97,32 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
         var import = (await GetImportAsync(started.ImportId))!;
         Assert.Equal("Completed", import.Status);
         return import;
+    }
+
+    private async Task<int> CitadelPaintCountAsync() =>
+        (await _client.GetFromJsonAsync<ExploreBrandDto[]>("/api/v1/explore/brands", Ct))!.Single(brand => brand.Slug == "citadel").PaintCount;
+
+    [Fact]
+    public async Task Explore_shows_the_imported_paints_as_soon_as_the_import_is_seen_finished()
+    {
+        Assert.Equal(0, await CitadelPaintCountAsync()); // and the answer is now in the server's cache
+
+        await ImportAsync(Header + "Citadel,Abaddon Black,,,0,0,0,Matte,2019");
+
+        // The Functions host cannot clear the API's cache; reading the finished import does.
+        Assert.Equal(1, await CitadelPaintCountAsync());
+    }
+
+    [Fact]
+    public async Task Explore_stops_showing_the_paints_of_a_cancelled_import_at_once()
+    {
+        var import = await ImportAsync(Header + "Citadel,Abaddon Black,,,0,0,0,Matte,2019");
+        Assert.Equal(1, await CitadelPaintCountAsync());
+
+        using var cancelled = await _client.PostAsync($"/api/v1/admin/paints/imports/{import.Id}/cancel", null, Ct);
+        Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+
+        Assert.Equal(0, await CitadelPaintCountAsync());
     }
 
     [Fact]

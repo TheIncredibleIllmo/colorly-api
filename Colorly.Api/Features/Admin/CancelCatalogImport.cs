@@ -1,5 +1,6 @@
 using System.Data;
 using System.Security.Claims;
+using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
@@ -29,7 +30,7 @@ public static class CancelCatalogImportHandler
     private sealed record Outcome(bool Found, bool AlreadyCancelled, int RolledBackRows);
 
     public static async Task<Result<CatalogImportCancelled>> Handle(
-        CancelCatalogImportCommand command, IDbConnection db, IPaintSearch search, CancellationToken ct)
+        CancelCatalogImportCommand command, IDbConnection db, IPaintSearch search, ICatalogCache cache, CancellationToken ct)
     {
         await using var results = await db.QueryMultipleAsync(new CommandDefinition(
             "sp_CancelCatalogImport", new { ImportId = command.Id, UserId = command.AdminId },
@@ -42,6 +43,8 @@ public static class CancelCatalogImportHandler
         // The paints are back in SQL Server; the search index follows. A failure there is logged and healed by a reindex.
         var changed = (await results.ReadAsync<int>()).ToList();
         await search.SyncAsync(changed, ct);
+        if (changed.Count > 0)
+            await cache.InvalidateAsync(ct); // the undone paints leave Explore at once
 
         return Result<CatalogImportCancelled>.Success(new(command.Id, outcome.RolledBackRows, outcome.AlreadyCancelled));
     }
@@ -51,11 +54,11 @@ public sealed class CancelCatalogImportEndpoint : IAdminEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapPost("/admin/paints/imports/{id:int}/cancel", async (
-                int id, ClaimsPrincipal user, IValidator<CancelCatalogImportCommand> validator, IDbConnection db, IPaintSearch search, CancellationToken ct) =>
+                int id, ClaimsPrincipal user, IValidator<CancelCatalogImportCommand> validator, IDbConnection db, IPaintSearch search, ICatalogCache cache, CancellationToken ct) =>
             {
                 var command = new CancelCatalogImportCommand(id, user.UserId());
                 return await validator.ProblemIfInvalidAsync(command, ct)
-                    ?? (await CancelCatalogImportHandler.Handle(command, db, search, ct)).ToHttpResult();
+                    ?? (await CancelCatalogImportHandler.Handle(command, db, search, cache, ct)).ToHttpResult();
             })
             .WithName("CancelCatalogImport")
             .WithTags("Admin")

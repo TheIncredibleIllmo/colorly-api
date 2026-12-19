@@ -43,7 +43,8 @@ Meilisearch answers one question, *which paints match these words*, and returns 
 
 | Typed | Finds |
 |---|---|
-| `Leadbelchr`, `mephistn red` | The paint, despite the typo (one typo from 4 letters, two from 8) |
+| `Leadbelchr`, `mephistn red` | The paint, despite the typo (one typo from 3 letters, two from 7) |
+| `gld`, `skn tone` | `Gold`, `Skin Tone`: a short word may miss a letter, which people do when typing fast. The best match comes first, and a short word can also pull in a few near words (`gld` also finds `Gloomy Grey`) after it |
 | `blanko muerto` | The Spanish name (`NameEs`) |
 | `vallejo white` | Words may come from the name and the brand: every word has to match |
 | `70.951`, `70951`, `70 951`, `70.9` | The paint with that code. Codes tolerate **no** typos: `70.952` is a different paint, not a typo of `70.951`, and finds nothing |
@@ -83,7 +84,7 @@ Every write goes to SQL Server first. Then the same request tells the index to f
 
 One document per paint: `id`, `brandId`, `brand`, `name`, `nameEs`, `brandCode`, `codeNormalized` (the code without dots, dashes and spaces), `packageCodes` (as printed and without separators) and `category`. Colors, finish, barcodes and the user's marks stay in SQL Server and are never searched.
 
-Settings (`MeilisearchPaintSearch.Settings()`): searchable attributes in the order above; `brandId`, `brand`, `category` filterable; only `id` returned; typo tolerance from 4 letters (one) and 8 letters (two), switched off on the three code attributes; at most 5,000 hits. Each search uses the *all words must match* strategy, so extra words narrow a search instead of widening it.
+Settings (`MeilisearchPaintSearch.Settings()`): searchable attributes in the order above; `brandId`, `brand`, `category` filterable; only `id` returned; typo tolerance from 3 letters (one) and 7 letters (two), switched off on the three code attributes; at most 5,000 hits. Each search uses the *all words must match* strategy, so extra words narrow a search instead of widening it.
 
 ## Configuration
 

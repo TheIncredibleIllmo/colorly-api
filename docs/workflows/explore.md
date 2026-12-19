@@ -41,7 +41,7 @@ sequenceDiagram
     API->>DB: EXEC sp_GetPaintById
     alt Paint exists
         API->>DB: EXEC sp_FindEquivalentPaints (other brands, take 3)
-        DB-->>API: Up to 3 equivalents
+        DB-->>API: Up to 5 equivalents
         API-->>App: PaintDetailDto (with topEquivalencies)
         App->>User: Detail panel
     else Removed or unknown

@@ -23,7 +23,7 @@ public sealed record PaintDetailDto : PaintWithPackagesDto
 
 public static class GetPaintDetailHandler
 {
-    private const int Equivalents = 3;
+    private const int Equivalents = 5;
 
     public static async Task<Result<PaintDetailDto>> Handle(GetPaintDetailQuery query, IDbConnection db, CancellationToken ct)
     {

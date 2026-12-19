@@ -61,7 +61,7 @@ The cached page types are `sealed` records marked `[ImmutableObject(true)]`, so 
 ### Invalidation
 
 - **Created or edited through the API** (`POST /paints`, `PUT /paints/{id}`, which includes discontinuing and restoring): the handler calls `InvalidateAsync` after the database write. The next browse read goes to the database.
-- **Imported by the catalog import**: the import runs in `Colorly.Functions`, a different process, which cannot clear the API's memory. Imported paints show up when entries expire (at most `CatalogTtlSeconds`). Accepted: the import is an Admin task, not a live edit.
+- **Imported by the catalog import**: the import runs in `Colorly.Functions`, a different process, which cannot clear the API's memory. The API clears it instead, once, the first time it reads an import as finished: `GET /admin/paints/imports/{id}` (the Admin screen polls it while the import runs) calls `InvalidateAsync` when the status becomes `Completed` or `Cancelled`, so Explore shows the new paints and brands right after the Admin sees "Completed" (`ImportCacheFlush` remembers which imports it already did). Cancelling an import clears it too. If nobody reads the import's status, entries still expire on their own (at most `CatalogTtlSeconds`).
 - **Per instance**: with several API instances each has its own memory, so an edit clears the instance that handled it at once and the others at expiry. Redis removes that gap.
 - **A change made directly in the database** is not seen until expiry. The integration tests rely on this to prove a read really comes from the cache.
 

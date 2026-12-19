@@ -20,7 +20,9 @@ var flyway = builder.AddContainer("flyway", "flyway/flyway", "13.15.0")
 // Both are emulators: nothing here needs Azure. Storage is what the Functions host keeps its own state in.
 var serviceBus = builder.AddAzureServiceBus("servicebus").RunAsEmulator();
 serviceBus.AddServiceBusQueue("catalog-import").WithProperties(queue => queue.MaxDeliveryCount = 10);
-var storage = builder.AddAzureStorage("storage").RunAsEmulator();
+// A data volume keeps the uploaded profile photos and brand logos across restarts, like the SQL Server volume keeps the
+// rows that point at them. Without it each start made an empty Azurite and every uploaded picture came back as a broken link.
+var storage = builder.AddAzureStorage("storage").RunAsEmulator(azurite => azurite.WithDataVolume());
 // Profile photos. The API creates the "avatars" container on the first upload.
 var avatars = storage.AddBlobs("avatars");
 

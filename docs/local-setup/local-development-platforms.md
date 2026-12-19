@@ -83,7 +83,7 @@ Facts from vendor docs are dated **2026-10-09**. Items marked *(verify)* were no
 | Seq | `AddSeq("seq").WithDataVolume()` | Serilog sink |
 | Meilisearch | `AddContainer("meilisearch", "getmeili/meilisearch", "v1.11")` with a data volume and a generated master key (in the AppHost's user secrets) | Filled from the database when it starts empty; `POST /api/v1/admin/search/reindex` rebuilds it ([../architecture/search-strategy.md](../architecture/search-strategy.md)) |
 | Service Bus | `AddAzureServiceBus("servicebus").RunAsEmulator()` | The API sends with `ServiceBusSender` ([../architecture/messaging.md](../architecture/messaging.md)) |
-| Blob storage | `AddAzureStorage("storage").RunAsEmulator()` | Azurite; avatars ([../architecture/user-avatar-storage.md](../architecture/user-avatar-storage.md)) |
+| Blob storage | `AddAzureStorage("storage").RunAsEmulator(azurite => azurite.WithDataVolume())` | Azurite with a data volume, so avatars and brand logos survive a restart (without it every start was an empty Azurite and the saved links broke); avatars ([../architecture/user-avatar-storage.md](../architecture/user-avatar-storage.md)) |
 | Functions | `func start` or Aspire's Functions integration | |
 | Frontend | `AddNpmApp("web", "../../colorly-web")` | Sibling checkout |
 | Dashboard | Automatic (`http://localhost:15888`) | Complements Application Insights in `dev` |

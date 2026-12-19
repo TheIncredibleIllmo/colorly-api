@@ -174,8 +174,9 @@ public sealed class MeilisearchPaintSearch(MeilisearchState state, IDbConnection
         TypoTolerance = new TypoTolerance
         {
             Enabled = true,
-            // Paint names are short: allow a typo from four letters ("wite"), two from eight.
-            MinWordSizeForTypos = new TypoTolerance.TypoSize { OneTypo = 4, TwoTypos = 8 },
+            // Paint names are short and people type them without vowels ("gld", "skn tone"): allow a typo from three
+            // letters, two from seven. The best match still comes first, so the extra hits only fill the end of the list.
+            MinWordSizeForTypos = new TypoTolerance.TypoSize { OneTypo = 3, TwoTypos = 7 },
             // 70.951 and 70.952 are different paints, not a typo of each other.
             DisableOnAttributes = ["brandCode", "codeNormalized", "packageCodes"]
         },
