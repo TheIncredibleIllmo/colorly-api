@@ -31,7 +31,7 @@ Full technical doc index: [docs/README.md](../README.md). Open items and how eac
 ```
 Framework:        NextJS 16 (App Router, Turbopack, React 19) — see colorly-web/docs/nextjs-framework.md
 Language:         TypeScript
-Styling:          PrimeReact v9 + PrimeFlex, user-toggleable light/dark theme — see colorly-web/docs/ui-styling-strategy.md
+Styling:          shadcn/ui on Base UI + Tailwind CSS v4, user-toggleable light/dark theme — see colorly-web/docs/ui-styling-strategy.md
 State:            Zustand + TanStack Query (React Query) — see colorly-web/docs/state-management-strategy.md
 Validation:       Zod — see colorly-web/docs/validation-strategy.md
 Forms:            React Hook Form — see colorly-web/docs/forms-strategy.md
