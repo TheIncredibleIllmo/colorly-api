@@ -1,5 +1,6 @@
 -- The catalog list behind Explore. First result: one page of paints. Second result: how many pass the filters.
--- @Sort: 0 brand, then the brand's own order, 1 name, 2 brand, then brand code, 3 color (by family, then light to dark).
+-- @Sort: 0 brand, then the brand's own order, 1 name, 2 brand, then brand code, 3 color (by family, then light to dark),
+-- 4 newest first (when the paint was added to the catalog).
 -- With @UserId, each paint says whether the user favorited it and owns it, and @Owned / @Favorite (1 = only those,
 -- 0 = only the others) filter on that. Without it, both flags are NULL and the result is the same for everyone.
 -- @UseMatches = 1: only the paints in @Matches (the text search's answer, see sp_ListPaintSearchDocuments), and with @Sort = 0
@@ -18,6 +19,7 @@ BEGIN
 
     SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[NameEs], x.[BrandCode], x.[Category], x.[Finish], x.[ColorFamily],
            x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued],
+           TODATETIMEOFFSET(x.[CreatedAt], 0) AS [CreatedAt], -- stored as UTC
            CASE WHEN @UserId IS NULL THEN NULL WHEN f.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [IsFavorite],
            CASE WHEN @UserId IS NULL THEN NULL WHEN i.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [InExistences]
     FROM [dbo].[fn_FilteredPaints](@BrandId, @Brand, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x
@@ -37,6 +39,7 @@ BEGIN
             WHEN N'Purple' THEN 6 WHEN N'Pink' THEN 7 WHEN N'Brown' THEN 8 WHEN N'White' THEN 9 WHEN N'Grey' THEN 10
             ELSE 11 END END,
         CASE WHEN @Sort = 3 THEN x.[LabL] END DESC,
+        CASE WHEN @Sort = 4 THEN x.[CreatedAt] END DESC,
         x.[Brand], ISNULL(x.[Position], 2147483647), x.[BrandCodeNormalized], x.[Name], x.[Id]
     OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
 

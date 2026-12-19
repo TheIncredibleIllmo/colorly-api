@@ -1110,10 +1110,11 @@ components:
       in: query
       description: >-
         default = the list's own order (catalog: brand, the brand's order, code, name; Existences: newest added; Favorites: newest saved),
-        name, code (brand code), or color (rainbow: red, orange, yellow, green, blue, purple, pink, brown, white, grey, black; light to dark inside each).
+        name, code (brand code), color (rainbow: red, orange, yellow, green, blue, purple, pink, brown, white, grey, black; light to dark inside each),
+        or newest (the paint added to the catalog last first; in Favorites and Existences the same as default).
       schema:
         type: string
-        enum: [default, name, code, color]
+        enum: [default, name, code, color, newest]
         default: default
   schemas:
     CatalogImportDto:
@@ -1491,6 +1492,11 @@ components:
               type: boolean
               nullable: true
               description: In the caller's Existences. null when the caller is not signed in.
+            createdAt:
+              type: string
+              format: date-time
+              nullable: true
+              description: When the paint was added to the catalog (UTC). Only GET /paints fills it; null in Favorites.
 
     PaintListPageResponse:
       type: object

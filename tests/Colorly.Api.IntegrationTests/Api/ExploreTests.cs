@@ -189,6 +189,23 @@ public sealed class ExploreTests(DatabaseFixture database) : DatabaseTest(databa
         Assert.Empty(past.Items);
     }
 
+    [Fact]
+    public async Task Newest_puts_the_paint_added_last_first_and_says_when_it_was_added()
+    {
+        var first = UpsertPaint(_vallejo, "First in", (10, 10, 10), "70.010");
+        var second = UpsertPaint(_vallejo, "Second in", (20, 20, 20), "70.020");
+        var third = UpsertPaint(_citadel, "Third in", (30, 30, 30), "21-30");
+        Admin.Execute("UPDATE Paints SET CreatedAt = @at WHERE Id = @id", new { at = new DateTime(2026, 1, 1, 8, 0, 0), id = first });
+        Admin.Execute("UPDATE Paints SET CreatedAt = @at WHERE Id = @id", new { at = new DateTime(2026, 3, 1, 8, 0, 0), id = third });
+        Admin.Execute("UPDATE Paints SET CreatedAt = @at WHERE Id = @id", new { at = new DateTime(2026, 2, 1, 8, 0, 0), id = second });
+
+        var page = await ListAsync(_anonymous, "?sort=newest");
+
+        Assert.Equal(["Third in", "Second in", "First in"], Names(page));
+        Assert.Equal(new DateTimeOffset(2026, 3, 1, 8, 0, 0, TimeSpan.Zero), page.Items[0].CreatedAt);
+        Assert.Equal(["Second in", "First in"], Names(await ListAsync(_anonymous, "?brandId=" + _vallejo + "&sort=newest")));
+    }
+
     [Theory]
     [InlineData("colorFamily=Teal")]
     [InlineData("sort=random")]
