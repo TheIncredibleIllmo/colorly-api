@@ -945,7 +945,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/users/me/favorite-paints:
   get:
     summary: List the caller's favorite paints, most recently saved first unless sorted, paginated and filtered like Explore
-    description: Favorites hold paints, not recipes (pendings #49). Joins UserFavorites against vw_ActivePaints — a paint an Admin removes from the catalog silently drops out; a discontinued paint stays, with isDiscontinued = true. The filters are the Explore ones, applied to the caller's favorites; `owned` limits it to paints in their Existences (true) or not (false). Not cached. See docs/database/schema.md ("Favorite paints") and docs/workflows/favorites.md.
+    description: Favorites hold paints, not recipes (pendings #49). Joins UserFavorites against vw_ActivePaints — a paint an Admin removes from the catalog silently drops out; a discontinued paint stays, with isDiscontinued = true. The filters are the Explore ones, applied to the caller's favorites; `owned` limits it to paints in their Existences (true) or not (false). Each item says `isFavorite: true` and whether it is also in their Existences (`inExistences`), so a row can show the package button as it stands. Not cached. See docs/database/schema.md ("Favorite paints") and docs/workflows/favorites.md.
     security:
       - entraId: [access_as_user]
     parameters:
