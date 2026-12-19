@@ -152,6 +152,23 @@ public sealed class ExploreTests(DatabaseFixture database) : DatabaseTest(databa
     }
 
     [Fact]
+    public async Task Paints_with_no_color_are_found_with_colorFamily_None_in_every_list()
+    {
+        var varnish = UpsertPaint(_vallejo, "Matt Varnish", (0, 0, 0), "70.520", category: "Auxiliary Products");
+        var thinner = UpsertPaint(_vallejo, "Thinner", (0, 0, 0), "71.261", category: "Auxiliary Products");
+        UpsertPaint(_vallejo, "Matt Red", (200, 0, 0), "70.001", category: "Model Color");
+        Admin.Execute("UPDATE Paints SET HexCode = NULL, RgbR = NULL, RgbG = NULL, RgbB = NULL, LabL = NULL, LabA = NULL, LabB = NULL WHERE Id IN (@varnish, @thinner)", new { varnish, thinner });
+        await SendAsync(_alice, HttpMethod.Put, $"{Favorites}/{varnish}");
+        await SendAsync(_alice, HttpMethod.Put, $"{Inventory}/{varnish}");
+
+        Assert.Equal(["Matt Varnish", "Thinner"], Names(await ListAsync(_anonymous, "?colorFamily=None&sort=name")));
+        Assert.Equal(["Thinner"], Names(await ListAsync(_anonymous, "?colorFamily=none&q=thinner")));
+        Assert.Equal(["Matt Red"], Names(await ListAsync(_anonymous, "?colorFamily=Red")));
+        Assert.Equal(["Matt Varnish"], (await GetAsync<PaginatedPaints>(_alice, Favorites + "?colorFamily=None")).Items.Select(item => item.Name));
+        Assert.Equal(["Matt Varnish"], (await GetAsync<Colorly.Api.Features.Inventory.PaginatedInventory>(_alice, Inventory + "?colorFamily=None")).Items.Select(item => item.Name));
+    }
+
+    [Fact]
     public async Task Filters_combine()
     {
         UpsertPaint(_vallejo, "Matt Red", (200, 0, 0), "70.001", finish: "Matt", category: "Model Color");
@@ -187,23 +204,6 @@ public sealed class ExploreTests(DatabaseFixture database) : DatabaseTest(databa
         Assert.Equal(["Paint 5"], Names(last));
         Assert.All(new[] { first, second, last, past }, page => Assert.Equal(5, page.Total));
         Assert.Empty(past.Items);
-    }
-
-    [Fact]
-    public async Task Paints_with_no_color_are_found_with_colorFamily_None_in_every_list()
-    {
-        var varnish = UpsertPaint(_vallejo, "Matt Varnish", (0, 0, 0), "70.520", category: "Auxiliary Products");
-        var thinner = UpsertPaint(_vallejo, "Thinner", (0, 0, 0), "71.261", category: "Auxiliary Products");
-        UpsertPaint(_vallejo, "Matt Red", (200, 0, 0), "70.001", category: "Model Color");
-        Admin.Execute("UPDATE Paints SET HexCode = NULL, RgbR = NULL, RgbG = NULL, RgbB = NULL, LabL = NULL, LabA = NULL, LabB = NULL WHERE Id IN (@varnish, @thinner)", new { varnish, thinner });
-        await SendAsync(_alice, HttpMethod.Put, $"{Favorites}/{varnish}");
-        await SendAsync(_alice, HttpMethod.Put, $"{Inventory}/{varnish}");
-
-        Assert.Equal(["Matt Varnish", "Thinner"], Names(await ListAsync(_anonymous, "?colorFamily=None&sort=name")));
-        Assert.Equal(["Thinner"], Names(await ListAsync(_anonymous, "?colorFamily=none&q=thinner")));
-        Assert.Equal(["Matt Red"], Names(await ListAsync(_anonymous, "?colorFamily=Red")));
-        Assert.Equal(["Matt Varnish"], (await GetAsync<PaginatedPaints>(_alice, Favorites + "?colorFamily=None")).Items.Select(item => item.Name));
-        Assert.Equal(["Matt Varnish"], (await GetAsync<Colorly.Api.Features.Inventory.PaginatedInventory>(_alice, Inventory + "?colorFamily=None")).Items.Select(item => item.Name));
     }
 
     [Theory]
