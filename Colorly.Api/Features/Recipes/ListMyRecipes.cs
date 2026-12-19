@@ -12,10 +12,10 @@ namespace Colorly.Api.Features.Recipes;
 
 public sealed record ListMyRecipesQuery(string UserId, int Skip, int Take) : IQuery;
 
-/// <summary>One recipe card. The ingredients themselves come from GET /recipes/{id}.</summary>
+/// <summary>One recipe card. The ingredients themselves come from GET /recipes/{id}. MissingIngredients counts the lines hidden because an Admin deleted their paint.</summary>
 public sealed record RecipeSummaryDto(
     int Id, string Name, string? Description, DateTime CreatedAt, DateTime? UpdatedAt,
-    int IngredientCount, IReadOnlyList<string> Swatches);
+    int IngredientCount, IReadOnlyList<string> Swatches, int MissingIngredients = 0);
 
 public sealed record PaginatedRecipes(IReadOnlyList<RecipeSummaryDto> Items, int Total);
 
@@ -31,7 +31,7 @@ public sealed class ListMyRecipesValidator : AbstractValidator<ListMyRecipesQuer
 public static class ListMyRecipesHandler
 {
     private sealed record Row(int Id, string Name, string? Description, DateTime CreatedAt, DateTime? UpdatedAt,
-        int IngredientCount, string? HexCodes);
+        int IngredientCount, int MissingIngredients, string? HexCodes);
 
     public static async Task<Result<PaginatedRecipes>> Handle(ListMyRecipesQuery query, IDbConnection db, CancellationToken ct)
     {
@@ -45,7 +45,8 @@ public static class ListMyRecipesHandler
                 DateTime.SpecifyKind(row.CreatedAt, DateTimeKind.Utc),
                 row.UpdatedAt is { } updated ? DateTime.SpecifyKind(updated, DateTimeKind.Utc) : null,
                 row.IngredientCount,
-                row.HexCodes?.Split(',') ?? []))
+                row.HexCodes?.Split(',') ?? [],
+                row.MissingIngredients))
             .ToList();
         var total = await results.ReadSingleAsync<int>();
         return Result<PaginatedRecipes>.Success(new(items, total));

@@ -625,16 +625,20 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_GetRecipeById]
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT r.[Id], r.[UserId], r.[Name], r.[Description], r.[CreatedAt], r.[UpdatedAt]
+    -- MissingIngredients: the lines hidden because an Admin deleted their paint. The lines stay in the table
+    -- (the purge removes them later); saving the recipe replaces them all, and the count goes with them.
+    SELECT r.[Id], r.[UserId], r.[Name], r.[Description], r.[CreatedAt], r.[UpdatedAt],
+           (SELECT COUNT(*) FROM [dbo].[RecipeIngredients] i
+            JOIN [dbo].[Paints] p ON p.[Id] = i.[PaintId]
+            WHERE i.[RecipeId] = r.[Id] AND p.[IsDeleted] = 1) AS [MissingIngredients]
     FROM [dbo].[vw_ActiveRecipes] r
     WHERE r.[Id] = @RecipeId AND (r.[UserId] = @UserId OR @IsAdmin = 1);
 
-    -- Reads the Paints base table on purpose: a paint later removed from the catalog must stay in
-    -- the recipes that use it, or their ratios no longer add up to 1.
+    -- A deleted paint is hidden here, so the remaining ratios no longer add up to 1; the owner fixes that when editing.
     SELECT i.[PaintId], i.[Ratio], i.[Order], p.*, b.[Name] AS [Brand]
     FROM [dbo].[RecipeIngredients] i
     JOIN [dbo].[vw_ActiveRecipes] r ON r.[Id] = i.[RecipeId]
-    JOIN [dbo].[Paints] p ON p.[Id] = i.[PaintId]
+    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = i.[PaintId]
     JOIN [dbo].[Brands] b ON b.[Id] = p.[BrandId]
     WHERE r.[Id] = @RecipeId AND (r.[UserId] = @UserId OR @IsAdmin = 1)
     ORDER BY i.[Order];

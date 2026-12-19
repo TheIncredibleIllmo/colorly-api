@@ -128,18 +128,19 @@ public sealed class ConvertRecipeTests(DatabaseFixture database) : DatabaseTest(
     }
 
     [Fact]
-    public async Task A_paint_removed_from_the_catalog_still_converts_but_is_never_the_answer()
+    public async Task A_deleted_paints_line_is_left_out_and_a_deleted_paint_is_never_the_answer()
     {
         var closeRed = UpsertPaint(_vallejo, "Close red", (150, 20, 25), "70.947");
-        var id = await CreateRecipeAsync(_alice, (_red, 1m));
+        var id = await CreateRecipeAsync(_alice, (_red, 0.5m), (_blue, 0.5m));
         Admin.Execute($"UPDATE Paints SET IsDeleted = 1 WHERE Id IN ({_red}, {closeRed})");
-        var other = UpsertPaint(_vallejo, "Other red", (140, 30, 30), "70.948");
+        var other = UpsertPaint(_vallejo, "Other blue", (20, 35, 190), "70.948");
 
         var (status, converted) = await ConvertAsync(_alice, id, _vallejo);
 
         Assert.Equal(HttpStatusCode.OK, status);
-        Assert.Equal(_red, converted!.Ingredients[0].OriginalPaint.Id); // still the recipe's paint
-        Assert.Equal(other, converted.Ingredients[0].EquivalentPaint!.PaintId); // the removed one is not offered
+        Assert.Equal(_blue, Assert.Single(converted!.Ingredients).OriginalPaint.Id); // the deleted red is gone from the recipe
+        Assert.NotEqual(closeRed, converted.Ingredients[0].EquivalentPaint?.PaintId); // and a deleted paint is not offered
+        Assert.Equal(other, converted.Ingredients[0].EquivalentPaint!.PaintId);
     }
 
     [Fact]

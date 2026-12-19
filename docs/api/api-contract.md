@@ -1413,8 +1413,12 @@ components:
           nullable: true
         ingredients:
           type: array
+          description: The ingredients whose paint still exists; a paint an Admin deleted is left out
           items:
             $ref: '#/components/schemas/RecipeIngredientDto'
+        missingIngredients:
+          type: integer
+          description: How many ingredients are left out because their paint was deleted. Saving the recipe clears it.
 
     RecipeIngredientDto:
       type: object
@@ -1535,6 +1539,10 @@ components:
           nullable: true
         ingredientCount:
           type: integer
+          description: Ingredients whose paint still exists
+        missingIngredients:
+          type: integer
+          description: Ingredients left out because their paint was deleted
         swatches:
           type: array
           description: The ingredients' hex codes in recipe order
