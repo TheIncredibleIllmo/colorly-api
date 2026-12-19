@@ -13,7 +13,7 @@ internal static class RecipeData
 
     private static readonly Error UnknownPaint = Error.Validation("Ingredients", "One of the paints does not exist.");
 
-    private sealed record Header(int Id, string UserId, string Name, string? Description, DateTime CreatedAt, DateTime? UpdatedAt);
+    private sealed record Header(int Id, string UserId, string Name, string? Description, DateTime CreatedAt, DateTime? UpdatedAt, int MissingIngredients);
 
     private sealed record IngredientRow : PaintDto
     {
@@ -38,7 +38,7 @@ internal static class RecipeData
             .ToList();
 
         return new RecipeDto(header.Id, header.Name, header.Description, Utc(header.CreatedAt),
-            header.UpdatedAt is { } updated ? Utc(updated) : null, ingredients);
+            header.UpdatedAt is { } updated ? Utc(updated) : null, ingredients, header.MissingIngredients);
     }
 
     /// <summary>The foreign key to Paints failed: an ingredient names a paint that is not in the database.</summary>

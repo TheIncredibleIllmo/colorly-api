@@ -149,12 +149,55 @@ public class RecipeTests(DatabaseFixture database) : DatabaseTest(database)
     }
 
     [Fact]
-    public void A_paint_removed_from_the_catalog_stays_in_recipes()
+    public void A_deleted_paints_line_is_hidden_and_counted_as_missing()
     {
         var id = Create((_red, 0.5m), (_blue, 0.5m));
         Admin.Execute("UPDATE Paints SET IsDeleted = 1 WHERE Id = @_blue", new { _blue });
 
-        Assert.Equal(2, Get(id).Ingredients.Count);
+        var recipe = Get(id);
+        var card = List(Owner).Page.Single();
+
+        Assert.Equal([_red], recipe.Ingredients.Select(i => (int)i.PaintId));
+        Assert.Equal(1, (int)recipe.Recipe.Single().MissingIngredients);
+        Assert.Equal((1, 1, "#C81414"), ((int)card.IngredientCount, (int)card.MissingIngredients, (string)card.HexCodes));
+        Assert.Equal(2, Count($"RecipeIngredients WHERE RecipeId = {id}")); // the line stays for the purge
+    }
+
+    [Fact]
+    public void A_recipe_whose_paints_were_all_deleted_stays_with_no_ingredients()
+    {
+        var id = Create((_red, 0.5m), (_blue, 0.5m));
+        Admin.Execute("UPDATE Paints SET IsDeleted = 1 WHERE Id IN (@_red, @_blue)", new { _red, _blue });
+
+        var recipe = Get(id);
+        var card = List(Owner).Page.Single();
+
+        Assert.Single(recipe.Recipe);
+        Assert.Empty(recipe.Ingredients);
+        Assert.Equal(2, (int)recipe.Recipe.Single().MissingIngredients);
+        Assert.Equal((0, 2), ((int)card.IngredientCount, (int)card.MissingIngredients));
+        Assert.Null((string?)card.HexCodes);
+    }
+
+    [Fact]
+    public void A_recipe_with_no_deleted_paints_has_nothing_missing()
+    {
+        var id = Create((_red, 0.5m), (_blue, 0.5m));
+
+        Assert.Equal(0, (int)Get(id).Recipe.Single().MissingIngredients);
+        Assert.Equal(0, (int)List(Owner).Page.Single().MissingIngredients);
+    }
+
+    [Fact]
+    public void Saving_the_recipe_again_clears_the_missing_count()
+    {
+        var id = Create((_red, 0.5m), (_blue, 0.5m));
+        Admin.Execute("UPDATE Paints SET IsDeleted = 1 WHERE Id = @_blue", new { _blue });
+
+        Update(id, Owner, "Purple", (_red, 1m));
+
+        Assert.Equal(0, (int)Get(id).Recipe.Single().MissingIngredients);
+        Assert.Equal(1, Count($"RecipeIngredients WHERE RecipeId = {id}"));
     }
 
     [Fact]

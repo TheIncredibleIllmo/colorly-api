@@ -42,7 +42,7 @@ sequenceDiagram
 - Ratios must add up to 1.0.
 - The name holds up to 128 characters and the description up to 1,024. Any character is allowed, so brand and range names with apostrophes, `&` or accents work. Longer values are rejected, never cut.
 - Someone else's recipe returns `404`, never `403`. An Admin can read any recipe but not change it.
-- A paint later removed from the catalog stays in the recipes that use it, so ratios still add up.
+- A paint an Admin deletes is hidden from the recipes that use it. The recipe stays, with the ingredients that are left or none, and says how many were hidden (`missingIngredients` on the recipe and on its list card). The ratios of what is left no longer add up to 1; the owner fixes that when editing, and saving the recipe clears the notice. The hidden lines stay in the database until the purge, which must keep the notice alive by recording how many it removed.
 
 ## How the API handles it
 

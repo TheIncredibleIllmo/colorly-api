@@ -132,14 +132,30 @@ public sealed class RecipesTests(DatabaseFixture database) : DatabaseTest(databa
     }
 
     [Fact]
-    public async Task A_paint_removed_from_the_catalog_stays_in_the_recipe()
+    public async Task A_deleted_paints_line_is_hidden_and_the_recipe_says_how_many_are_missing()
     {
         var recipe = await CreateAsync(_alice);
+        Assert.Equal(0, recipe.MissingIngredients);
         Admin.Execute($"UPDATE Paints SET IsDeleted = 1 WHERE Id = {_blue}");
 
         var read = await _alice.GetFromJsonAsync<RecipeDto>($"{Route}/{recipe.Id}", Ct);
+        var list = await _alice.GetFromJsonAsync<PaginatedRecipes>(Route, Ct);
 
-        Assert.Equal([_red, _blue], read!.Ingredients.Select(i => i.PaintId));
+        Assert.Equal([_red], read!.Ingredients.Select(i => i.PaintId));
+        Assert.Equal(1, read.MissingIngredients);
+        Assert.Equal((1, 1), (list!.Items.Single().IngredientCount, list.Items.Single().MissingIngredients));
+    }
+
+    [Fact]
+    public async Task A_recipe_whose_paints_were_all_deleted_is_still_there_with_no_ingredients()
+    {
+        var recipe = await CreateAsync(_alice);
+        Admin.Execute($"UPDATE Paints SET IsDeleted = 1 WHERE Id IN ({_red}, {_blue})");
+
+        var read = await _alice.GetFromJsonAsync<RecipeDto>($"{Route}/{recipe.Id}", Ct);
+
+        Assert.Empty(read!.Ingredients);
+        Assert.Equal(2, read.MissingIngredients);
     }
 
     [Fact]
