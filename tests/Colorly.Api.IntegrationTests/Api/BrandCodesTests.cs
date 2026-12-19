@@ -47,12 +47,12 @@ public class BrandCodesTests
     }
 
     [Fact]
-    public void Candidates_are_unique_and_capped_at_fifty()
+    public void Candidates_are_unique_and_capped_at_the_maximum()
     {
         Assert.Equal(["ABC"], BrandCodes.Candidates(["abc ABC"]).Where(c => c == "ABC"));
 
-        var many = Enumerable.Range(0, 200).Select(i => $"CODE{i:000}");
-        Assert.Equal(50, BrandCodes.Candidates(many).Count);
+        var many = Enumerable.Range(0, 500).Select(i => $"CODE{i:000}");
+        Assert.Equal(300, BrandCodes.Candidates(many).Count);
     }
 
     [Fact]
