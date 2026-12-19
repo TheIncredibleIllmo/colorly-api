@@ -4,7 +4,7 @@ Goal: **nothing reaches `main` except through a reviewed, green pull request, an
 
 ## 1. GitHub: protect `main` in both repos
 
-> **Status (2026-12-16): active.** Both repos are public, and each has a `protect-main` ruleset with no bypass: pull request required (0 approvals), conversations resolved, squash merge only, linear history, no force pushes or deletion. `colorly-api` also requires the `colorly-api-ci` check, with the branch up to date with `main`. `colorly-web` has its own pipeline, `colorly-web-ci` (Azure DevOps pipeline 2, registered 2026-12-18, separate from `colorly-api-ci`; it runs on pull requests into `main` only and has no secrets or deploy steps). `colorly-e2e` (the Playwright browser tests, public, created 2026-12-18) has the same `protect-main` ruleset and its own pipeline, `colorly-e2e-ci` (Azure DevOps pipeline 3): it installs, type checks and lists the tests on pull requests into `main`; it does not run them yet because that needs the API and the web app. The ruleset requires the check once the Azure Pipelines GitHub App has access to that repo. CODEOWNERS is not set up. The local guards (`.githooks/pre-push`, `.claude/hooks/protect-main.sh`) stop a mistake before it reaches GitHub.
+> **Status (2026-12-16): active.** Both repos are public, and each has a `protect-main` ruleset with no bypass: pull request required (0 approvals), conversations resolved, squash merge only, linear history, no force pushes or deletion. `colorly-api` also requires the `colorly-api-ci` check. The branches do not have to be up to date with `main` (turned off 2026-12-19, see below). `colorly-web` has its own pipeline, `colorly-web-ci` (Azure DevOps pipeline 2, registered 2026-12-18, separate from `colorly-api-ci`; it runs on pull requests into `main` only and has no secrets or deploy steps). `colorly-e2e` (the Playwright browser tests, public, created 2026-12-18) has the same `protect-main` ruleset and its own pipeline, `colorly-e2e-ci` (Azure DevOps pipeline 3): it installs, type checks and lists the tests on pull requests into `main`; it does not run them yet because that needs the API and the web app. The ruleset requires the check once the Azure Pipelines GitHub App has access to that repo. CODEOWNERS is not set up. The local guards (`.githooks/pre-push`, `.claude/hooks/protect-main.sh`) stop a mistake before it reaches GitHub.
 
 Use a **ruleset** (Settings → Rules → Rulesets → New branch ruleset) or classic branch protection (Settings → Branches), applied to `main`. Rulesets are the newer mechanism and what I'd use; both can express the same rules *(verify the current UI labels)*.
 
@@ -13,7 +13,7 @@ Use a **ruleset** (Settings → Rules → Rulesets → New branch ruleset) or cl
 | Require a pull request before merging | **On**. No direct commits or pushes to `main` | The core restriction: every change goes through a PR |
 | Required approving reviews | **0 while you are the only contributor**; set to **1** (and enable CODEOWNERS review) when a second person joins | GitHub does not let an author approve their own PR, so requiring 1 approval with a single contributor would block every merge |
 | Require status checks to pass | **On**, with the checks listed below | PR must build and pass unit tests |
-| Require branches to be up to date before merging | **On** | The check ran against what will actually be merged |
+| Require branches to be up to date before merging | **Off** (since 2026-12-19) | Azure Pipelines runs one build at a time (one free parallel job). With this on, every merge made each other open PR "behind", and updating a branch queued a new build: a PR could wait behind the whole queue, over and over. A PR that has no conflicts now merges once its own check is green. The cost: a PR is not re-tested against the newest `main` before it merges; the next PR's check, or a run on `main`, catches a clash between two PRs that each pass alone. Conflicts still block the merge |
 | Require conversation resolution | **On** | Review comments can't be ignored |
 | Require linear history | **On** (squash merge only) | One commit per PR keeps the history, release notes and rollbacks simple |
 | Allowed merge methods | **Squash** only | Same |
@@ -73,7 +73,7 @@ Related permissions:
 ## 4. The resulting flow
 
 ```
-Developer branch ──PR──► [colorly-*-ci runs: build + unit tests]  ← required, must be green & up to date
+Developer branch ──PR──► [colorly-*-ci runs: build + unit tests]  ← required, must be green
                           │
                           ▼  (reviewed, squash-merged; direct pushes to main are blocked)
                          main ──► [colorly-*-cd]
