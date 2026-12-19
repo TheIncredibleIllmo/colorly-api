@@ -126,6 +126,10 @@ When a user uploads a new photo, the previous `sm`/`md` blobs are deleted outrig
 
 `container.SetAccessPolicy(PublicAccessType.Blob)` (blob-level public read, not container-level listing) — a URL can only be found by someone who already has it (the `uploadId` is a random GUID), and there's nothing sensitive in an avatar image itself. Revisit (private container + short-lived SAS URLs) if avatars ever need to be truly private.
 
+### Local development: `GET /api/v1/media/{container}/{blob}`
+
+The local storage emulator's address is `http://127.0.0.1:{port}/devstoreaccount1/...`. It only exists on the developer's computer, and its port changes at every start, so a phone (reaching the app through a tunnel, see `colorly-web/docs/testing-on-a-phone.md`) cannot load it, and a stored address goes stale after a restart. The API therefore has an anonymous route that streams a picture from storage: `GET /api/v1/media/avatars/{userId}/{uploadId}-sm.webp` or `/media/brand-logos/{brandId}/{uploadId}.webp`. Only those two containers can be read, by a plain name (no `..`, no leading slash). The web app rewrites an emulator address to this route (`mediaUrl` in `colorly-web/src/lib/media-url.ts`); a real storage address is loaded directly, as before.
+
 ## Cost control: storage tiering
 
 - **Hot tier by default** — avatars are read frequently (every page that shows a username), so Hot is the correct tier, not a cost-saving measure to second-guess.
