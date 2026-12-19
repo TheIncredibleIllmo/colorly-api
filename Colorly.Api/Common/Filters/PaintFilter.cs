@@ -9,11 +9,17 @@ namespace Colorly.Api.Common.Filters;
 /// <summary>The color families a paint is sorted into (the computed Paints.ColorFamily column, see V8).</summary>
 public static class ColorFamilies
 {
+    /// <summary>The colorFamily filter's value for paints with no color at all (a varnish, a medium, a thinner): they belong to no family.</summary>
+    public const string None = "None";
+
     public static readonly IReadOnlyList<string> All =
         ["Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Pink", "Brown", "White", "Grey", "Black"];
 
+    /// <summary>Every value the colorFamily filter takes: the families, then None.</summary>
+    public static readonly IReadOnlyList<string> Filters = [.. All, None];
+
     public static string? Find(string? name) =>
-        All.FirstOrDefault(family => string.Equals(family, name?.Trim(), StringComparison.OrdinalIgnoreCase));
+        Filters.FirstOrDefault(family => string.Equals(family, name?.Trim(), StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>How a paint list is ordered. The value is what sp_ListPaints, sp_ListInventory and sp_ListFavoritePaints take as @Sort.</summary>
@@ -106,7 +112,7 @@ public abstract class PaintFilterValidator<T> : AbstractValidator<T> where T : P
         RuleFor(query => query.Finish).MaximumLength(64);
         RuleFor(query => query.ColorFamily)
             .Must(family => string.IsNullOrWhiteSpace(family) || ColorFamilies.Find(family) is not null)
-            .WithMessage($"Must be one of: {string.Join(", ", ColorFamilies.All)}.");
+            .WithMessage($"Must be one of: {string.Join(", ", ColorFamilies.Filters)}.");
         RuleFor(query => query.Sort)
             .Must(sort => string.IsNullOrWhiteSpace(sort) || PaintSorts.All.Contains(sort.Trim(), StringComparer.OrdinalIgnoreCase))
             .WithMessage($"Must be one of: {string.Join(", ", PaintSorts.All)}.");

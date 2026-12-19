@@ -124,6 +124,20 @@ public class PaintFilterValidatorTests
         Assert.Equal("Blue", ColorFamilies.Find(" blue "));
 
     [Fact]
+    public void ColorFamilies_also_finds_None_for_paints_with_no_color()
+    {
+        Assert.Equal("None", ColorFamilies.Find(" NONE "));
+        Assert.DoesNotContain(ColorFamilies.None, ColorFamilies.All); // a paint is never sorted into it
+    }
+
+    [Theory]
+    [InlineData("None", true)]
+    [InlineData("none", true)]
+    [InlineData("Teal", false)]
+    public void The_color_family_filter_accepts_None(string family, bool valid) =>
+        Assert.Equal(valid, Validator.TestValidate(new SearchPaintsQuery { ColorFamily = family }).IsValid);
+
+    [Fact]
     public void PaintSorts_turns_a_name_into_the_code_the_procedures_take()
     {
         Assert.Equal(0, PaintSorts.ToCode(null));
