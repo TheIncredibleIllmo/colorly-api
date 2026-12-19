@@ -79,6 +79,19 @@ public sealed class PaintSearchTests(DatabaseFixture database, MeilisearchFixtur
     }
 
     [Fact]
+    public async Task Finds_a_paint_when_a_short_word_is_missing_a_letter()
+    {
+        var skinTone = UpsertPaint(BrandId("vallejo"), "Skin Tone", (224, 180, 154));
+        var gold = UpsertPaint(BrandId("vallejo"), "Gold", (212, 175, 55));
+        UpsertPaint(BrandId("vallejo"), "Bone White", (240, 235, 220));
+        await _search.ReindexAsync(Ct);
+
+        Assert.Contains(skinTone, await FindAsync("skn tone"));
+        Assert.Equal(gold, (await FindAsync("gld"))[0]);
+        Assert.DoesNotContain(skinTone, await FindAsync("gld"));
+    }
+
+    [Fact]
     public async Task Finds_a_paint_by_its_spanish_name_and_by_its_brand()
     {
         var white = UpsertPaint(BrandId("vallejo"), "Dead White", (255, 255, 255), "70.951");

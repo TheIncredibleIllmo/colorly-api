@@ -103,7 +103,21 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
     }
 
     [Fact]
-    public async Task Shows_a_paint_with_the_three_closest_from_other_brands()
+    public async Task Shows_at_most_the_five_closest_from_other_brands_best_first()
+    {
+        var red = UpsertPaint(BrandId("citadel"), "Red", (154, 17, 21));
+        var others = Enumerable.Range(1, 7)
+            .Select(step => UpsertPaint(BrandId(step % 2 == 0 ? "vallejo" : "ak"), $"Red {step}", (154 + step * 4, 17 + step * 3, 21)))
+            .ToList();
+
+        var paint = await _client.GetFromJsonAsync<PaintDetailDto>($"/api/v1/paints/{red}", Ct);
+
+        Assert.Equal(5, paint!.TopEquivalencies.Count);
+        Assert.Equal(others.Take(5), paint.TopEquivalencies.Select(e => e.PaintId)); // the nearest colors, nearest first
+    }
+
+    [Fact]
+    public async Task Shows_a_paint_with_the_closest_from_other_brands()
     {
         var citadel = BrandId("citadel");
         var red = UpsertPaint(citadel, "Red", (154, 17, 21));
@@ -116,7 +130,7 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
         var paint = await _client.GetFromJsonAsync<PaintDetailDto>($"/api/v1/paints/{red}", Ct);
 
         Assert.Equal(("Red", "#9A1115"), (paint!.Name, paint.HexCode));
-        Assert.Equal(3, paint.TopEquivalencies.Count);
+        Assert.Equal(4, paint.TopEquivalencies.Count); // every other-brand paint, the same-brand one left out
         Assert.Equal([close, orange], paint.TopEquivalencies.Take(2).Select(e => e.PaintId));
         Assert.All(paint.TopEquivalencies, e => Assert.NotEqual("Citadel", e.Brand));
         var first = paint.TopEquivalencies[0];

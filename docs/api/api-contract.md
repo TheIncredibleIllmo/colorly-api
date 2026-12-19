@@ -128,7 +128,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 
 /api/v1/paints/{id}:
   get:
-    summary: Get a single paint's detail, including its top 3 brand equivalencies
+    summary: Get a single paint's detail, including its 5 closest equivalents in other brands
     description: Backs screen 1's paint detail Sidebar/Dialog in colorly-web/docs/mvp-mockup-spec.md. Equivalents are worked out when the detail is requested — see docs/workflows/paint-browse-and-detail.md.
     parameters:
       - name: id

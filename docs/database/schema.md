@@ -447,7 +447,7 @@ JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFam
 
 ## Top paint equivalencies: a view, capped at 3
 
-The paint detail view (screen 1's `Sidebar`/`Dialog` in [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md#1-explore--localeexplore-public)) shows a paint's closest matches in *other* brands — "similar in other brands," not the full `PaintEquivalencies` table for that paint, which can have many rows. Capped at the **top 3 by confidence** (lowest `DeltaE`), with the equivalent paint's name and brand — exactly what the UI needs, computed once as a view rather than reimplemented per caller:
+The paint detail view (screen 1's `Sidebar`/`Dialog` in [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md#1-explore--localeexplore-public)) shows a paint's closest matches in *other* brands — "similar in other brands," not the full `PaintEquivalencies` table for that paint, which can have many rows. Capped at the **top 3 by confidence** (lowest `DeltaE`), with the equivalent paint's name and brand — exactly what the UI needs, computed once as a view rather than reimplemented per caller. (The paint detail route itself asks `sp_FindEquivalentPaints` live for the closest **5** in other brands, so it also works for a paint this view has not ranked yet.):
 
 > **Superseded:** equivalents are now worked out when asked for, with `sp_FindEquivalentPaints`, not stored. The `PaintEquivalencies` table, this view and `sp_GetTopEquivalencies` still exist but nothing fills them.
 

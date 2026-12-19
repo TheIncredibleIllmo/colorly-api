@@ -140,7 +140,7 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 - **Explore**: brands, then a brand's categories (Vallejo's Model Color, Game Color, Xpress Color, Inks…), then its paints as a list like the Existences list — see docs/workflows/explore.md
 - **Filters** (also on Favorites and Existences): search by name or brand code, color family, finish, available/discontinued, in my Existences, favorites, sort by code, name or color. Today a SQL `LIKE`; typo tolerance (Meilisearch — docs/architecture/search-strategy.md) comes later
 - **Fast**: server cache, `ETag` and `Cache-Control` on the catalog reads — see docs/architecture/caching-strategy.md
-- Display paint details: RGB hex, the brand's category (range, such as Model Color or Base), finish type, release year, discontinued status, and its **top 3 equivalencies in other brands** with a confidence % (see docs/database/schema.md#top-paint-equivalencies-a-view-capped-at-3)
+- Display paint details: RGB hex, the brand's category (range, such as Model Color or Base), finish type, release year, discontinued status, and its **top 5 equivalencies in other brands** (a button in the details opens them) with a confidence % (see docs/database/schema.md#top-paint-equivalencies-a-view-capped-at-3)
 - Paginated, DB/index-level (not app-level slicing) — see docs/database/schema.md#pagination
 - **Tech:** GET `/api/explore/brands`, GET `/api/explore/brands/{id}` and GET `/api/paints` → `Features/Explore/` and `Features/Paints/SearchPaints.cs` → `ICatalogCache` → `sp_ListExploreBrands`, `sp_ListExploreCategories`, `sp_ListPaints`; GET `/api/paints/{id}` → `GetPaintDetailQueryHandler` → `sp_FindEquivalentPaints`
 

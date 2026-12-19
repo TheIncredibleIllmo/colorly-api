@@ -51,6 +51,7 @@ builder.Services.AddHealthChecks()
         timeout: healthTimeout);
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<Colorly.Api.Features.Admin.ImportCacheFlush>();
 builder.Services.AddScoped<IDbConnection>(services =>
     new SqlConnection(services.GetRequiredService<IConfiguration>().GetConnectionString("ColorlyDb")));
 // Endpoints call their handlers directly; validators run in the endpoint first. See docs/architecture/backend-architecture.md.
