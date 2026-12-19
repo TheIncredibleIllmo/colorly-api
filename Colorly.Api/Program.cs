@@ -13,6 +13,7 @@ using Colorly.Api.Common.Search;
 using Colorly.Api.Common.Storage;
 using Colorly.Api.Features.Admin;
 using Colorly.Api.Features.Brands;
+using Colorly.Api.Features.Media;
 using Colorly.Api.Features.System;
 using Colorly.Core;
 using Colorly.Core.Search;
@@ -76,6 +77,7 @@ builder.Services.AddCatalogCache(builder.Configuration); // see docs/architectur
 var blobs = BlobStorage.CreateClient(builder.Configuration);
 builder.Services.AddAvatarStore(blobs);                  // profile photos, see docs/architecture/user-avatar-storage.md
 builder.Services.AddBrandLogoStore(blobs);               // brand logos, in their own container of the same account
+builder.Services.AddMediaReader(blobs);                  // GET /media: how a phone reads the local emulator's pictures
 builder.Services.AddIdentityAdmin(builder.Configuration); // roles and account deletion through Microsoft Graph
 
 // Flags come from the FeatureManagement section of appsettings.json; see docs/architecture/feature-flags.md.
