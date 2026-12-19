@@ -48,7 +48,7 @@ UTF-8 (a leading byte order mark is fine), at most 5 MB, first line is the heade
 
 Brands are seeded by a migration; the import never creates one.
 
-**The chart extractor** (the `colorly-extractor` repo, which reads Vallejo's PDF charts) writes `brand,category,brandCode,name,nameEs,hex`, one CSV per range and a master `vallejo_all.csv`. It writes no barcode: for Vallejo the import works the barcode out from the code, and says so (below).
+**The chart extractor** (the `colorly-extractor` repo, which reads Vallejo's PDF charts) writes `brand,category,brandCode,name,nameEs,hex,finish,volumeMl`, one CSV per range and a master `vallejo_all.csv`. The finish (Matte, Satin or Gloss) follows rules set in the extractor, not the charts; the volume is only filled where the charts' text states a size (Model Color and Model Air 18 ml, Liquid Metal 35 ml, a few auxiliary products), see the [extractor README](https://github.com/TheIncredibleIllmo/colorly-extractor/blob/main/README.md). It writes no barcode: for Vallejo the import works the barcode out from the code, and says so (below).
 
 ### One line per bottle
 
