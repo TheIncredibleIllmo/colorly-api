@@ -78,4 +78,17 @@ public sealed class PaintAdminTests(DatabaseFixture database) : DatabaseTest(dat
         Assert.Equal("DuplicateName", (string)Save("sp_UpdatePaint", "White", paintId: layer, category: "Base").Outcome);
         Assert.Equal("Ok", (string)Save("sp_UpdatePaint", "White", paintId: layer, category: "Shade").Outcome);
     }
+
+    [Fact]
+    public void Deleting_paints_marks_each_once_and_reports_the_rest()
+    {
+        var paint = UpsertPaint(BrandId("citadel"), "Procedure One", (154, 17, 21), code: "21-90", barcode: "8429551709811");
+
+        using var results = QueryMultiple("sp_DeletePaints", new { PaintIdsJson = $"[{paint}, {paint}, 999999]" });
+
+        Assert.Equal([paint], results.Read<int>().ToList());
+        Assert.Equal([999999], results.Read<int>().ToList());
+        Assert.Equal(1, Count($"Paints WHERE Id = {paint} AND IsDeleted = 1"));
+        Assert.Equal(0, Count($"vw_ActivePaints WHERE Id = {paint}"));
+    }
 }

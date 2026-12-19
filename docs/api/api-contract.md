@@ -619,6 +619,70 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       404:
         description: No such import
 
+/api/v1/admin/paints/{id}:
+  delete:
+    summary: Soft-delete a paint (Admin only)
+    description: >
+      Marks the paint deleted. The row stays (a purge comes later), so it leaves every list, the search, the
+      barcode lookup and the edit route, and nothing of a user's (favorites, Existences, recipes) is lost. Its bottles
+      keep their barcodes, so a new paint cannot take them. 404 when the paint does not exist or is already deleted.
+    security:
+      - entraId: [access_as_user]
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1
+    responses:
+      204:
+        description: Deleted
+      404:
+        description: No such paint, or already deleted
+
+/api/v1/admin/paints/delete:
+  post:
+    summary: Soft-delete several paints (Admin only)
+    description: >
+      Same rules as the single delete, for 1 to 200 ids at once. Answers which paints were deleted now and which
+      were not (unknown ids and paints already deleted), so the screen can say so.
+    security:
+      - entraId: [access_as_user]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ids]
+            properties:
+              ids:
+                type: array
+                minItems: 1
+                maxItems: 200
+                items:
+                  type: integer
+                  minimum: 1
+    responses:
+      200:
+        description: The outcome
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                deleted:
+                  type: array
+                  items:
+                    type: integer
+                notDeleted:
+                  type: array
+                  items:
+                    type: integer
+      400:
+        description: No ids, an id below 1, or more than 200
+
 /api/v1/admin/paints/imports/{id}/cancel:
   post:
     summary: Cancel an import and undo it (Admin only)
