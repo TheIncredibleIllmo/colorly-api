@@ -130,7 +130,7 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
         var paint = await _client.GetFromJsonAsync<PaintDetailDto>($"/api/v1/paints/{red}", Ct);
 
         Assert.Equal(("Red", "#9A1115"), (paint!.Name, paint.HexCode));
-        Assert.Equal(3, paint.TopEquivalencies.Count);
+        Assert.Equal(4, paint.TopEquivalencies.Count); // every other-brand paint, the same-brand one left out
         Assert.Equal([close, orange], paint.TopEquivalencies.Take(2).Select(e => e.PaintId));
         Assert.All(paint.TopEquivalencies, e => Assert.NotEqual("Citadel", e.Brand));
         var first = paint.TopEquivalencies[0];
