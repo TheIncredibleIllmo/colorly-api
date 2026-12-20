@@ -26,6 +26,9 @@ public sealed record SearchPaintsQuery : PaintFilter
     public bool? Owned { get; init; }
     public bool? Favorite { get; init; }
 
+    /// <summary>Turns the chosen Sort round (Admin's sortable columns).</summary>
+    public bool Reverse { get; init; }
+
     public bool IsPersonal => Owned is not null || Favorite is not null;
 
     /// <summary>
@@ -36,7 +39,7 @@ public sealed record SearchPaintsQuery : PaintFilter
 
     public const int BrowsePageSize = 20;
 
-    public string CacheKey => $"paints:list:b={BrandId}&bn={Clean(Brand)?.ToLowerInvariant()}&{FilterKey()}";
+    public string CacheKey => $"paints:list:b={BrandId}&bn={Clean(Brand)?.ToLowerInvariant()}&r={Reverse}&{FilterKey()}";
 
     public async Task<DynamicParameters> ToParametersAsync(bool withUser, IPaintSearch search, CancellationToken ct)
     {
@@ -44,6 +47,7 @@ public sealed record SearchPaintsQuery : PaintFilter
         await ApplyTextSearchAsync(parameters, search, BrandId, Brand, ct);
         parameters.Add("Brand", Clean(Brand));
         parameters.Add("BrandId", BrandId);
+        parameters.Add("Reverse", Reverse);
         if (withUser)
         {
             parameters.Add("UserId", UserId);
@@ -134,7 +138,7 @@ public sealed class SearchPaintsEndpoint : IEndpoint
                 CancellationToken ct,
                 string? brand = null, int? brandId = null, string? category = null, string? q = null, string? finish = null,
                 string? colorFamily = null, bool? discontinued = null, bool? owned = null, bool? favorite = null,
-                string? sort = null, int skip = 0, int take = 20) =>
+                string? sort = null, bool reverse = false, int skip = 0, int take = 20) =>
             {
                 var signedIn = user.IsSignedInUser();
                 if (!signedIn && (owned is not null || favorite is not null))
@@ -150,6 +154,7 @@ public sealed class SearchPaintsEndpoint : IEndpoint
                     ColorFamily = colorFamily,
                     Discontinued = discontinued,
                     Sort = sort,
+                    Reverse = reverse,
                     Skip = skip,
                     Take = take,
                     UserId = signedIn ? user.UserId() : null,

@@ -86,7 +86,8 @@ builder.Services.AddFeatureManagement();
 // Reading a code from a photo needs a Document Intelligence resource. Without one the route answers 503.
 if (builder.Configuration[DocumentIntelligenceTextReader.EndpointSetting] is { Length: > 0 } ocrEndpoint)
 {
-    builder.Services.AddSingleton(DocumentIntelligenceTextReader.CreateClient(ocrEndpoint));
+    builder.Services.AddSingleton(DocumentIntelligenceTextReader.CreateClient(
+        ocrEndpoint, builder.Environment.IsDevelopment() ? DocumentIntelligenceTextReader.LocalCredential() : null));
     builder.Services.AddSingleton<ITextReader, DocumentIntelligenceTextReader>();
 }
 else

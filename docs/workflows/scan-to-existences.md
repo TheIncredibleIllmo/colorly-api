@@ -26,7 +26,7 @@ sequenceDiagram
     API->>DB: EXEC sp_FindPaintByBarcode (normalized GTIN)
     alt Known barcode
         DB-->>API: Paint + the bottle that matched
-        API-->>App: PaintDto (+ isInInventory, matchedVolumeMl)
+        API-->>App: PaintDto (+ isInInventory, quantity, matchedVolumeMl)
         App->>User: Confirmation card: swatch · name · brand · category · brand code · size [Add]
         User->>App: Add
         App->>API: PUT /api/v1/users/me/inventory/{paintId}

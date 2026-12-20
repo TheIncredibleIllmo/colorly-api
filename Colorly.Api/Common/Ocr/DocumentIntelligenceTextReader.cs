@@ -16,6 +16,17 @@ public sealed class DocumentIntelligenceTextReader(DocumentIntelligenceClient cl
     public static DocumentIntelligenceClient CreateClient(string endpoint, TokenCredential? credential = null) =>
         new(new Uri(endpoint), credential ?? new DefaultAzureCredential());
 
+    /// <summary>
+    /// For a developer's computer: `az login` and the other developer tools, without Managed Identity. On a laptop there is
+    /// no Azure metadata service, and DefaultAzureCredential stops at that probe (after about three minutes of retries)
+    /// before it ever tries `az login`, so every photo read failed.
+    /// </summary>
+    public static TokenCredential LocalCredential() => new DefaultAzureCredential(new DefaultAzureCredentialOptions
+    {
+        ExcludeManagedIdentityCredential = true,
+        ExcludeWorkloadIdentityCredential = true,
+    });
+
     public async Task<IReadOnlyList<string>> ReadLinesAsync(BinaryData image, CancellationToken ct)
     {
         try

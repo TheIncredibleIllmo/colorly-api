@@ -4,7 +4,7 @@ AS
 BEGIN
     SET NOCOUNT ON;
     SELECT p.*, b.[Name] AS [Brand],
-           CAST(CASE WHEN i.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsInInventory],
+           CAST(CASE WHEN i.[PaintId] IS NULL THEN 0 ELSE 1 END AS BIT) AS [IsInInventory], ISNULL(i.[Quantity], 0) AS [Quantity],
            pk.[VolumeMl] AS [MatchedVolumeMl], pk.[PackageCode] AS [MatchedPackageCode]
     FROM [dbo].[PaintPackages] pk
     JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = pk.[PaintId]

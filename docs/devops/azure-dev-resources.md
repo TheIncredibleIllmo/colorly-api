@@ -30,7 +30,7 @@ az role assignment create --assignee-object-id "$(az ad signed-in-user show --qu
 ```
 
 - **One F0 per subscription per region.** Another developer needs the role, not another resource.
-- **No key exists to leak.** The API signs in with `DefaultAzureCredential`: your `az login` on a laptop, the App Service's Managed Identity once deployed (that identity needs the same **Cognitive Services User** role).
+- **No key exists to leak.** The API signs in with `DefaultAzureCredential`: your `az login` on a laptop, the App Service's Managed Identity once deployed (that identity needs the same **Cognitive Services User** role). In Development the Managed Identity and Workload Identity sources are left out (`DocumentIntelligenceTextReader.LocalCredential()`): on a laptop `DefaultAzureCredential` would stop at the Managed Identity probe, retry for about three minutes and fail without ever trying `az login`, so "Read code" answered "Could not look that up".
 - **Local setting.** The endpoint goes in user secrets, not in git:
 
   ```bash
@@ -41,7 +41,7 @@ az role assignment create --assignee-object-id "$(az ad signed-in-user show --qu
 - **Check it works** (reads one photo through the real resource; skipped unless both variables are set):
 
   ```bash
-  COLORLY_DOCINT_ENDPOINT=<the endpoint> COLORLY_DOCINT_PHOTO=<a photo of a printed code> \
+  COLORLY_DOCINT_ENDPOINT=<the endpoint> COLORLY_DOCINT_PHOTO=<a photo of a printed code> COLORLY_DOCINT_CODE=<the code on it, default 70.951> \
     dotnet test --project tests/Colorly.Api.IntegrationTests --filter-method '*real_reader*'
   ```
 
