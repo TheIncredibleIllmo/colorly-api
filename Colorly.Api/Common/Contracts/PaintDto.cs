@@ -60,4 +60,7 @@ public sealed record PaintListItemDto : PaintDto
 
     /// <summary>When the paint was added to the catalog (UTC). Only the catalog list (GET /paints) fills it; Favorites leaves it null.</summary>
     public DateTimeOffset? CreatedAt { get; init; }
+
+    /// <summary>The barcode of the paint's first bottle. Only the catalog list (GET /paints) fills it; Favorites and Existences leave it null.</summary>
+    public string? Barcode { get; init; }
 }

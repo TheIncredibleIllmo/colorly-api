@@ -130,6 +130,8 @@ public class PaintFilterValidatorTests
         Assert.Equal(0, PaintSorts.ToCode("unknown"));
         Assert.Equal(3, PaintSorts.ToCode(" Color "));
         Assert.Equal(4, PaintSorts.ToCode("NEWEST"));
+        Assert.Equal(5, PaintSorts.ToCode("barcode")); // the two the catalog list adds for Admin's columns
+        Assert.Equal(6, PaintSorts.ToCode("brand"));
     }
 
     [Fact]

@@ -129,6 +129,17 @@ public sealed class LookupTests(DatabaseFixture database) : DatabaseTest(databas
         Assert.True(Assert.Single((await GetAsync(_alice, $"brandId={_vallejoBrand}&code=70951")).Paints).IsInInventory);
     }
 
+    [Fact]
+    public async Task A_scan_says_how_many_pots_the_caller_owns_so_another_one_can_be_added()
+    {
+        await _alice.PutAsync($"/api/v1/users/me/inventory/{_white}?quantity=3", null, Ct);
+
+        Assert.Equal(3, Assert.Single((await GetAsync(_alice, $"barcode={Barcode}")).Paints).Quantity);
+        Assert.Equal(3, Assert.Single((await GetAsync(_alice, $"brandId={_vallejoBrand}&code=70951")).Paints).Quantity);
+        Assert.Equal(0, Assert.Single((await GetAsync(_bob, $"barcode={Barcode}")).Paints).Quantity);
+        Assert.Equal(0, Assert.Single((await GetAsync(_anonymous, $"barcode={Barcode}")).Paints).Quantity);
+    }
+
     [Theory]
     [InlineData("70.951")]
     [InlineData("70951")]

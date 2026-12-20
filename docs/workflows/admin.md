@@ -15,6 +15,8 @@ An Admin adds paints **one at a time or in bulk**:
 
 Both need the `Admin` role.
 
+The Paints tab lists the catalog (`GET /api/v1/paints`) with brand, name, brand code, barcode (the first bottle's), color and upload date. Each column title sorts the table (`sort=brand|name|code|barcode|color|newest`), and pressing it again adds `reverse=true`.
+
 **Deleting paints** is a soft delete: `DELETE /api/v1/admin/paints/{id}`, or `POST /api/v1/admin/paints/delete` with up to 200 ids. The row stays with `IsDeleted = 1` (a purge of old rows comes later), and every list, the search, the barcode lookup and the edit route stop showing it. A user's favorites and Existences that point at it disappear from their lists and counts but are not erased until the purge. A recipe that uses it stays, without that ingredient, and tells its owner how many ingredients were hidden (`missingIngredients`); the purge will erase those lines and must keep that count. Its bottles keep their barcodes and its brand code stays taken, so adding the same paint again answers 409 until a purge or a restore exists.
 
 ```mermaid

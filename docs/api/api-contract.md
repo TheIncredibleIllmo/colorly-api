@@ -1178,10 +1178,12 @@ components:
       description: >-
         default = the list's own order (catalog: brand, the brand's order, code, name; Existences: newest added; Favorites: newest saved),
         name, code (brand code), color (rainbow: red, orange, yellow, green, blue, purple, pink, brown, white, grey, black; light to dark inside each),
-        or newest (the paint added to the catalog last first; in Favorites and Existences the same as default).
+        newest (the paint added to the catalog last first; in Favorites and Existences the same as default),
+        brand (brand name, then the brand's order) or barcode (the first bottle's barcode; paints with none last).
+        Add `reverse=true` (catalog list only) to turn any of these round; the Admin Paints table uses it for its column headers.
       schema:
         type: string
-        enum: [default, name, code, color, newest]
+        enum: [default, name, code, color, newest, barcode, brand]
         default: default
   schemas:
     CatalogImportDto:
@@ -1652,6 +1654,9 @@ components:
             isInInventory:
               type: boolean
               description: Whether the caller already owns this paint; always false for anonymous calls
+            quantity:
+              type: integer
+              description: How many pots of it the caller owns; 0 when none or anonymous. The scanner offers "add another pot" from it.
             matchedVolumeMl:
               type: number
               nullable: true
