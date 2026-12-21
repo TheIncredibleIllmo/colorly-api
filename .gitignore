@@ -27,3 +27,7 @@ publish/
 coverage*/
 *.tfplan
 crash.log
+
+# Terraform: local values that must not be committed (identifiers, emails, state names)
+*.auto.tfvars
+backend.hcl

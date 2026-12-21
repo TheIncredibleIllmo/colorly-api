@@ -1,0 +1,105 @@
+variable "location" {
+  type        = string
+  default     = "mexicocentral"
+  description = "Region of the dev resources. Document Intelligence is not offered there and stays where it is."
+}
+
+variable "resource_group_name" {
+  type        = string
+  default     = "colorly-dev"
+  description = "The resource group made by hand (docs/devops/azure-dev-resources.md). Terraform reads it, it does not own it."
+}
+
+variable "document_intelligence_name" {
+  type    = string
+  default = "colorly-docint-dev"
+}
+
+variable "document_intelligence_resource_group_name" {
+  type    = string
+  default = "colorly-dev"
+}
+
+variable "app_service_sku" {
+  type    = string
+  default = "B1"
+}
+
+variable "sql_admin_login" {
+  type      = string
+  sensitive = true
+}
+
+variable "sql_admin_object_id" {
+  type      = string
+  sensitive = true
+}
+
+variable "entra_instance" {
+  type      = string
+  sensitive = true
+}
+
+variable "entra_tenant_id" {
+  type      = string
+  sensitive = true
+}
+
+variable "entra_api_client_id" {
+  type      = string
+  sensitive = true
+}
+
+variable "entra_web_client_id" {
+  type      = string
+  sensitive = true
+}
+
+variable "entra_api_scope" {
+  type    = string
+  default = "api://colorly-api/access_as_user"
+}
+
+variable "domain_name" {
+  type        = string
+  default     = null
+  description = "The registered domain, for example colorly.dev. Null until it is bought: no zone, no custom hostnames."
+}
+
+variable "web_hostname_label" {
+  type    = string
+  default = "dev"
+}
+
+variable "api_hostname_label" {
+  type    = string
+  default = "api-dev"
+}
+
+variable "extra_cors_origins" {
+  type    = list(string)
+  default = []
+}
+
+variable "enable_secret_references" {
+  type        = bool
+  default     = false
+  description = "Turn on once the secrets exist in Key Vault: the apps' settings then point at them."
+}
+
+variable "enable_e2e_web" {
+  type        = bool
+  default     = false
+  description = "A second web app that signs people in with the test key, for the browser tests (docs: Next steps, step 6)."
+}
+
+variable "alert_emails" {
+  type      = list(string)
+  default   = []
+  sensitive = true
+}
+
+variable "budget_amount" {
+  type    = number
+  default = 20
+}
