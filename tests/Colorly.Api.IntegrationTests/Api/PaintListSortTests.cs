@@ -64,6 +64,18 @@ public sealed class PaintListSortTests(DatabaseFixture database) : DatabaseTest(
     }
 
     [Fact]
+    public async Task Sorts_by_category_and_reverses_it()
+    {
+        UpsertPaint(BrandId("vallejo"), "Zulu", (90, 90, 90), code: "70.900", category: "Auxiliary");
+        UpsertPaint(BrandId("vallejo"), "Yankee", (80, 80, 80), code: "70.901", category: "Model Color");
+
+        var names = await NamesAsync("sort=category");
+        Assert.True(names.IndexOf("Zulu") < names.IndexOf("Yankee"));
+        names = await NamesAsync("sort=category&reverse=true");
+        Assert.True(names.IndexOf("Yankee") < names.IndexOf("Zulu"));
+    }
+
+    [Fact]
     public async Task Lists_the_barcode_of_the_first_bottle()
     {
         var page = await _client.GetFromJsonAsync<PaginatedPaints>("/api/v1/paints?sort=name", Ct);
