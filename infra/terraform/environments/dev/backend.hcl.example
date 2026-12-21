@@ -1,0 +1,6 @@
+# Copy to backend.hcl (not committed) and fill in the names bootstrap-dev.sh printed.
+resource_group_name  = "colorly-dev"
+storage_account_name = "<state storage account>"
+container_name       = "terraform-state"
+key                  = "dev.tfstate"
+use_azuread_auth     = true

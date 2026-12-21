@@ -165,3 +165,13 @@ No secret ever lives in a `.tfvars` file committed to the repo. Connection strin
 ## Cost note on the two newest modules
 
 `search/` and `avatar-storage/` were both sized specifically to avoid growing the Azure bill: Meilisearch runs as the smallest viable Azure Container Apps SKU (0.25 vCPU/0.5Gi, no autoscale-to-many) rather than AKS, and the avatar storage account uses locally-redundant Hot-tier Blob Storage with no CDN in front — see the cost comparison tables in [search-strategy.md](../architecture/search-strategy.md#infrastructure-self-hosted-container-no-managed-azure-offering) and [user-avatar-storage.md](../architecture/user-avatar-storage.md#access-public-read-blobs-no-sas-tokens-no-cdn) for the alternatives considered and why each was passed over.
+
+## What is written so far
+
+The first environment, `dev`, is in [infra/terraform](../../infra/terraform/README.md): the modules it uses, the one-time
+bootstrap script, what it creates and costs, and the steps to run it. It differs from the layout above in a few ways,
+all chosen for a US$20 monthly budget: one App Service plan hosts the API, web and Functions apps; no Meilisearch, Redis
+or SignalR in dev; SQL is Basic with Entra-only sign-in; the storage containers are private (the API serves media); there
+is no `app-configuration` module because the code reads its flags from `appsettings.json`; and `dns-zone` and `budget`
+modules were added.
+
