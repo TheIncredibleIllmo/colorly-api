@@ -46,6 +46,28 @@ public class InventoryTests(DatabaseFixture database) : DatabaseTest(database)
     }
 
     [Fact]
+    public void Existences_and_favorites_sort_by_category()
+    {
+        var zeta = UpsertPaint(BrandId("vallejo"), "Zeta paint", (10, 20, 30), code: "90.001", category: "Zeta");
+        var alpha = UpsertPaint(BrandId("vallejo"), "Alpha paint", (40, 50, 60), code: "90.002", category: "Alpha");
+        foreach (var paint in new[] { zeta, alpha })
+        {
+            Execute("sp_AddToInventory", Mine(paint));
+            Execute("sp_AddFavoritePaint", Mine(paint));
+        }
+
+        List<string> owned;
+        using (var page = QueryMultiple("sp_ListInventory", new { UserId = Me, Sort = (byte)7 }))
+            owned = page.Read().Select(row => (string)row.Name).ToList();
+        List<string> saved;
+        using (var page = QueryMultiple("sp_ListFavoritePaints", new { UserId = Me, Sort = (byte)7 }))
+            saved = page.Read().Select(row => (string)row.Name).ToList();
+
+        Assert.Equal(["Alpha paint", "Zeta paint"], owned);
+        Assert.Equal(["Alpha paint", "Zeta paint"], saved);
+    }
+
+    [Fact]
     public void The_table_refuses_a_count_below_one()
     {
         Execute("sp_AddToInventory", Mine(_paint));
