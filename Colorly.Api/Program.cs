@@ -27,6 +27,8 @@ using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Scalar.AspNetCore;
 
+EntraSqlAuthenticationProvider.Register();
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Logs, traces and metrics to the Aspire dashboard locally; see docs/observability/telemetry-strategy.md.

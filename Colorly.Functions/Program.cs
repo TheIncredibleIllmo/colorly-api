@@ -1,4 +1,5 @@
 using System.Data;
+using Colorly.Core;
 using Colorly.Core.Search;
 using Colorly.ServiceDefaults;
 using Microsoft.Azure.Functions.Worker.OpenTelemetry;
@@ -7,6 +8,8 @@ using Microsoft.Data.SqlClient;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+
+EntraSqlAuthenticationProvider.Register();
 
 var builder = FunctionsApplication.CreateBuilder(args);
 
