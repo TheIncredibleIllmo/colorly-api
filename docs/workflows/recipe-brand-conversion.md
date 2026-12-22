@@ -2,7 +2,7 @@
 
 Moved from the original MVP doc; updated to route through the Wolverine pipeline ([../docs/architecture/backend-architecture.md](../architecture/backend-architecture.md)). Still shown as synchronous here since a single recipe's ingredient list is small enough to convert inline — see [../docs/architecture/messaging.md](../architecture/messaging.md) for when this instead gets queued (a recipe with a large ingredient count, or a batch conversion of many recipes at once). Recipes are private (pendings #49), so a user can only convert their own recipe; the recipe read is owner-scoped. Also updated: `targetBrand` (a hardcoded string enum) is now `targetBrandId`, a real FK into the new `Brands` table — see [../docs/database/schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column).
 
-> **Current implementation:** the API is built: `GET /api/v1/recipes/{id}/convert?targetBrandId=`, synchronous, behind the `RecipeConversion.Enabled` [feature flag](../architecture/feature-flags.md) (on in `appsettings.json`; 503 when off). The queued path (`RecipeConversion.AsyncViaQueue`), the web screens and the SignalR completion event are not built.
+> **Current implementation:** the synchronous API (`GET /api/v1/recipes/{id}/convert?targetBrandId=` behind `RecipeConversion.Enabled`, on in `appsettings.json`) and the `colorly-web` conversion UI are built. The queued path (`RecipeConversion.AsyncViaQueue`) and SignalR completion event are not built.
 
 ```mermaid
 sequenceDiagram

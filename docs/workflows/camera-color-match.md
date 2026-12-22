@@ -4,7 +4,7 @@ This is how a user finds equivalent paints: take an image of a color and get the
 
 Moved from the original MVP doc; updated to route through the Wolverine pipeline ([../docs/architecture/backend-architecture.md](../architecture/backend-architecture.md)) instead of a direct service call, and to note the Playwright coverage for this exact flow ([../docs/testing/testing-strategy.md](../testing/testing-strategy.md)). Color extraction updated from the originally-named OpenCV.js to the native Canvas API — see [colorly-web/docs/camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md) for why.
 
-> **Current implementation:** `POST /api/v1/paints/match-color` is built and takes `{ r, g, b }`. It returns the 10 closest paints across all brands. A `calibrated` flag is ignored until telemetry exists. Caching, rate limiting and the web screen are not built.
+> **Current implementation:** `POST /api/v1/paints/match-color` (`{ r, g, b }`, top 10 matches across brands) and the `colorly-web` Match screen (Measure color with white-paper calibration + Scan pot + desktop QR hand-off) are built and verified on a phone via Dev Tunnel. A `calibrated` flag is ignored until telemetry exists; server-side color-match caching and white-balance/exposure track lock are not built yet.
 
 ## Mobile-only: this flow never renders on desktop
 

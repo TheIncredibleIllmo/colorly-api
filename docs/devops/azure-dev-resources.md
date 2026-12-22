@@ -1,11 +1,12 @@
 # Azure `dev` resources created by hand
 
-These exist before Terraform does. When the `dev` Terraform environment lands, import them or delete and recreate them; the free tier makes recreating cost nothing. Environments: [environments.md](environments.md).
+These exist before Terraform does (`infra/terraform/environments/dev` is merged in `#53`, not yet applied in Azure). When the `dev` Terraform environment runs, it uses `colorly-dev` (data sources / existing `colorly-docint-dev`); the free tier makes recreating cost nothing. Environments: [environments.md](environments.md).
 
 | Resource | Name | Where | Why |
 |---|---|---|---|
-| Resource group | `colorly-dev` | eastus | Holds the app's dev resources. Identity has its own group, `colorly-identity-dev` |
+| Resource group | `colorly-dev` | eastus | Holds the app's dev resources |
 | Document Intelligence | `colorly-docint-dev` | eastus, SKU F0 (free) | "Read code" in Existences: `POST /api/v1/paints/identify` ([existences.md](../architecture/existences.md)) |
+| Resource group | `colorly-identity-dev` | unitedstates | Holds the Entra External ID `dev` CIAM directory (`colorlydev.onmicrosoft.com`) |
 
 All carry the tags `app=colorly` and `env=dev`.
 
