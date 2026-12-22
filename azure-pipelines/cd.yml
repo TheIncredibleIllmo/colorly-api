@@ -107,9 +107,6 @@ stages:
                     scriptLocation: inlineScript
                     inlineScript: |
                       set -euo pipefail
-                      az functionapp config appsettings delete \
-                        -g $(resourceGroupDev) -n $(funcAppNameDev) \
-                        --setting-names WEBSITE_RUN_FROM_PACKAGE --output none || true
                       az functionapp deployment source config-zip \
                         -g $(resourceGroupDev) -n $(funcAppNameDev) \
                         --src "$(Pipeline.Workspace)/functions/colorly-functions-$(Build.BuildNumber).zip" \
