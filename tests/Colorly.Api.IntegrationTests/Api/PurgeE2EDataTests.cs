@@ -45,7 +45,7 @@ public sealed class PurgeE2EDataTests(DatabaseFixture database) : DatabaseTest(d
         using var createdRecipe = await e2ePainter.PostAsJsonAsync("/api/v1/recipes", new
         {
             name = "E2E Skin Mix",
-            ingredients = new[] { new { paintId = e2ePaintId, parts = 1 } },
+            ingredients = new[] { new { paintId = e2ePaintId, ratio = 1m, order = 0 } },
         }, Ct);
         Assert.Equal(HttpStatusCode.Created, createdRecipe.StatusCode);
 
