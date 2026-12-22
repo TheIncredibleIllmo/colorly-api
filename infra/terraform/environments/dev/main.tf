@@ -137,7 +137,7 @@ module "key_vault" {
 module "sql" {
   source              = "../../modules/sql-database"
   server_name         = "colorly-sql-${local.environment}-${local.suffix}"
-  location            = var.location
+  location            = coalesce(var.sql_location, var.location)
   resource_group_name = local.rg
   admin_login         = var.sql_admin_login
   admin_object_id     = var.sql_admin_object_id

@@ -1,0 +1,112 @@
+# Continuous deployment for colorly-api (merge to main -> dev).
+# Registered in Azure DevOps as colorly-api-cd. Uses the colorly-dev-azure Workload Identity Federation connection.
+trigger:
+  branches:
+    include:
+      - main
+pr: none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  versionPrefix: '0.1'
+  dotnetVersion: '10.0.x'
+  buildCounter: $[counter(variables['versionPrefix'], 1)]
+  azureServiceConnectionDev: 'colorly-dev-azure'
+  resourceGroupDev: 'colorly-dev'
+  apiAppNameDev: 'colorly-api-dev-e435'
+  funcAppNameDev: 'colorly-func-dev-e435'
+  sqlServerDev: 'colorly-sql-dev-e435'
+  apiUrlDev: 'https://colorly-api-dev-e435.azurewebsites.net'
+
+name: $(versionPrefix).$(buildCounter)
+
+stages:
+  - stage: Build
+    displayName: Build and package
+    jobs:
+      - job: Build
+        steps:
+          - task: UseDotNet@2
+            displayName: Install .NET SDK
+            inputs:
+              version: $(dotnetVersion)
+
+          - script: |
+              dotnet build Colorly.slnx --configuration Release -warnaserror -p:Version=$(Build.BuildNumber)
+              dotnet publish Colorly.Api/Colorly.Api.csproj --configuration Release --no-build -p:Version=$(Build.BuildNumber) -o $(Build.ArtifactStagingDirectory)/api
+              dotnet publish Colorly.Functions/Colorly.Functions.csproj --configuration Release --no-build -p:Version=$(Build.BuildNumber) -o $(Build.ArtifactStagingDirectory)/functions
+            displayName: Build and publish API + Functions
+
+          - task: ArchiveFiles@2
+            displayName: Zip API
+            inputs:
+              rootFolderOrFile: '$(Build.ArtifactStagingDirectory)/api'
+              includeRootFolder: false
+              archiveFile: '$(Build.ArtifactStagingDirectory)/colorly-api-$(Build.BuildNumber).zip'
+
+          - task: ArchiveFiles@2
+            displayName: Zip Functions
+            inputs:
+              rootFolderOrFile: '$(Build.ArtifactStagingDirectory)/functions'
+              includeRootFolder: false
+              archiveFile: '$(Build.ArtifactStagingDirectory)/colorly-functions-$(Build.BuildNumber).zip'
+
+          - publish: '$(Build.ArtifactStagingDirectory)/colorly-api-$(Build.BuildNumber).zip'
+            artifact: api
+
+          - publish: '$(Build.ArtifactStagingDirectory)/colorly-functions-$(Build.BuildNumber).zip'
+            artifact: functions
+
+  - stage: DeployDev
+    displayName: Deploy to dev
+    dependsOn: Build
+    jobs:
+      - deployment: DeployDev
+        environment: dev
+        strategy:
+          runOnce:
+            deploy:
+              steps:
+                - checkout: self
+
+                - task: AzureCLI@2
+                  displayName: Flyway migrate (dev)
+                  inputs:
+                    azureSubscription: $(azureServiceConnectionDev)
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      AGENT_IP=$(curl -sS https://api.ipify.org)
+                      RULE="ci-flyway-$(Build.BuildId)"
+                      az sql server firewall-rule create -g $(resourceGroupDev) -s $(sqlServerDev) -n "$RULE" --start-ip-address "$AGENT_IP" --end-ip-address "$AGENT_IP" --output none
+                      trap 'az sql server firewall-rule delete -g $(resourceGroupDev) -s $(sqlServerDev) -n "$RULE" --output none || true' EXIT
+                      SQL_TOKEN=$(az account get-access-token --resource https://database.windows.net/ --query accessToken -o tsv)
+                      docker run --rm \
+                        -v "$(Build.SourcesDirectory)/database:/flyway/sql:ro" \
+                        -e FLYWAY_URL="jdbc:sqlserver://$(sqlServerDev).database.windows.net:1433;databaseName=ColorlyDb;encrypt=true;trustServerCertificate=false" \
+                        -e FLYWAY_JDBC_PROPERTIES_accessToken="$SQL_TOKEN" \
+                        flyway/flyway:13.15.0 migrate
+
+                - task: AzureWebApp@1
+                  displayName: Deploy API to App Service (dev)
+                  inputs:
+                    azureSubscription: $(azureServiceConnectionDev)
+                    appType: webAppLinux
+                    appName: $(apiAppNameDev)
+                    package: '$(Pipeline.Workspace)/api/colorly-api-$(Build.BuildNumber).zip'
+
+                - task: AzureFunctionApp@2
+                  displayName: Deploy Functions (dev)
+                  inputs:
+                    azureSubscription: $(azureServiceConnectionDev)
+                    appType: functionAppLinux
+                    appName: $(funcAppNameDev)
+                    package: '$(Pipeline.Workspace)/functions/colorly-functions-$(Build.BuildNumber).zip'
+
+                - script: |
+                    ./scripts/health-gate.sh "$(apiUrlDev)/health/ready"
+                    ./scripts/version-check.sh "$(apiUrlDev)/version" "$(Build.BuildNumber)"
+                  displayName: Health gate and version check (dev)

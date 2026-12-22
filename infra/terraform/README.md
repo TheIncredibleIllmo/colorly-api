@@ -2,8 +2,10 @@
 
 What is in here and how to use it. The design (why Terraform, the module list, the two environments) is in
 [docs/infrastructure/terraform-strategy.md](../../docs/infrastructure/terraform-strategy.md); the plan for the first
-cloud environment is in the project notes. **Nothing here has been applied yet.** `terraform validate` and a read-only
-`terraform plan` (dummy identifiers, no provider registration) pass.
+cloud environment is in the project notes. **Applied to Azure `dev` on 2026-12-22:** 30 resources live in `colorly-dev`
+(Mexico Central for App Service B1, Key Vault, Service Bus, Storage, Monitor, Budget; `southcentralus` for Azure SQL
+Basic because `mexicocentral` and `eastus` restricted SQL provisioning on this subscription; `eastus` for existing
+Document Intelligence). `enable_secret_references = true` is active with all Key Vault secrets populated.
 
 ```
 infra/terraform/
