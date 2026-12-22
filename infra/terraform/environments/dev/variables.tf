@@ -4,6 +4,12 @@ variable "location" {
   description = "Region of the dev resources. Document Intelligence is not offered there and stays where it is."
 }
 
+variable "sql_location" {
+  type        = string
+  default     = null
+  description = "Optional region override for Azure SQL when the primary region restricts SQL provisioning."
+}
+
 variable "resource_group_name" {
   type        = string
   default     = "colorly-dev"
