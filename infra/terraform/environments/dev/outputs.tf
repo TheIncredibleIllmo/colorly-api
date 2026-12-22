@@ -6,6 +6,10 @@ output "web_url" {
   value = local.web_default_url
 }
 
+output "landing_url" {
+  value = local.landing_default_url
+}
+
 output "key_vault_name" {
   value = module.key_vault.name
 }
