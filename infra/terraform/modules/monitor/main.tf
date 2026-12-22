@@ -2,7 +2,7 @@
 # The daily ingestion cap is the cost guard: a runaway log cannot turn into a bill.
 
 resource "azurerm_log_analytics_workspace" "this" {
-  name                = "${var.name}-logs"
+  name                = var.workspace_name
   location            = var.location
   resource_group_name = var.resource_group_name
   sku                 = "PerGB2018"
@@ -12,7 +12,7 @@ resource "azurerm_log_analytics_workspace" "this" {
 }
 
 resource "azurerm_application_insights" "this" {
-  name                = "${var.name}-appi"
+  name                = var.app_insights_name
   location            = var.location
   resource_group_name = var.resource_group_name
   workspace_id        = azurerm_log_analytics_workspace.this.id

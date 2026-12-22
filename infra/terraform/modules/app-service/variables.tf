@@ -1,6 +1,6 @@
-variable "name" {
+variable "plan_name" {
   type        = string
-  description = "Prefix for the plan, for example colorly-dev."
+  description = "Name of the App Service plan (CAF: asp-<workload>-<env>-<region>-<instance>)."
 }
 
 variable "api_name" {
