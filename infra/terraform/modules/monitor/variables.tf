@@ -1,6 +1,11 @@
-variable "name" {
+variable "workspace_name" {
   type        = string
-  description = "Prefix for the resource names, for example colorly-dev."
+  description = "Name of the Log Analytics workspace (CAF: log-<workload>-<env>-<region>-<instance>)."
+}
+
+variable "app_insights_name" {
+  type        = string
+  description = "Name of Application Insights (CAF: appi-<workload>-<env>-<region>-<instance>)."
 }
 
 variable "location" {

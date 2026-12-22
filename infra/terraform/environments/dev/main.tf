@@ -10,20 +10,31 @@ data "azurerm_cognitive_account" "document_intelligence" {
 }
 
 locals {
+  workload    = "colorly"
   environment = "dev"
-  prefix      = "colorly-${local.environment}"
-  # Names such as <name>.azurewebsites.net are global; four characters of the subscription id keep them unique and stable.
-  suffix = substr(sha1(data.azurerm_client_config.current.subscription_id), 0, 4)
+  region_code = "mxc"
+  sql_region  = "scus"
+  instance    = "001"
   tags = {
-    app = "colorly"
+    app = local.workload
     env = local.environment
   }
   rg = data.azurerm_resource_group.main.name
 
-  api_name     = "colorly-api-${local.environment}-${local.suffix}"
-  web_name     = "colorly-web-${local.environment}-${local.suffix}"
-  e2e_web_name = "colorly-web-e2e-${local.environment}-${local.suffix}"
-  func_name    = "colorly-func-${local.environment}-${local.suffix}"
+  plan_name    = "asp-${local.workload}-${local.environment}-${local.region_code}-${local.instance}"
+  api_name     = "app-${local.workload}-api-${local.environment}-${local.region_code}-${local.instance}"
+  web_name     = "app-${local.workload}-web-${local.environment}-${local.region_code}-${local.instance}"
+  e2e_web_name = "app-${local.workload}-e2e-${local.environment}-${local.region_code}-${local.instance}"
+  func_name    = "func-${local.workload}-${local.environment}-${local.region_code}-${local.instance}"
+  sql_name     = "sql-${local.workload}-${local.environment}-${local.sql_region}-${local.instance}"
+  sqldb_name   = "sqldb-${local.workload}-${local.environment}-${local.instance}"
+  kv_name      = "kv-${local.workload}-${local.environment}-${local.region_code}-${local.instance}"
+  sbns_name    = "sbns-${local.workload}-${local.environment}-${local.region_code}-${local.instance}"
+  log_name     = "log-${local.workload}-${local.environment}-${local.region_code}-${local.instance}"
+  appi_name    = "appi-${local.workload}-${local.environment}-${local.region_code}-${local.instance}"
+  st_media     = "st${local.workload}media${local.environment}${local.instance}"
+  st_func      = "st${local.workload}func${local.environment}${local.instance}"
+  budget_name  = "budget-${local.workload}-${local.environment}-${local.instance}"
 
   web_default_url     = "https://${local.web_name}.azurewebsites.net"
   e2e_web_default_url = "https://${local.e2e_web_name}.azurewebsites.net"
@@ -120,7 +131,8 @@ locals {
 
 module "monitor" {
   source              = "../../modules/monitor"
-  name                = local.prefix
+  workspace_name      = local.log_name
+  app_insights_name   = local.appi_name
   location            = var.location
   resource_group_name = local.rg
   tags                = local.tags
@@ -128,7 +140,7 @@ module "monitor" {
 
 module "key_vault" {
   source              = "../../modules/key-vault"
-  name                = "colorly-kv-${local.environment}-${local.suffix}"
+  name                = local.kv_name
   location            = var.location
   resource_group_name = local.rg
   tags                = local.tags
@@ -136,7 +148,8 @@ module "key_vault" {
 
 module "sql" {
   source              = "../../modules/sql-database"
-  server_name         = "colorly-sql-${local.environment}-${local.suffix}"
+  server_name         = local.sql_name
+  database_name       = local.sqldb_name
   location            = coalesce(var.sql_location, var.location)
   resource_group_name = local.rg
   admin_login         = var.sql_admin_login
@@ -146,7 +159,7 @@ module "sql" {
 
 module "service_bus" {
   source              = "../../modules/service-bus"
-  name                = "colorly-bus-${local.environment}-${local.suffix}"
+  name                = local.sbns_name
   location            = var.location
   resource_group_name = local.rg
   tags                = local.tags
@@ -154,7 +167,7 @@ module "service_bus" {
 
 module "avatar_storage" {
   source              = "../../modules/avatar-storage"
-  name                = "colorlyfiles${local.environment}${local.suffix}"
+  name                = local.st_media
   location            = var.location
   resource_group_name = local.rg
   tags                = local.tags
@@ -164,7 +177,7 @@ module "avatar_storage" {
 
 module "api" {
   source              = "../../modules/app-service"
-  name                = local.prefix
+  plan_name           = local.plan_name
   api_name            = local.api_name
   location            = var.location
   resource_group_name = local.rg
@@ -197,7 +210,7 @@ module "web_e2e" {
 module "functions" {
   source               = "../../modules/functions"
   name                 = local.func_name
-  storage_account_name = "colorlyfunc${local.environment}${local.suffix}"
+  storage_account_name = local.st_func
   location             = var.location
   resource_group_name  = local.rg
   service_plan_id      = module.api.plan_id
@@ -276,7 +289,7 @@ module "custom_domain_api" {
 module "budget" {
   count           = length(var.alert_emails) > 0 ? 1 : 0
   source          = "../../modules/budget"
-  name            = "${local.prefix}-monthly"
+  name            = local.budget_name
   subscription_id = data.azurerm_client_config.current.subscription_id
   amount          = var.budget_amount
   contact_emails  = var.alert_emails

@@ -17,9 +17,7 @@ apply=0
 location="${LOCATION:-mexicocentral}"
 resource_group="${RESOURCE_GROUP:-colorly-dev}"
 subscription_id="$(az account show --query id -o tsv)"
-# The same four characters infra/terraform/environments/dev/main.tf appends to every global name.
-suffix="$(printf '%s' "$subscription_id" | shasum | cut -c1-4)"
-state_account="colorlytfstate${suffix}"
+state_account="${STATE_ACCOUNT:-stcolorlytfstatedev001}"
 container="terraform-state"
 me="$(az ad signed-in-user show --query id -o tsv)"
 
