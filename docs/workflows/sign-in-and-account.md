@@ -2,7 +2,7 @@
 
 Sign-in is handled by Microsoft Entra External ID. The app stores no passwords. Design: [authentication-strategy.md](../auth/authentication-strategy.md) and [token-refresh-strategy.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/token-refresh-strategy.md).
 
-> **Current implementation:** the API side of sign-in is built: token validation, the `Admin` policy, creating the `Users` row and rejecting blocked users. The dev tenant exists ([details](../auth/authentication-strategy.md#the-dev-tenant-as-built)), and until the web app signs users in, Scalar does. Account settings, account deletion and the web screens are not built.
+> **Current implementation:** both the API side (token validation, `Admin` policy, `Users` provisioning, blocked-user rejection, avatar upload, locale sync, GDPR `DELETE /users/me`) and the `colorly-web` Sign-in / Account screens (`next-auth` v5 + Entra External ID `colorly-dev`, verified via phone Dev Tunnel) are built. **Still pending:** running `scripts/setup-graph.sh` against `colorly-dev` (needed for Entra account erasure and admin role updates) and provisioning Key Vault / App Service in `dev`.
 
 ## Signing in
 

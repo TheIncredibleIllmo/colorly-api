@@ -1,0 +1,44 @@
+{
+  "protect-main": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/pre-tool-adapter.sh ../.claude/hooks/protect-main.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "pre-commit-checks": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/pre-tool-adapter.sh ../.claude/hooks/pre-commit-checks.sh",
+            "timeout": 300
+          }
+        ]
+      }
+    ]
+  },
+  "migration-reminder": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "./hooks/post-tool-adapter.sh ../.claude/hooks/migration-reminder.sh",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

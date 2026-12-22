@@ -2,7 +2,7 @@
 
 The phone-camera flow for adding a paint to the user's Existences (stock). Design and decisions: [existences.md](../architecture/existences.md). Like camera color-match, the live scanner only renders on phone-class devices; desktop uses manual entry (see [camera-color-match.md](camera-color-match.md#mobile-only-this-flow-never-renders-on-desktop) for the device check).
 
-> **Current implementation:** the whole API is built: the barcode and brand-code lookup, the photo identify endpoint, and adding, removing and listing Existences. Lookup is open to anyone and tells a signed-in caller what they already own; identify and the Existences routes need [sign-in](sign-in-and-account.md). The web screens are not built. Identify needs a Document Intelligence resource ([azure-dev-resources.md](../devops/azure-dev-resources.md)); without one it answers 503.
+> **Current implementation:** both the API (`lookup`, `identify`, and Existences inventory CRUD) and the `colorly-web` screens (Existences list + pot count stepper, plus Scan pot mode inside `/match` with live camera barcode scan, Read code photo OCR, and manual entry) are built. Identify needs a Document Intelligence resource ([azure-dev-resources.md](../devops/azure-dev-resources.md)); without one it answers 503.
 
 ## Path 1: barcode (decoded on the phone)
 

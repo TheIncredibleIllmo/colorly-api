@@ -2,7 +2,7 @@
 
 Signed-in users heart paints and find them again under **Favorites** (`/[locale]/favorites`). Favorites hold paints, not recipes. Screen details: [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md#6-favorite-paints--localefavorites-authenticated).
 
-> **Current implementation:** the three endpoints are built and need [sign-in](sign-in-and-account.md). The web screen is not built.
+> **Current implementation:** all three API endpoints and the `colorly-web` Favorites screen (plus heart toggles across Explore/Existences) are built and covered by E2E tests.
 
 ```mermaid
 sequenceDiagram
