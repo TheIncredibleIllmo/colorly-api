@@ -122,7 +122,6 @@ locals {
   functions_settings = {
     APPLICATIONINSIGHTS_CONNECTION_STRING = module.monitor.connection_string
     "ConnectionStrings__ColorlyDb"        = module.sql.connection_string
-    "ConnectionStrings__servicebus"       = module.service_bus.fully_qualified_namespace
     "servicebus__fullyQualifiedNamespace" = module.service_bus.fully_qualified_namespace
   }
 }
@@ -230,6 +229,7 @@ locals {
       "api-avatars"               = { scope = module.avatar_storage.id, role = "Storage Blob Data Contributor", principal = module.api.api_principal_id, type = "ServicePrincipal" }
       "functions-avatars"         = { scope = module.avatar_storage.id, role = "Storage Blob Data Contributor", principal = module.functions.principal_id, type = "ServicePrincipal" }
       "api-servicebus-sender"     = { scope = module.service_bus.id, role = "Azure Service Bus Data Sender", principal = module.api.api_principal_id, type = "ServicePrincipal" }
+      "api-servicebus-receiver"   = { scope = module.service_bus.id, role = "Azure Service Bus Data Receiver", principal = module.api.api_principal_id, type = "ServicePrincipal" }
       "functions-servicebus"      = { scope = module.service_bus.id, role = "Azure Service Bus Data Receiver", principal = module.functions.principal_id, type = "ServicePrincipal" }
       "api-document-intelligence" = { scope = data.azurerm_cognitive_account.document_intelligence.id, role = "Cognitive Services User", principal = module.api.api_principal_id, type = "ServicePrincipal" }
     },

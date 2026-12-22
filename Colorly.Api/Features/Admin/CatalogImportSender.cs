@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
+using Colorly.Api.Common.Messaging;
 using Colorly.Core;
 
 namespace Colorly.Api.Features.Admin;
@@ -58,9 +59,9 @@ public static class CatalogImportSenderSetup
     /// <summary>The AppHost provides the connection string: the emulator locally. The queue is declared there, not here.</summary>
     public static IServiceCollection AddCatalogImportSender(this IServiceCollection services, IConfiguration configuration)
     {
-        var connectionString = configuration.GetConnectionString("servicebus")
+        var connectionString = configuration.GetConnectionString(ServiceBusConnection.ConnectionName)
             ?? throw new InvalidOperationException("Connection string 'servicebus' is not configured.");
-        services.AddSingleton(_ => new ServiceBusClient(connectionString));
+        services.AddSingleton(_ => ServiceBusConnection.CreateClient(connectionString));
         services.AddSingleton<CatalogImportSender>();
         return services;
     }

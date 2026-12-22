@@ -1,5 +1,6 @@
 using System.Data;
 using System.Text.Json.Serialization;
+using Azure.Identity;
 using Colorly.Api.Common.Avatars;
 using Colorly.Api.Common.Caching;
 using Colorly.Api.Common.Cqrs;
@@ -7,6 +8,7 @@ using Colorly.Api.Common.Cors;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.ErrorHandling;
 using Colorly.Api.Common.Identity;
+using Colorly.Api.Common.Messaging;
 using Colorly.Api.Common.Ocr;
 using Colorly.Api.Common.RateLimiting;
 using Colorly.Api.Common.Search;
@@ -36,20 +38,35 @@ builder.AddColorlyTelemetry(
 // The AppHost injects the connection string; see docs/architecture/dotnet-aspire.md.
 // How long a dependency that does not answer may hold /health/ready.
 var healthTimeout = TimeSpan.FromSeconds(builder.Configuration.GetValue("HealthChecks:TimeoutSeconds", 5));
-builder.Services.AddHealthChecks()
+var healthChecks = builder.Services.AddHealthChecks()
     .AddSqlServer(
         services => services.GetRequiredService<IConfiguration>().GetConnectionString("ColorlyDb")
             ?? throw new InvalidOperationException("Connection string 'ColorlyDb' is not configured."),
         name: "database",
         tags: ["ready"],
-        timeout: healthTimeout)
-    .AddAzureServiceBusQueue(
-        services => services.GetRequiredService<IConfiguration>().GetConnectionString("servicebus")!,
+        timeout: healthTimeout);
+var serviceBusSetting = builder.Configuration.GetConnectionString(ServiceBusConnection.ConnectionName);
+if (serviceBusSetting is { Length: > 0 } && !ServiceBusConnection.IsConnectionString(serviceBusSetting))
+{
+    healthChecks.AddAzureServiceBusQueue(
+        services => services.GetRequiredService<IConfiguration>().GetConnectionString(ServiceBusConnection.ConnectionName)!,
+        _ => CatalogImportQueue.Name,
+        _ => new DefaultAzureCredential(),
+        options => options.UsePeekMode = true, // reads the queue without needing management rights
+        name: "servicebus",
+        tags: ["ready"],
+        timeout: healthTimeout);
+}
+else
+{
+    healthChecks.AddAzureServiceBusQueue(
+        services => services.GetRequiredService<IConfiguration>().GetConnectionString(ServiceBusConnection.ConnectionName)!,
         _ => CatalogImportQueue.Name,
         options => options.UsePeekMode = true, // reads the queue without needing management rights
         name: "servicebus",
         tags: ["ready"],
         timeout: healthTimeout);
+}
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<Colorly.Api.Features.Admin.ImportCacheFlush>();
@@ -86,8 +103,10 @@ builder.Services.AddFeatureManagement();
 // Reading a code from a photo needs a Document Intelligence resource. Without one the route answers 503.
 if (builder.Configuration[DocumentIntelligenceTextReader.EndpointSetting] is { Length: > 0 } ocrEndpoint)
 {
-    builder.Services.AddSingleton(DocumentIntelligenceTextReader.CreateClient(
-        ocrEndpoint, builder.Environment.IsDevelopment() ? DocumentIntelligenceTextReader.LocalCredential() : null));
+    var credential = builder.Environment.IsDevelopment() && !DocumentIntelligenceTextReader.IsHostedInAzure()
+        ? DocumentIntelligenceTextReader.LocalCredential()
+        : null;
+    builder.Services.AddSingleton(DocumentIntelligenceTextReader.CreateClient(ocrEndpoint, credential));
     builder.Services.AddSingleton<ITextReader, DocumentIntelligenceTextReader>();
 }
 else

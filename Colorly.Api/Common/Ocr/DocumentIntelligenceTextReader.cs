@@ -17,6 +17,17 @@ public sealed class DocumentIntelligenceTextReader(DocumentIntelligenceClient cl
         new(new Uri(endpoint), credential ?? new DefaultAzureCredential());
 
     /// <summary>
+    /// True when running on Azure App Service / Container Apps where a Managed Identity endpoint is present. Even when
+    /// ASPNETCORE_ENVIRONMENT is Development (as on dev App Service), Azure hosts must use Managed Identity rather than
+    /// the laptop-only LocalCredential.
+    /// </summary>
+    public static bool IsHostedInAzure(Func<string, string?>? getEnvironmentVariable = null)
+    {
+        var read = getEnvironmentVariable ?? Environment.GetEnvironmentVariable;
+        return !string.IsNullOrEmpty(read("IDENTITY_ENDPOINT")) || !string.IsNullOrEmpty(read("WEBSITE_SITE_NAME"));
+    }
+
+    /// <summary>
     /// For a developer's computer: `az login` and the other developer tools, without Managed Identity. On a laptop there is
     /// no Azure metadata service, and DefaultAzureCredential stops at that probe (after about three minutes of retries)
     /// before it ever tries `az login`, so every photo read failed.
