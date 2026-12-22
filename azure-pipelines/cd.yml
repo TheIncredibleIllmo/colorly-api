@@ -99,13 +99,21 @@ stages:
                     appName: $(apiAppNameDev)
                     package: '$(Pipeline.Workspace)/api/colorly-api-$(Build.BuildNumber).zip'
 
-                - task: AzureFunctionApp@2
+                - task: AzureCLI@2
                   displayName: Deploy Functions (dev)
                   inputs:
                     azureSubscription: $(azureServiceConnectionDev)
-                    appType: functionAppLinux
-                    appName: $(funcAppNameDev)
-                    package: '$(Pipeline.Workspace)/functions/colorly-functions-$(Build.BuildNumber).zip'
+                    scriptType: bash
+                    scriptLocation: inlineScript
+                    inlineScript: |
+                      set -euo pipefail
+                      az functionapp config appsettings delete \
+                        -g $(resourceGroupDev) -n $(funcAppNameDev) \
+                        --setting-names WEBSITE_RUN_FROM_PACKAGE --output none || true
+                      az functionapp deployment source config-zip \
+                        -g $(resourceGroupDev) -n $(funcAppNameDev) \
+                        --src "$(Pipeline.Workspace)/functions/colorly-functions-$(Build.BuildNumber).zip" \
+                        --build-remote false --timeout 300 --output none
 
                 - script: |
                     ./scripts/health-gate.sh "$(apiUrlDev)/health/ready"
