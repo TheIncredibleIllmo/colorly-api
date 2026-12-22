@@ -72,6 +72,12 @@ variable "domain_name" {
   description = "The registered domain, for example colorly.dev. Null until it is bought: no zone, no custom hostnames."
 }
 
+variable "enable_custom_domains" {
+  type        = bool
+  default     = false
+  description = "Bind custom hostnames and managed TLS certificates once the domain registrar's nameservers point at Azure DNS."
+}
+
 variable "web_hostname_label" {
   type    = string
   default = "dev"
@@ -80,6 +86,11 @@ variable "web_hostname_label" {
 variable "api_hostname_label" {
   type    = string
   default = "api-dev"
+}
+
+variable "landing_hostname_label" {
+  type    = string
+  default = "landing-dev"
 }
 
 variable "extra_cors_origins" {

@@ -2,10 +2,12 @@
 location                 = "mexicocentral"
 # Azure SQL Basic provisioning is restricted in mexicocentral/eastus on this subscription; southcentralus is the nearest available region.
 sql_location             = "southcentralus"
-app_service_sku          = "B1"
-budget_amount            = 20
+app_service_sku          = "B2"
+budget_amount            = 40
 enable_secret_references = true
 enable_e2e_web           = true
+domain_name              = "colorly.dev"
+enable_custom_domains    = false
 
 # Set when the domain is bought and its nameservers point at the Azure zone:
 # domain_name = "colorly.dev"

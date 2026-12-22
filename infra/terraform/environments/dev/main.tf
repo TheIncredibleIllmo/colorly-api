@@ -24,6 +24,7 @@ locals {
   plan_name    = "asp-${local.workload}-${local.environment}-${local.region_code}-${local.instance}"
   api_name     = "app-${local.workload}-api-${local.environment}-${local.region_code}-${local.instance}"
   web_name     = "app-${local.workload}-web-${local.environment}-${local.region_code}-${local.instance}"
+  landing_name = "app-${local.workload}-landing-${local.environment}-${local.region_code}-${local.instance}"
   e2e_web_name = "app-${local.workload}-e2e-${local.environment}-${local.region_code}-${local.instance}"
   func_name    = "func-${local.workload}-${local.environment}-${local.region_code}-${local.instance}"
   sql_name     = "sql-${local.workload}-${local.environment}-${local.sql_region}-${local.instance}"
@@ -37,8 +38,10 @@ locals {
   budget_name  = "budget-${local.workload}-${local.environment}-${local.instance}"
 
   web_default_url     = "https://${local.web_name}.azurewebsites.net"
+  landing_default_url = "https://${local.landing_name}.azurewebsites.net"
   e2e_web_default_url = "https://${local.e2e_web_name}.azurewebsites.net"
-  web_custom_url      = var.domain_name == null ? null : "https://${var.web_hostname_label}.${var.domain_name}"
+  web_custom_url      = var.domain_name != null && var.enable_custom_domains ? "https://${var.web_hostname_label}.${var.domain_name}" : null
+  landing_custom_url  = var.domain_name != null && var.enable_custom_domains ? "https://${var.landing_hostname_label}.${var.domain_name}" : null
 
   # The web app's own address is the first choice for sign-in redirects once the domain exists.
   web_public_url = coalesce(local.web_custom_url, local.web_default_url)
@@ -124,6 +127,11 @@ locals {
     "ConnectionStrings__ColorlyDb"        = module.sql.connection_string
     "servicebus__fullyQualifiedNamespace" = module.service_bus.fully_qualified_namespace
   }
+
+  landing_settings = {
+    APPLICATIONINSIGHTS_CONNECTION_STRING = module.monitor.connection_string
+    HOSTNAME                              = "0.0.0.0"
+  }
 }
 
 # ---------------------------------------------------------------- foundations
@@ -195,6 +203,16 @@ module "web" {
   tags                = local.tags
 }
 
+module "landing" {
+  source              = "../../modules/web-app"
+  name                = local.landing_name
+  location            = var.location
+  resource_group_name = local.rg
+  service_plan_id     = module.api.plan_id
+  app_settings        = local.landing_settings
+  tags                = local.tags
+}
+
 module "web_e2e" {
   count               = var.enable_e2e_web ? 1 : 0
   source              = "../../modules/web-app"
@@ -259,7 +277,7 @@ module "dns_zone" {
 }
 
 module "custom_domain_web" {
-  count                        = var.domain_name == null ? 0 : 1
+  count                        = var.domain_name != null && var.enable_custom_domains ? 1 : 0
   source                       = "../../modules/custom-domain"
   hostname_label               = var.web_hostname_label
   dns_zone_name                = module.dns_zone[0].name
@@ -272,7 +290,7 @@ module "custom_domain_web" {
 }
 
 module "custom_domain_api" {
-  count                        = var.domain_name == null ? 0 : 1
+  count                        = var.domain_name != null && var.enable_custom_domains ? 1 : 0
   source                       = "../../modules/custom-domain"
   hostname_label               = var.api_hostname_label
   dns_zone_name                = module.dns_zone[0].name
@@ -281,6 +299,19 @@ module "custom_domain_api" {
   app_resource_group_name      = local.rg
   app_default_hostname         = module.api.api_default_hostname
   verification_id              = module.api.api_custom_domain_verification_id
+  tags                         = local.tags
+}
+
+module "custom_domain_landing" {
+  count                        = var.domain_name != null && var.enable_custom_domains ? 1 : 0
+  source                       = "../../modules/custom-domain"
+  hostname_label               = var.landing_hostname_label
+  dns_zone_name                = module.dns_zone[0].name
+  dns_zone_resource_group_name = local.rg
+  app_name                     = module.landing.name
+  app_resource_group_name      = local.rg
+  app_default_hostname         = module.landing.default_hostname
+  verification_id              = module.landing.custom_domain_verification_id
   tags                         = local.tags
 }
 
