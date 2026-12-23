@@ -1,0 +1,110 @@
+# Basic alerts for an environment: an email action group and four metric alerts. Metric alerts are cheap
+# (the first ten rules a month are free), and a few well-chosen ones beat many noisy ones.
+
+resource "azurerm_monitor_action_group" "this" {
+  name                = "ag-${var.name_prefix}"
+  resource_group_name = var.resource_group_name
+  short_name          = "colorly"
+  tags                = var.tags
+
+  dynamic "email_receiver" {
+    for_each = var.emails
+    content {
+      name                    = "email-${email_receiver.key}"
+      email_address           = email_receiver.value
+      use_common_alert_schema = true
+    }
+  }
+}
+
+resource "azurerm_monitor_metric_alert" "api_errors" {
+  name                = "alert-${var.name_prefix}-api-5xx"
+  resource_group_name = var.resource_group_name
+  scopes              = [var.api_id]
+  description         = "The API answered more than 5 server errors (5xx) in 15 minutes."
+  severity            = 2
+  frequency           = "PT5M"
+  window_size         = "PT15M"
+  tags                = var.tags
+
+  criteria {
+    metric_namespace = "Microsoft.Web/sites"
+    metric_name      = "Http5xx"
+    aggregation      = "Total"
+    operator         = "GreaterThan"
+    threshold        = 5
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.this.id
+  }
+}
+
+resource "azurerm_monitor_metric_alert" "api_slow" {
+  name                = "alert-${var.name_prefix}-api-slow"
+  resource_group_name = var.resource_group_name
+  scopes              = [var.api_id]
+  description         = "The API's average response time was above 5 seconds for 15 minutes."
+  severity            = 3
+  frequency           = "PT5M"
+  window_size         = "PT15M"
+  tags                = var.tags
+
+  criteria {
+    metric_namespace = "Microsoft.Web/sites"
+    metric_name      = "HttpResponseTime"
+    aggregation      = "Average"
+    operator         = "GreaterThan"
+    threshold        = 5
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.this.id
+  }
+}
+
+resource "azurerm_monitor_metric_alert" "plan_cpu" {
+  name                = "alert-${var.name_prefix}-plan-cpu"
+  resource_group_name = var.resource_group_name
+  scopes              = [var.plan_id]
+  description         = "The shared server plan's CPU was above 85% for 15 minutes."
+  severity            = 3
+  frequency           = "PT5M"
+  window_size         = "PT15M"
+  tags                = var.tags
+
+  criteria {
+    metric_namespace = "Microsoft.Web/serverfarms"
+    metric_name      = "CpuPercentage"
+    aggregation      = "Average"
+    operator         = "GreaterThan"
+    threshold        = 85
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.this.id
+  }
+}
+
+resource "azurerm_monitor_metric_alert" "plan_memory" {
+  name                = "alert-${var.name_prefix}-plan-memory"
+  resource_group_name = var.resource_group_name
+  scopes              = [var.plan_id]
+  description         = "The shared server plan's memory was above 85% for 15 minutes."
+  severity            = 3
+  frequency           = "PT5M"
+  window_size         = "PT15M"
+  tags                = var.tags
+
+  criteria {
+    metric_namespace = "Microsoft.Web/serverfarms"
+    metric_name      = "MemoryPercentage"
+    aggregation      = "Average"
+    operator         = "GreaterThan"
+    threshold        = 85
+  }
+
+  action {
+    action_group_id = azurerm_monitor_action_group.this.id
+  }
+}

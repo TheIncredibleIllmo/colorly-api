@@ -4,6 +4,12 @@ trigger:
   branches:
     include:
       - main
+  paths:
+    exclude: # a docs or agent-config change deploys nothing, so it does not take the pipeline's one free job
+      - docs/**
+      - '**/*.md'
+      - .claude/**
+      - .agents/**
 pr: none
 
 pool:

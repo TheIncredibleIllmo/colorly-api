@@ -1,3 +1,5 @@
+using Azure.Monitor.OpenTelemetry.Exporter;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -20,10 +22,24 @@ public static class TelemetrySetup
     /// </summary>
     public const string AzureSdkSources = "Azure.*";
 
+    /// <summary>The setting App Service gives every app that Terraform connects to Application Insights.</summary>
+    public const string AppInsightsSetting = "APPLICATIONINSIGHTS_CONNECTION_STRING";
+
+    /// <summary>Whether the Application Insights connection string is set, so the Azure Monitor exporter should be added.</summary>
+    public static bool HasAppInsights(IConfiguration configuration) => !string.IsNullOrWhiteSpace(configuration[AppInsightsSetting]);
+
+    /// <param name="builder">The host builder.</param>
+    /// <param name="tracing">More trace sources or instrumentation for this program.</param>
+    /// <param name="metrics">More meters or instrumentation for this program.</param>
+    /// <param name="azureMonitor">
+    /// Send traces, metrics and logs to Application Insights when its connection string is set. The Functions worker
+    /// leaves it off: its host already reports to Application Insights.
+    /// </param>
     public static TBuilder AddColorlyTelemetry<TBuilder>(
         this TBuilder builder,
         Action<TracerProviderBuilder>? tracing = null,
-        Action<MeterProviderBuilder>? metrics = null) where TBuilder : IHostApplicationBuilder
+        Action<MeterProviderBuilder>? metrics = null,
+        bool azureMonitor = false) where TBuilder : IHostApplicationBuilder
     {
         builder.Logging.AddOpenTelemetry(logging =>
         {
@@ -49,6 +65,9 @@ public static class TelemetrySetup
 
         if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
             telemetry.UseOtlpExporter();
+
+        if (azureMonitor && HasAppInsights(builder.Configuration))
+            telemetry.UseAzureMonitorExporter(options => options.ConnectionString = builder.Configuration[AppInsightsSetting]);
 
         return builder;
     }

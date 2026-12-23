@@ -35,7 +35,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.AddColorlyTelemetry(
     tracing: tracer => tracer.AddAspNetCoreInstrumentation(options =>
         options.Filter = context => !context.Request.Path.StartsWithSegments("/health")), // probes, every few seconds
-    metrics: meter => meter.AddAspNetCoreInstrumentation());
+    metrics: meter => meter.AddAspNetCoreInstrumentation(),
+    azureMonitor: true); // the deployed app has the Application Insights setting; a laptop does not
 
 // The AppHost injects the connection string; see docs/architecture/dotnet-aspire.md.
 // How long a dependency that does not answer may hold /health/ready.

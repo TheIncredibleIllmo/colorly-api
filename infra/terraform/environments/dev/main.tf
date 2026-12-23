@@ -325,3 +325,16 @@ module "budget" {
   amount          = var.budget_amount
   contact_emails  = var.alert_emails
 }
+
+# ---------------------------------------------------------------- alerts
+
+module "alerts" {
+  count               = length(var.alert_emails) > 0 ? 1 : 0
+  source              = "../../modules/alerts"
+  name_prefix         = "${local.workload}-${local.environment}-${local.region_code}-${local.instance}"
+  resource_group_name = local.rg
+  emails              = var.alert_emails
+  api_id              = module.api.api_id
+  plan_id             = module.api.plan_id
+  tags                = local.tags
+}
