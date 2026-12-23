@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Colorly.Api.Common.Contracts;
+using Colorly.Api.Features.Admin;
 using Colorly.Api.IntegrationTests.Database;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -59,6 +60,24 @@ public sealed class AdminUsersTests(DatabaseFixture database) : DatabaseTest(dat
     }
 
     [Fact]
+    public async Task Count_says_how_many_users_a_search_finds_so_the_list_can_show_the_pages()
+    {
+        async Task<int> CountAsync(string query = "") => (await _admin.GetFromJsonAsync<UserCountDto>($"{Route}/count{query}", Ct))!.Total;
+
+        Assert.Equal(3, await CountAsync()); // alice, bob and the Admin: more than one page of the search with take=1
+        Assert.Equal(1, await CountAsync("?q=lic"));
+        Assert.Equal(1, await CountAsync("?q=bob@example"));
+        Assert.Equal(0, await CountAsync("?q=zzz"));
+    }
+
+    [Fact]
+    public async Task Count_refuses_a_search_text_over_100_characters()
+    {
+        using var response = await _admin.GetAsync($"{Route}/count?q={new string('a', 101)}", Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Search_shows_each_users_role_and_photo_addresses_and_whether_they_are_suspended()
     {
         _identity.Admins.Add("bob");
@@ -108,8 +127,9 @@ public sealed class AdminUsersTests(DatabaseFixture database) : DatabaseTest(dat
             using var search = await client.GetAsync(Route, Ct);
             using var role = await client.PatchAsJsonAsync($"{Route}/bob/role", new { role = "Admin" }, Ct);
             using var suspend = await client.DeleteAsync($"{Route}/bob", Ct);
+            using var count = await client.GetAsync($"{Route}/count", Ct);
 
-            Assert.Equal([expected, expected, expected], [search.StatusCode, role.StatusCode, suspend.StatusCode]);
+            Assert.Equal([expected, expected, expected, expected], [search.StatusCode, role.StatusCode, suspend.StatusCode, count.StatusCode]);
         }
     }
 

@@ -750,6 +750,30 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
               items:
                 $ref: '#/components/schemas/UserDto'
 
+/api/v1/admin/users/count:
+  get:
+    summary: How many users a search finds, so the list can show "Page 1 of N" (Admin only)
+    security:
+      - entraId: [access_as_user]
+    parameters:
+      - name: q
+        in: query
+        description: Same search term as the list (username or email), at most 100 characters
+        schema:
+          type: string
+    responses:
+      200:
+        description: The number of matching users
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                total:
+                  type: integer
+      400:
+        description: The search term is longer than 100 characters
+
 /api/v1/admin/users/{id}/role:
   patch:
     summary: Assign a role to an existing user (Admin only)
