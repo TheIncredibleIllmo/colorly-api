@@ -10,7 +10,7 @@ public interface IBrandLogoStore
 {
     bool IsConfigured { get; }
 
-    /// <summary>Saves the logo under a new name and returns its public address, which goes in Brands.LogoUrl.</summary>
+    /// <summary>Saves the logo under a new name and returns its storage address, which goes in Brands.LogoUrl.</summary>
     Task<string> SaveAsync(int brandId, byte[] webp, CancellationToken ct);
 
     /// <summary>Deletes the brand's earlier logos, keeping the one at <paramref name="keepUrl"/>.</summary>
@@ -18,7 +18,7 @@ public interface IBrandLogoStore
 }
 
 /// <summary>
-/// Logos in the "brand-logos" container, public to read: blobs {brandId}/{uploadId}.webp. A new upload gets a new name,
+/// Logos in the "brand-logos" container, read through GET /media: blobs {brandId}/{uploadId}.webp. A new upload gets a new name,
 /// so a browser or CDN can keep a logo for a year.
 /// </summary>
 public sealed class BlobBrandLogoStore(BlobServiceClient service) : IBrandLogoStore
@@ -63,7 +63,7 @@ public sealed class BlobBrandLogoStore(BlobServiceClient service) : IBrandLogoSt
         {
             if (!_containerExists)
             {
-                await container.CreateIfNotExistsAsync(PublicAccessType.Blob, cancellationToken: ct);
+                await container.CreateIfNotExistsAsync(cancellationToken: ct);
                 _containerExists = true;
             }
         }

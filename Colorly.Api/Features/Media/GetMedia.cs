@@ -77,9 +77,8 @@ public static class GetMediaHandler
 }
 
 /// <summary>
-/// GET /media/{container}/{blob}, anonymous. In production the pictures are loaded straight from their public storage
-/// address. The local storage emulator's address only exists on the developer's computer, so the web app reads those
-/// through this route, which is what lets a phone see a logo or a profile photo.
+/// GET /media/{container}/{blob}, anonymous. The only way a browser gets these pictures: the storage account allows no
+/// public access on Azure, and the local emulator's address only exists on the developer's computer.
 /// </summary>
 public sealed class GetMediaEndpoint : IEndpoint
 {

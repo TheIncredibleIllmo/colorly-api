@@ -113,7 +113,7 @@ Created 2026-12-17. The repo is public, so tenant and client ids are not written
 | API registration | `colorly-api-dev`, ID URI `api://colorly-api`, scope `access_as_user`, app roles `Admin` and `Painter`, `email` optional claim, v2 tokens |
 | Web registration | `colorly-web-dev`, redirect `http://localhost:3000/api/auth/callback/microsoft-entra-id`. No client secret yet |
 | API docs registration | `colorly-api-docs-dev`, public (PKCE) client, redirect `http://localhost:15180/scalar/` |
-| User flow | `colorly-signup-signin`: email and password, collects Display Name, linked to the web and API docs registrations |
+| User flow | `colorly-signup-signin`: email and password, collects Display Name, linked to the web and API docs registrations. **Self-service sign-up is off in dev since 2026-12-23** (`isSignUpAllowed: false`): only accounts an Admin creates in the tenant can sign in. [Microsoft's page](https://learn.microsoft.com/entra/external-id/customers/how-to-disable-sign-up-user-flow) shows the one Graph call that turns it on again |
 | Token lifetime | Policy `colorly-api-15-minute-access`, assigned to the API |
 
 The API reads these settings from .NET User Secrets (VS Code: right-click `Colorly.Api` → **Manage User Secrets**). Without them the API still runs and serves the catalog, but accepts no token.

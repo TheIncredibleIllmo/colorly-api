@@ -4,7 +4,7 @@ using Azure.Storage.Blobs.Models;
 namespace Colorly.Api.Common.Avatars;
 
 /// <summary>
-/// Profile photos in the "avatars" container of a storage account, public to read by their address (the name has a random
+/// Profile photos in the "avatars" container of a storage account, read through GET /media by their address (the name has a random
 /// part, and an avatar is not sensitive). Blobs: {userId}/{uploadId}-sm.webp and -md.webp.
 /// </summary>
 public sealed class BlobAvatarStore(BlobServiceClient service) : IAvatarStore
@@ -59,7 +59,7 @@ public sealed class BlobAvatarStore(BlobServiceClient service) : IAvatarStore
         {
             if (!_containerExists)
             {
-                await container.CreateIfNotExistsAsync(PublicAccessType.Blob, cancellationToken: ct);
+                await container.CreateIfNotExistsAsync(cancellationToken: ct);
                 _containerExists = true;
             }
         }
