@@ -51,13 +51,13 @@ flowchart LR
 | 1 | Dev browser tests failing on account delete and sign-out | Claude | Mostly fixed: after the B2 upgrade and the web deploy fixes (web #55 to #57) the last `colorly-web-cd` run passed. One run before it still failed, so watch for flaky runs |
 | 2 | Fix a test or a screen if a failure comes back and the cause is the test or the UI | Antigravity | Only if 1 comes back |
 | 2b | Fix the API or sign-in side, if the cause is there | Claude | Only if 1 comes back |
-| 3 | Load the paint catalog into dev | Claude | To do |
+| 3 | Load the paint catalog into dev | Eduardo (Admin > Import in the app) | Must be a real Admin, not a test sign-in: the test-data purge also removes imports and paints made by test users. The CSV files are in `colorly-extractor/output` |
 | 4 | Phone test with the real sign-in, now on `dev.colorly.dev` | Eduardo | To do |
 | 5 | Hydration error on the phone: reproduce and fix | Antigravity (Claude if sign-in related) | To do |
 | 6 | Sign-in look (branding) and Spanish sign-in | Eduardo (design), Claude (Graph calls) | To do |
 | 7 | Domain `colorly.dev`: DNS, TLS certificates, `dev`, `api-dev` and `landing-dev` names | Eduardo and Antigravity | Done (api #59 and #60). Check the sign-in address for `dev.colorly.dev` is registered |
-| 8 | Alerts and branch protection | Claude | To do |
-| 9 | Remove the unused `sort=category` from the API | Claude | To do |
+| 8 | Alerts and branch protection | Claude | Done 2026-12-23: the four alerts are applied (api, web and e2e already had the `protect-main` rule; `colorly-landing` now has it too, without a required check because its CI does not report to GitHub) |
+| 9 | Remove the unused `sort=category` from the API | Claude | Left alone on purpose: it touches three stored procedures, the sort values and several tests, for something nothing uses |
 | 10 | UI polish, English and Spanish copy review, accessibility | Antigravity | To do |
 | 11 | Tidy: untracked `Colorlyb.*` leftovers, `aspire.config.json`, extractor `AGENTS.md` | Antigravity proposes, Eduardo OKs | To do |
 | 12 | Pipeline capacity: seven pipelines share one free job. Autocancel and CD-only-on-`main` already existed. Added: CD skips docs-only pushes. CI is not path-filtered, because a required check that never runs blocks merging | Claude | Done in api #62 and a web pull request; watch the queue and decide on a paid job later |
@@ -68,6 +68,18 @@ flowchart LR
 | 16b | One pagination component (Previous, "Page 1 of N", Next) on every Admin list, replacing "Load more" on Paints | Antigravity | After 16a. Files: `src/features/admin/components/*Tab.tsx`, a shared component, `messages/en.json` and `es.json`, Vitest tests |
 | 17 | More Playwright tests (Admin pagination, sign-out, account, language) | Antigravity | After 15 and 16b, each test written with its feature, in `colorly-e2e` |
 | 18 | API telemetry to Application Insights, basic alerts (5xx, slow, CPU, memory), CD skips docs-only pushes | Claude | api #62 and a web pull request are open. The alerts are validated but not applied: `terraform apply` needs Eduardo's OK |
+
+## Dev test data
+
+The browser tests leave test users, brands, paints, imports and recipes in dev. The purge (`POST /admin/e2e/purge`) only runs after a passing run. On 2026-12-23 it was run by hand: 72 users, 6 brands, 58 paints, 2 imports and 12 recipes were removed. It only matches test markers (ids starting `e2e-`, `painter-` or `other-`, brands named `E2E Brand`).
+
+## Prompts to give Antigravity
+
+Antigravity only acts when it is asked, so paste one of these into it. Each one tells it to work in its own worktree on an `agy/` branch and open a pull request.
+
+1. **Pagination (task 16b).** "In colorly-web, make every Admin list use one shared pagination component like the Users tab: Previous, 'Page X of N', Next. Users gets its total from `GET /api/v1/admin/users/count?q=` (returns `{ total }`); Paints already return `Total`. Replace 'Load more' on the Paints tab. Tell me if Brands or Imports lists need a count too; do not change the API. Add the text to `messages/en.json` and `es.json`, add Vitest tests, work in a new worktree on branch `agy/admin-pagination`, and open one pull request with auto-merge on."
+2. **Delete-account test (task 15).** "In colorly-e2e, the desktop test 'deleting the account needs the word DELETE, then signs the person out' fails on dev: the page stays on /en/account for 15 s. The API call takes 50 to 70 ms, so the wait is in the web app's sign-out and redirect on a cold server. Warm up the web app before the test, wait for the sign-out response, and check the URL with a 30 s limit. If it is still slow, report what /en/explore does on a cold server. Branch `agy/delete-account-test`, one pull request, auto-merge on."
+3. **More tests (task 17).** "After the two pull requests above are merged, add Playwright tests in colorly-e2e for the Admin pagination (Users and Paints), sign-out, and the language switch, each with a clear name. Branch `agy/more-tests`, one pull request, auto-merge on."
 
 ## Where dev stands today
 
