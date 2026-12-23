@@ -57,7 +57,7 @@ flowchart LR
 | 6 | Sign-in look (branding) and Spanish sign-in | Eduardo (design), Claude (Graph calls) | To do |
 | 7 | Domain `colorly.dev`: DNS, TLS certificates, `dev`, `api-dev` and `landing-dev` names | Eduardo and Antigravity | Done (api #59 and #60). Check the sign-in address for `dev.colorly.dev` is registered |
 | 8 | Alerts and branch protection | Claude | Done 2026-12-23: the four alerts are applied (api, web and e2e already had the `protect-main` rule; `colorly-landing` now has it too, without a required check because its CI does not report to GitHub) |
-| 9 | Remove the unused `sort=category` from the API | Claude | Left alone on purpose: it touches three stored procedures, the sort values and several tests, for something nothing uses |
+| 9 | Remove the unused `sort=category` from the API | Claude | Done: removed from the sort list, the three list procedures and its test (it was last, so no other sort code moved) |
 | 10 | UI polish, English and Spanish copy review, accessibility | Antigravity | To do |
 | 11 | Tidy: untracked `Colorlyb.*` leftovers, `aspire.config.json`, extractor `AGENTS.md` | Antigravity proposes, Eduardo OKs | To do |
 | 12 | Pipeline capacity: seven pipelines share one free job. Autocancel and CD-only-on-`main` already existed. Added: CD skips docs-only pushes. CI is not path-filtered, because a required check that never runs blocks merging | Claude | Done in api #62 and a web pull request; watch the queue and decide on a paid job later |

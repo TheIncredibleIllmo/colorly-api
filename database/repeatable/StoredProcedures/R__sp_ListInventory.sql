@@ -27,8 +27,6 @@ BEGIN
             WHEN N'Purple' THEN 6 WHEN N'Pink' THEN 7 WHEN N'Brown' THEN 8 WHEN N'White' THEN 9 WHEN N'Grey' THEN 10
             ELSE 11 END END,
         CASE WHEN @Sort = 3 THEN x.[LabL] END DESC,
-        CASE WHEN @Sort = 7 THEN x.[Category] END,
-        CASE WHEN @Sort = 7 THEN x.[BrandCodeNormalized] END,
         CASE WHEN @Sort IN (0, 4) THEN i.[AddedAt] END DESC,
         x.[Name], x.[Id] DESC
     OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
