@@ -342,6 +342,16 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
     }
 
     [Fact]
+    public async Task Count_says_how_many_imports_the_list_can_page_through()
+    {
+        Assert.Equal(0, (await _client.GetFromJsonAsync<ImportCountDto>("/api/v1/admin/paints/imports/count", Ct))!.Total);
+        await ImportAsync(Header + "Vallejo,White,70.951,,255,255,255,,\n");
+        await ImportAsync(Header + "Vallejo,Black,70.950,,0,0,0,,\n");
+
+        Assert.Equal(2, (await _client.GetFromJsonAsync<ImportCountDto>("/api/v1/admin/paints/imports/count", Ct))!.Total);
+    }
+
+    [Fact]
     public async Task An_import_says_who_uploaded_it_and_an_erased_uploader_leaves_no_email()
     {
         using var uploader = _api.CreateClient().SignInAs("uploader", AuthPolicies.AdminRole, email: "uploader@example.test");
