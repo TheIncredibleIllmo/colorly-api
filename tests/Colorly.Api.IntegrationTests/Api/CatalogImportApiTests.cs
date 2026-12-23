@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Azure.Messaging.ServiceBus;
+using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Features.Explore;
 using Colorly.Api.Features.Admin;
@@ -209,6 +210,33 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
         // A line with no color or no Spanish name leaves a stored one alone.
         await ImportAsync("brand,category,brandCode,name,nameEs,hex\nVallejo,Model Color,70.951,White,,");
         Assert.Equal(1, Count("Paints WHERE BrandCode = '70.951' AND NameEs = 'Blanco' AND HexCode = '#FFFFFF'"));
+    }
+
+    [Fact]
+    public async Task Monuments_columns_import_and_its_paints_are_found_by_the_code_and_the_barcode_on_the_bottle()
+    {
+        // As the chart extractor writes it, with a UPC-A where one is known.
+        var csv = "\uFEFFbrand,category,brandCode,name,nameEs,hex,finish,volumeMl,barcode\n" + string.Join('\n',
+            "Monument,Standard Colors,MPA-001,Bold Titanium White,,#FFFFFF,Matte,22,628504411018",
+            "Monument,Standard Colors,MPA-012,Sky Blue,,#289FD9,Matte,22,",
+            "Monument,Signature Series,MPA-S02,Payne's Grey,,#303A52,Matte,22,",
+            "Monument,Primers,MPAP-002,Black,,#0C0E0D,Matte,120,655368004032",
+            "Monument,Basing Textures,MPA-T01,Grey Fine,,,,120,");
+
+        var import = await ImportAsync(csv);
+
+        Assert.Equal((5, 5, 0), (import.TotalRows, import.Succeeded, import.Failed));
+        string Bottle(string code) => $"PaintPackages pk JOIN Paints p ON p.Id = pk.PaintId WHERE p.BrandCode = '{code}' AND ";
+        Assert.Equal(1, Count(Bottle("MPA-001") + "pk.Barcode = '0628504411018' AND pk.BarcodeDerived = 0 AND pk.VolumeMl = 22"));
+        Assert.Equal(1, Count(Bottle("MPA-012") + "pk.Barcode LIKE '062850441112_' AND pk.BarcodeDerived = 1"));
+        Assert.Equal(1, Count(Bottle("MPA-S02") + "pk.Barcode IS NULL")); // no rule for the later ranges
+        Assert.Equal(1, Count("Paints WHERE BrandCode = 'MPA-T01' AND HexCode IS NULL AND ColorFamily IS NULL AND Finish IS NULL"));
+
+        foreach (var query in new[] { $"brandId={BrandId("monument")}&code=MPA-001", $"brandId={BrandId("monument")}&code=mpa%20001", "barcode=628504411018" })
+        {
+            var found = await _client.GetFromJsonAsync<List<PaintScanResultDto>>($"/api/v1/paints/lookup?{query}", Ct);
+            Assert.Equal("Bold Titanium White", Assert.Single(found!).Name);
+        }
     }
 
     [Fact]

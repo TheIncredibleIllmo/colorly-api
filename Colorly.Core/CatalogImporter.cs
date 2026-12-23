@@ -110,12 +110,12 @@ public static class CatalogImporter
         if (!validation.IsValid)
             return (string.Join(" ", validation.Errors.Select(failure => failure.ErrorMessage)), null, false);
 
-        // The file's barcode wins. Without one, Vallejo's own formula fills it, from the code printed on this bottle.
+        // The file's barcode wins. Without one, the brand's own rule (if it has one) fills it, from the code printed on this bottle.
         var barcode = PaintFields.NormalizedBarcode(package.Barcode);
         var derived = false;
-        if (barcode is null && row.Brand.Equals(VallejoBarcodes.BrandName, StringComparison.OrdinalIgnoreCase))
+        if (barcode is null)
         {
-            barcode = VallejoBarcodes.FromCode(PaintFields.Blank(package.PackageCode) ?? PaintFields.Blank(row.BrandCode));
+            barcode = DerivedBarcode(row.Brand, PaintFields.Blank(package.PackageCode) ?? PaintFields.Blank(row.BrandCode));
             derived = barcode is not null;
         }
 
@@ -131,6 +131,11 @@ public static class CatalogImporter
         // No id: the import was cancelled and the procedure did nothing for this line.
         return paintId is null ? (null, null, true) : (null, paintId, false);
     }
+
+    private static string? DerivedBarcode(string brand, string? code) =>
+        brand.Equals(VallejoBarcodes.BrandName, StringComparison.OrdinalIgnoreCase) ? VallejoBarcodes.FromCode(code)
+        : brand.Equals(MonumentBarcodes.BrandName, StringComparison.OrdinalIgnoreCase) ? MonumentBarcodes.FromCode(code)
+        : null;
 
     private static bool TryNumber(string text, out int value) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
