@@ -98,6 +98,9 @@ locals {
       ENTRA_API_SCOPE                       = var.entra_api_scope
       HOSTNAME                              = "0.0.0.0"
     },
+    var.entra_subdomain != null ? {
+      ENTRA_SUBDOMAIN = var.entra_subdomain
+    } : {},
     var.enable_secret_references ? {
       AUTH_SECRET         = local.kv_ref["AUTH_SECRET"]
       ENTRA_CLIENT_SECRET = local.kv_ref["ENTRA_CLIENT_SECRET"]
