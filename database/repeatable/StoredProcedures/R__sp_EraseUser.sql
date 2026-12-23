@@ -16,12 +16,13 @@ BEGIN
             [UpdatedAt] = GETUTCDATE()
         WHERE [Id] = @UserId;
 
-        UPDATE [dbo].[PaintRecipes]
-        SET [IsDeleted] = 1, [UpdatedAt] = GETUTCDATE()
-        WHERE [UserId] = @UserId AND [IsDeleted] = 0;
-
+        -- Removed for good, not hidden: a name or a note a person wrote can itself be personal. Projects first, because
+        -- their steps point at recipes; steps and ingredients go with their parent.
+        DELETE FROM [dbo].[Projects] WHERE [UserId] = @UserId;
+        DELETE FROM [dbo].[PaintRecipes] WHERE [UserId] = @UserId;
         DELETE FROM [dbo].[UserFavorites] WHERE [UserId] = @UserId;
         DELETE FROM [dbo].[UserPaintInventory] WHERE [UserId] = @UserId;
+        DELETE FROM [dbo].[ShoppingListItems] WHERE [UserId] = @UserId;
 
         COMMIT TRANSACTION;
     END TRY

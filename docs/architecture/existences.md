@@ -33,6 +33,8 @@ The list shows one row per owned paint, newest added first. It can be filtered a
 
 **One row per paint, with a count.** A paint is either in your Existences or not, and the row says how many pots you own (`Quantity`, 1 to 999, one by default): "1 Shiny Skin, 2 Off-White, 1 Khaki". Scanning a paint you already have says "Already in your Existences" and leaves the count alone; the list shows the count and lets the user change it (`PUT /users/me/inventory/{paintId}?quantity=N`).
 
+**Scanning many pots.** `POST /users/me/inventory/{paintId}/adjust?delta=1` adds one pot each time and is counted in the database, so fast scans never lose one; `delta=-1` is the Undo. **Running low** (`PUT .../low?isLow=true`) marks a paint and puts it on the [shopping list](../workflows/shopping-list.md).
+
 Paints can be added three ways: **scan** (phone), **type the code** (any device), or **"Add to Existences"** from a paint's detail in the catalog.
 
 ## Identifying a paint: three steps, cheapest first

@@ -61,7 +61,7 @@ sequenceDiagram
     App->>User: Signed out
 ```
 
-`sp_EraseUser` replaces the email and username with placeholders, soft-deletes the user's recipes, and deletes their favorites and Existences.
+`sp_EraseUser` replaces the email and username with placeholders, and deletes for good the user's recipes, projects, favorites, Existences and shopping list.
 
 ## To settle when building
 

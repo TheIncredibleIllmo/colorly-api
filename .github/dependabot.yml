@@ -1,11 +1,15 @@
 # One grouped pull request a month per kind, so updates do not flood the single pipeline agent.
 # Security fixes do not wait for this schedule: GitHub opens them as soon as they are known.
+# Major versions are planned work, so they are skipped here (GitHub's own actions excepted).
 version: 2
 updates:
   - package-ecosystem: nuget
     directory: /
     schedule: { interval: monthly }
     open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       nuget:
         patterns: ["*"]
@@ -21,6 +25,9 @@ updates:
     directory: /infra/terraform/environments/dev
     schedule: { interval: monthly }
     open-pull-requests-limit: 1
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       terraform:
         patterns: ["*"]

@@ -1,6 +1,7 @@
 using System.Data;
 using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Results;
+using Colorly.Core;
 using Dapper;
 using Microsoft.Data.SqlClient;
 
@@ -20,6 +21,7 @@ internal static class RecipeData
         public int PaintId { get; init; }
         public decimal Ratio { get; init; }
         public int Order { get; init; }
+        public bool InExistences { get; init; }
     }
 
     /// <summary>The recipe, or null if it doesn't exist, was removed, or isn't the caller's (an Admin may read any).</summary>
@@ -34,11 +36,26 @@ internal static class RecipeData
             return null;
 
         var ingredients = (await results.ReadAsync<IngredientRow>())
-            .Select(row => new RecipeIngredientDto(row.PaintId, row, row.Ratio, row.Order))
+            .Select(row => new RecipeIngredientDto(row.PaintId, row, row.Ratio, row.Order, row.InExistences))
             .ToList();
 
         return new RecipeDto(header.Id, header.Name, header.Description, Utc(header.CreatedAt),
-            header.UpdatedAt is { } updated ? Utc(updated) : null, ingredients, header.MissingIngredients);
+            header.UpdatedAt is { } updated ? Utc(updated) : null, ingredients, header.MissingIngredients,
+            header.MissingIngredients > 0 ? null : Predict(ingredients));
+    }
+
+    /// <summary>A medium or varnish has no color of its own, so it does not change the prediction.</summary>
+    private static string? Predict(IEnumerable<RecipeIngredientDto> ingredients)
+    {
+        MixPart[] parts = [.. ingredients
+            .Where(ingredient => ingredient.Paint is { RgbR: not null, RgbG: not null, RgbB: not null })
+            .Select(ingredient => new MixPart(
+                ingredient.Paint.RgbR!.Value, ingredient.Paint.RgbG!.Value, ingredient.Paint.RgbB!.Value, (double)ingredient.Ratio))];
+        if (parts.Length == 0)
+            return null;
+
+        var (r, g, b) = PaintMixer.Mix(parts);
+        return HexColor.Format(r, g, b);
     }
 
     /// <summary>The foreign key to Paints failed: an ingredient names a paint that is not in the database.</summary>

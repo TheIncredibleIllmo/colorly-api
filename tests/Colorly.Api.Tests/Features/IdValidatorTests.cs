@@ -3,7 +3,9 @@ using Colorly.Api.Features.Brands;
 using Colorly.Api.Features.Explore;
 using Colorly.Api.Features.Inventory;
 using Colorly.Api.Features.Paints;
+using Colorly.Api.Features.Projects;
 using Colorly.Api.Features.Recipes;
+using Colorly.Api.Features.ShoppingList;
 using FluentValidation;
 using FluentValidation.TestHelper;
 
@@ -52,6 +54,58 @@ public class IdValidatorTests
     [InlineData(1000, false)]
     public void An_Existences_quantity_is_between_1_and_999(int? quantity, bool valid) =>
         Assert.Equal(valid, new AddToInventoryValidator().Validate(new AddToInventoryCommand("user", 1, quantity)).IsValid);
+
+    [Fact]
+    public void Shopping_list_low_stock_and_adjust_paint_ids()
+    {
+        Check(new AdjustInventoryValidator(), id => new AdjustInventoryCommand("user", id, 1), "paintId");
+        Check(new SetLowStockValidator(), id => new SetLowStockCommand("user", id, true), "paintId");
+        Check(new AddToShoppingListValidator(), id => new AddToShoppingListCommand("user", id), "paintId");
+        Check(new RemoveFromShoppingListValidator(), id => new RemoveFromShoppingListCommand("user", id), "paintId");
+        Check(new BuyShoppingListItemValidator(), id => new BuyShoppingListItemCommand("user", id), "paintId");
+        Check(new AddRecipePaintsToShoppingListValidator(), id => new AddRecipePaintsToShoppingListCommand("user", id), "recipeId");
+        Assert.True(new AddRecipePaintsToShoppingListValidator().Validate(new AddRecipePaintsToShoppingListCommand("user")).IsValid);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(-1, true)]
+    [InlineData(100, true)]
+    [InlineData(0, false)]
+    [InlineData(101, false)]
+    [InlineData(-101, false)]
+    public void An_adjustment_is_a_small_step_and_never_zero(int delta, bool valid) =>
+        Assert.Equal(valid, new AdjustInventoryValidator().Validate(new AdjustInventoryCommand("user", 1, delta)).IsValid);
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(1, true)]
+    [InlineData(999, true)]
+    [InlineData(0, false)]
+    [InlineData(1000, false)]
+    public void A_quantity_to_buy_is_between_1_and_999(int? quantity, bool valid) =>
+        Assert.Equal(valid, new AddToShoppingListValidator().Validate(new AddToShoppingListCommand("user", 1, quantity)).IsValid);
+
+    [Theory]
+    [InlineData(0, 1, true)]
+    [InlineData(0, 100, true)]
+    [InlineData(-1, 20, false)]
+    [InlineData(0, 0, false)]
+    [InlineData(0, 101, false)]
+    public void A_page_of_the_shopping_list_or_of_projects_has_bounds(int skip, int take, bool valid)
+    {
+        Assert.Equal(valid, new GetShoppingListValidator().Validate(new GetShoppingListQuery("user", skip, take)).IsValid);
+        Assert.Equal(valid, new ListMyProjectsValidator().Validate(new ListMyProjectsQuery("user", skip, take)).IsValid);
+    }
+
+    [Fact]
+    public void Project_and_harmony_ids()
+    {
+        Check(new GetProjectValidator(), id => new GetProjectQuery(id, "user"), "id");
+        Check(new DeleteProjectValidator(), id => new DeleteProjectCommand(id, "user"), "id");
+        Check(new UpdateProjectValidator(), id => new UpdateProjectCommand { Id = id, Name = "Marines", Steps = [] }, "id");
+        Check(new GetPaintHarmoniesValidator(), id => new GetPaintHarmoniesQuery(id), "id");
+    }
 
     [Fact]
     public void Recipe_ids()

@@ -30,6 +30,9 @@ public static class AuthPolicies
         user.HasClaim(claim => claim.Type == Claims.ObjectId)
         && user.FindAll(Claims.Scopes).Any(claim => claim.Value.Split(' ').Contains(UserScope));
 
+    /// <summary>For a route open to everyone that shows a signed-in caller their own marks.</summary>
+    public static string? UserIdOrNull(this ClaimsPrincipal user) => user.IsSignedInUser() ? user.UserId() : null;
+
     public static string UserId(this ClaimsPrincipal user) =>
         user.FindFirstValue(Claims.ObjectId) ?? throw new InvalidOperationException("The token has no 'oid' claim.");
 }

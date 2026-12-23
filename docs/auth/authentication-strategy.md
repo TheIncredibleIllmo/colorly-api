@@ -218,8 +218,8 @@ public static class EraseOwnAccountHandler
     {
         // sp_EraseUser, one transaction: sets Email/Username to a generated placeholder
         // ('erased-{Id}@deleted.local', 'Deleted User') and IsDeleted = 1, clears AvatarPath,
-        // soft-deletes the user's recipes and deletes their favorites and Existences. Nobody else ever saw
-        // those recipes (they're private), so nothing other users rely on is lost.
+        // and deletes their recipes, projects, favorites, Existences and shopping list for good. All of it was
+        // private, so nothing other users rely on is lost.
         // The avatar blobs are deleted separately (Blob Storage isn't in the transaction).
         await db.ExecuteAsync(new CommandDefinition(
             "sp_EraseUser", new { UserId = command.UserId }, commandType: CommandType.StoredProcedure, cancellationToken: ct));

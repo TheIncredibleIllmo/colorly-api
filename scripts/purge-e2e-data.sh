@@ -64,6 +64,11 @@ UNION ALL SELECT N'favorites/pots/recipe lines of real users on test paints',
 IF ${apply} = 1
 BEGIN
   BEGIN TRANSACTION;
+  DELETE FROM dbo.ProjectSteps
+   WHERE ProjectId IN (SELECT Id FROM dbo.Projects WHERE UserId IN (SELECT Id FROM #Users))
+      OR PaintId IN (SELECT Id FROM #Paints) OR RecipeId IN (SELECT Id FROM #Recipes);
+  DELETE FROM dbo.Projects WHERE UserId IN (SELECT Id FROM #Users);
+  DELETE FROM dbo.ShoppingListItems WHERE UserId IN (SELECT Id FROM #Users) OR PaintId IN (SELECT Id FROM #Paints);
   DELETE FROM dbo.RecipeIngredients WHERE RecipeId IN (SELECT Id FROM #Recipes) OR PaintId IN (SELECT Id FROM #Paints);
   DELETE FROM dbo.PaintRecipes WHERE Id IN (SELECT Id FROM #Recipes);
   DELETE FROM dbo.UserFavorites WHERE UserId IN (SELECT Id FROM #Users) OR PaintId IN (SELECT Id FROM #Paints);

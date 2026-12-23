@@ -64,6 +64,9 @@ One per app section. Each says what is built today.
 | Recipes | [recipes.md](workflows/recipes.md) · [recipe-brand-conversion.md](workflows/recipe-brand-conversion.md) |
 | Existences | [scan-to-existences.md](workflows/scan-to-existences.md) |
 | Favorites | [favorites.md](workflows/favorites.md) |
+| Shopping list and low stock | [shopping-list.md](workflows/shopping-list.md) |
+| Painting projects | [projects.md](workflows/projects.md) |
+| Harmonies and mixes from your own paints | [color-ideas.md](workflows/color-ideas.md) |
 | Admin | [admin.md](workflows/admin.md) · [database-seeding.md](workflows/database-seeding.md) |
 | Working with Claude and Antigravity | [agent-orchestration.md](workflows/agent-orchestration.md) |
 

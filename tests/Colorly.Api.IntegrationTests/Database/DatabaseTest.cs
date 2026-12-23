@@ -21,6 +21,9 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
             DELETE FROM CatalogImportRows;
             DELETE FROM CatalogImports;
             DELETE FROM PaintEquivalencies;
+            DELETE FROM ProjectSteps;
+            DELETE FROM Projects;
+            DELETE FROM ShoppingListItems;
             DELETE FROM RecipeIngredients;
             DELETE FROM PaintRecipes;
             DELETE FROM UserFavorites;
