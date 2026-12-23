@@ -2,7 +2,8 @@
 # One-time setup of Microsoft Graph for the dev tenant: role changes and account deletion (docs/auth/authentication-strategy.md).
 #
 # Creates (or reuses) the app registration colorly-api-graph-dev, gives it the application permissions
-# AppRoleAssignment.ReadWrite.All and User.ReadWrite.All with admin consent, adds a client secret, and stores
+# AppRoleAssignment.ReadWrite.All, User.ReadWrite.All and Application.Read.All (read-only; Graph refuses to list who
+# holds the Admin role without it) with admin consent, adds a client secret, and stores
 # Graph:TenantId, Graph:ClientId, Graph:ClientSecret, Graph:ApiServicePrincipalId and Graph:AdminAppRoleId in the API's
 # user secrets. The secret is never printed and never written anywhere else.
 #
@@ -35,17 +36,24 @@ graph_sp=$(graph --url "$url/servicePrincipals" --uri-parameters "\$filter=appId
 role_id() { graph --url "$url/servicePrincipals/$graph_sp" --query "appRoles[?value=='$1'].id | [0]" -o tsv; }
 assignments=$(role_id AppRoleAssignment.ReadWrite.All)
 users=$(role_id User.ReadWrite.All)
-[ -n "$assignments" ] && [ -n "$users" ] || { echo "Could not read Microsoft Graph's permissions in this tenant." >&2; exit 1; }
+app_read=$(role_id Application.Read.All)
+[ -n "$assignments" ] && [ -n "$users" ] && [ -n "$app_read" ] || { echo "Could not read Microsoft Graph's permissions in this tenant." >&2; exit 1; }
 
 # The app registration and its service principal.
 app=$(graph --url "$url/applications" --uri-parameters "\$filter=displayName eq '$name'" --query "value[0]" -o json)
 if [ "$app" = "null" ] || [ -z "$app" ]; then
-    body=$(printf '{"displayName":"%s","signInAudience":"AzureADMyOrg","requiredResourceAccess":[{"resourceAppId":"%s","resourceAccess":[{"id":"%s","type":"Role"},{"id":"%s","type":"Role"}]}]}' \
-        "$name" "$graph_app_id" "$assignments" "$users")
+    body=$(printf '{"displayName":"%s","signInAudience":"AzureADMyOrg","requiredResourceAccess":[{"resourceAppId":"%s","resourceAccess":[{"id":"%s","type":"Role"},{"id":"%s","type":"Role"},{"id":"%s","type":"Role"}]}]}' \
+        "$name" "$graph_app_id" "$assignments" "$users" "$app_read")
     app=$(graph --method post --url "$url/applications" --body "$body" -o json)
     echo "Created the app registration $name."
 fi
 app_object=$(jq -r .id <<<"$app")
+# A registration made before Application.Read.All was needed: list it among the requested permissions too.
+if ! jq -e --arg id "$app_read" '[.requiredResourceAccess[]?.resourceAccess[]?.id] | index($id)' <<<"$app" > /dev/null; then
+    access=$(jq -c --arg id "$app_read" --arg graph "$graph_app_id" \
+        '{requiredResourceAccess: ((.requiredResourceAccess // []) | map(if .resourceAppId == $graph then .resourceAccess += [{id: $id, type: "Role"}] else . end))}' <<<"$app")
+    graph --method patch --url "$url/applications/$app_object" --body "$access" -o none
+fi
 client=$(jq -r .appId <<<"$app")
 
 sp=$(graph --url "$url/servicePrincipals" --uri-parameters "\$filter=appId eq '$client'" --query "value[0].id" -o tsv)
@@ -54,14 +62,14 @@ if [ -z "$sp" ]; then
 fi
 
 # Admin consent for an application permission is an app role assignment from the app to Microsoft Graph.
-for role in "$assignments" "$users"; do
+for role in "$assignments" "$users" "$app_read"; do
     has=$(graph --url "$url/servicePrincipals/$sp/appRoleAssignments" --query "length(value[?appRoleId=='$role'])" -o tsv)
     if [ "$has" = "0" ]; then
         graph --method post --url "$url/servicePrincipals/$sp/appRoleAssignments" \
             --body "{\"principalId\":\"$sp\",\"resourceId\":\"$graph_sp\",\"appRoleId\":\"$role\"}" -o none
     fi
 done
-echo "Admin consent is granted for AppRoleAssignment.ReadWrite.All and User.ReadWrite.All."
+echo "Admin consent is granted for AppRoleAssignment.ReadWrite.All, User.ReadWrite.All and Application.Read.All."
 
 # The API's enterprise application and its Admin role, which role changes assign.
 api_sp=$(graph --url "$url/servicePrincipals" --uri-parameters "\$filter=appId eq '$api_client'" --query "value[0].id" -o tsv)
