@@ -1,9 +1,9 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using Colorly.Api.Common.Hosting;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Messaging;
-using Colorly.Api.Common.Ocr;
 using Colorly.Api.Common.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
@@ -63,16 +63,17 @@ public sealed class ManagedIdentitySetupTests
     [InlineData(null, null, false)]
     [InlineData("http://localhost:8081/msi/token", null, true)]
     [InlineData(null, "app-colorly-api-dev-mxc-001", true)]
-    public void DocumentIntelligence_detects_azure_hosting(string? identityEndpoint, string? siteName, bool expected)
+    public void Azure_hosting_is_read_from_what_App_Service_sets(string? identityEndpoint, string? siteName, bool expected)
     {
-        var actual = DocumentIntelligenceTextReader.IsHostedInAzure(name => name switch
-        {
-            "IDENTITY_ENDPOINT" => identityEndpoint,
-            "WEBSITE_SITE_NAME" => siteName,
-            _ => null,
-        });
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["IDENTITY_ENDPOINT"] = identityEndpoint,
+                ["WEBSITE_SITE_NAME"] = siteName,
+            })
+            .Build();
 
-        Assert.Equal(expected, actual);
+        Assert.Equal(expected, configuration.IsHostedInAzure());
     }
 
     [Fact]

@@ -23,6 +23,7 @@ Chosen over the two alternatives considered (Keycloak self-hosted, Auth0):
 A browser test cannot use the Microsoft-hosted sign-in page (it asks for a real account, a code by email, and Microsoft may block automated sign-in). So the API has a second way in that exists only on a developer's machine:
 
 - Set `E2E:SigningKey` (environment variable `E2E__SigningKey`, or User Secrets; at least 32 characters; never committed). The same key is given to the web app.
+- On Azure the key stops the API from starting, whatever the environment name: whoever holds it can sign in as anyone.
 - With the key set **and the environment Development**, the API accepts tokens signed with that key (HS256, issuer `colorly-e2e`) instead of Entra tokens. A token needs the claims a real one has: `oid` (the user), `scp` = `access_as_user`, and `roles` = `Admin` for an Admin. Everything after the token (user row creation, the Admin policy, blocked users) runs for real.
 - In any other environment the key is ignored, and a key shorter than 32 characters stops the API from starting. The test project has tests for both.
 - While the key is set the API does not accept Entra tokens, so unset it to sign in with a real account.

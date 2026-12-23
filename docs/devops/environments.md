@@ -9,7 +9,7 @@ Decision: the application, front end and back end, has exactly **two environment
 | Purpose | Day-to-day development (from a laptop) **and** the shared, deployed pre-production environment. It is where automatic deploys land, where manual QA happens | Real users |
 | Where the API runs | Locally (Aspire) *or* the deployed Azure App Service `colorly-api-dev` | Azure App Service `colorly-api-prod` |
 | Where the web app runs | `npm run dev` locally, and Azure App Service `colorly-web-dev` at `https://dev.<domain>` | Azure App Service `colorly-web-prod` at `https://www.<domain>`, deployed only by the pipeline after Admin approval |
-| `ASPNETCORE_ENVIRONMENT` | `Development` (local **and** the deployed dev App Service) | `Production` |
+| `ASPNETCORE_ENVIRONMENT` | `Development` on a laptop; `Production` on the deployed dev App Service | `Production` |
 | Terraform folder / state | `infra/terraform/environments/dev` | `infra/terraform/environments/prod` |
 | Azure DevOps environment | `dev`: automatic deploys | `prod`: **manual approval** |
 | Key Vault | `colorly-kv-dev` | `colorly-kv-prod` |
@@ -23,13 +23,13 @@ Decision: the application, front end and back end, has exactly **two environment
 
 | Tool | Development | Production |
 |---|---|---|
-| ASP.NET Core | `Development` | `Production` |
+| ASP.NET Core | `Development` (laptop), `Production` (deployed) | `Production` |
 | Terraform / Azure DevOps / Key Vault suffix | `dev` | `prod` |
 | Hostnames (GoDaddy DNS) | `dev.<domain>`, `api-dev.<domain>` | `www.<domain>`, `api.<domain>` (see [hosting-and-domain.md](hosting-and-domain.md)) |
 | Flyway target | `SQL_CONNECTION_STRING_DEV` | `SQL_CONNECTION_STRING_PROD` |
 | `NEXT_PUBLIC_API_URL` | Baked in at build time: `https://api-dev.<domain>` | Baked in at build time: `https://api.<domain>` (the web app is built once per environment from the same commit) |
 
-Because the deployed dev App Service runs as `Development`, code gated on `IsDevelopment()` also runs there. That is acceptable (it only affects things like the OpenAPI/Scalar UI), but the **developer exception page must never be enabled**: the app already uses `GlobalExceptionHandler` in every environment. Do not add environment-specific branches that change behavior in ways the `Production` build wouldn't have (see [../architecture/backend-architecture.md](../architecture/backend-architecture.md)). Build once, deploy the same artifact to both.
+**Everything deployed runs in Production mode.** It is .NET's default, so a missing setting is the safe one. Only a laptop and the build agent run as `Development`, and only there do these exist: the OpenAPI and Scalar pages, `http://localhost:3000` in CORS, the test sign-in and the test-data purge. On Azure the test sign-in key (`E2E:SigningKey`, or `E2E_SIGNING_KEY` in the web app) stops the app from starting. Build once, deploy the same artifact to both.
 
 ## Pipeline flow with two environments
 

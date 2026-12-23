@@ -22,6 +22,11 @@ variable "plan_id" {
   description = "Resource id of the App Service plan."
 }
 
+variable "database_id" {
+  type        = string
+  description = "Resource id of the SQL database."
+}
+
 variable "tags" {
   type    = map(string)
   default = {}

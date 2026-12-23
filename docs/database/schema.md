@@ -952,6 +952,10 @@ Every removal a user or Admin can trigger in this app, and how it's actually imp
 
 **GDPR and soft-deleted recipe text** *(open item)*: erasure soft-deletes the user's recipes, so their names and descriptions remain in the table. Nobody else can see them, and `UserId` points at an anonymized row, but free-text recipe content could itself contain personal data. Decide before launch whether erasure should also blank `Name`/`Description` or hard-delete the recipes (the soft-delete rule exists for recoverability, which an erasure request explicitly doesn't want).
 
+### Admin audit log
+
+`AdminAuditLog` (V15) has one row per Admin request that changes something: `OccurredAt`, `UserId`, `Action` (the route's name), `Path`, `StatusCode`. It has no foreign key to `Users`, so a record outlives the account. `sp_RecordAdminAction` adds a row and deletes up to 100 older than a year; `sp_ListAdminActions` pages them. See [admin.md](../workflows/admin.md#who-changed-what).
+
 ### Suspending a user
 
 ```sql

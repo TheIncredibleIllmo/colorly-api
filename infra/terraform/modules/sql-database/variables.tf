@@ -43,6 +43,18 @@ variable "backup_retention_days" {
   description = "Point-in-time restore window: 7 in dev, 35 in prod."
 }
 
+variable "allowed_ip_addresses" {
+  type        = list(string)
+  default     = []
+  description = "The only addresses that may reach the server: the apps' own."
+}
+
+variable "allow_azure_services" {
+  type        = bool
+  default     = false
+  description = "Lets any service in Azure, of any customer, reach the server's login."
+}
+
 variable "tags" {
   type    = map(string)
   default = {}

@@ -1,5 +1,6 @@
 using System.Reflection;
 using Asp.Versioning;
+using Colorly.Api.Common.Auditing;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Resilience;
 
@@ -20,6 +21,7 @@ public static class EndpointExtensions
 
         var admin = api.MapGroup("")
             .RequireAuthorization(AuthPolicies.Admin)
+            .AddEndpointFilter<AdminAuditFilter>()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
             .ProducesProblem(StatusCodes.Status403Forbidden);
 

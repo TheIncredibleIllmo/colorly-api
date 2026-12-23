@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using System.Text;
+using Colorly.Api.Common.Hosting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.Identity.Web;
@@ -53,10 +54,16 @@ public static class AuthSetup
     /// <summary>
     /// Whether this run accepts tokens signed with the end-to-end test key (in addition to Entra when configured).
     /// Development only, and only when the key is set (an environment variable, Key Vault, or User Secrets; never
-    /// committed), so production can never turn it on.
+    /// committed). On Azure the key stops the API from starting: whoever holds it can sign in as anyone, Admin included.
     /// </summary>
-    public static bool UsesE2ESignIn(this WebApplicationBuilder builder) =>
-        builder.Environment.IsDevelopment() && !string.IsNullOrEmpty(builder.Configuration[E2EKeySetting]);
+    public static bool UsesE2ESignIn(this WebApplicationBuilder builder)
+    {
+        if (string.IsNullOrEmpty(builder.Configuration[E2EKeySetting]))
+            return false;
+        if (builder.Configuration.IsHostedInAzure())
+            throw new InvalidOperationException($"{E2EKeySetting} is set on an Azure host. The test sign-in is for a laptop or a build agent only: remove the setting.");
+        return builder.Environment.IsDevelopment();
+    }
 
     /// <summary>
     /// Peeks at the unvalidated JWT issuer so a dual-mode Development host (real Entra web app + E2E web app sharing one

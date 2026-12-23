@@ -5,7 +5,6 @@ sql_location             = "southcentralus"
 app_service_sku          = "B2"
 budget_amount            = 40
 enable_secret_references = true
-enable_e2e_web           = true
 domain_name              = "colorly.dev"
 enable_custom_domains    = true
 entra_subdomain          = "colorlydev"

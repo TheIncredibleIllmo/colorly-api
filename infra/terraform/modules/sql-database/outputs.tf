@@ -14,3 +14,7 @@ output "database_name" {
 output "connection_string" {
   value = "Server=tcp:${azurerm_mssql_server.this.fully_qualified_domain_name},1433;Database=${azurerm_mssql_database.this.name};Authentication=Active Directory Default;Encrypt=True;"
 }
+
+output "database_id" {
+  value = azurerm_mssql_database.this.id
+}

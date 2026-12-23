@@ -1,0 +1,26 @@
+# One grouped pull request a month per kind, so updates do not flood the single pipeline agent.
+# Security fixes do not wait for this schedule: GitHub opens them as soon as they are known.
+version: 2
+updates:
+  - package-ecosystem: nuget
+    directory: /
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 2
+    groups:
+      nuget:
+        patterns: ["*"]
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: terraform
+    directory: /infra/terraform/environments/dev
+    schedule: { interval: monthly }
+    open-pull-requests-limit: 1
+    groups:
+      terraform:
+        patterns: ["*"]

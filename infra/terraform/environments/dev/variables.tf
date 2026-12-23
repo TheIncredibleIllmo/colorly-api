@@ -110,10 +110,10 @@ variable "enable_secret_references" {
   description = "Turn on once the secrets exist in Key Vault: the apps' settings then point at them."
 }
 
-variable "enable_e2e_web" {
+variable "sql_allow_azure_services" {
   type        = bool
   default     = false
-  description = "A second web app that signs people in with the test key, for the browser tests (docs: Next steps, step 6)."
+  description = "true lets any Azure customer's service reach the SQL server's login. Only for the first apply of a new environment, when the apps' addresses are not known yet."
 }
 
 variable "alert_emails" {

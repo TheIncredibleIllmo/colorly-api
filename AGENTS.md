@@ -42,4 +42,6 @@ dotnet run --project Colorly.AppHost    # SQL Server, Flyway, Service Bus and st
 - Every new validator and every pure helper gets a unit test in `tests/Colorly.Api.Tests`; every new route gets an integration test.
 - No unused `using` directives (build warning IDE0005). The `.agents/` folder mirrors `.claude/` (rules, skills, and hooks) for this repo.
 - Claude and Antigravity share the work: who does what, branches and the task board are in [docs/workflows/agent-orchestration.md](docs/workflows/agent-orchestration.md).
+- Everything deployed runs in .NET's Production mode; Development is a laptop or the build agent only. Never put the test sign-in key on Azure: the apps refuse to start with it.
+- A new list a person can add to needs a maximum (`Common/Limits/PersonalLimits.cs`) and a line in `sp_EraseUser`, `sp_PurgeE2EData` and `scripts/purge-e2e-data.sh`.
 - Flow `CancellationToken` from the endpoint; use `TimeProvider`, not `DateTime.UtcNow`.

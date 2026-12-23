@@ -87,3 +87,9 @@ sequenceDiagram
 ```
 
 A new role applies when the user's token is next issued. A suspended user is no longer valid: the API answers `403` to everything they send, starting with their next request. Their data is kept, so `POST /api/v1/admin/users/{id}/restore` lets them back in with everything they had. An account its owner erased (`isErased` in the user list, `Users.ErasedAt`) cannot be restored: its personal data is gone. `sp_UpsertUser` reports who is blocked.
+
+## Who changed what
+
+Every Admin request that changes something is recorded in `AdminAuditLog`: who, which action, on which address, the result and when. `AdminAuditFilter` does it for all `IAdminEndpoint` routes, so a new route is covered without extra code. Reads are not recorded, and neither are bodies or search texts, because they can hold personal data. Refused requests from someone who is not an Admin are not here; they are in Application Insights.
+
+`GET /api/v1/admin/actions?skip=&take=` lists them, newest first. Rows older than a year are deleted as new ones arrive.

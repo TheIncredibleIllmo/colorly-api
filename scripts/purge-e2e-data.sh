@@ -75,6 +75,7 @@ BEGIN
   DELETE FROM dbo.PaintPackages WHERE PaintId IN (SELECT Id FROM #Paints);
   DELETE FROM dbo.Paints WHERE Id IN (SELECT Id FROM #Paints);
   DELETE FROM dbo.Brands WHERE Id IN (SELECT Id FROM #Brands);
+  DELETE FROM dbo.AdminAuditLog WHERE UserId IN (SELECT Id FROM #Users);
   DELETE FROM dbo.Users WHERE Id IN (SELECT Id FROM #Users);
   COMMIT TRANSACTION;
   SELECT N'deleted' AS [result];

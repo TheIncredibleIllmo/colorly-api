@@ -16,6 +16,7 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
         // Order follows the foreign keys. Brands is seeded reference data (V4): it is put back as seeded, and brands a
         // test added are removed.
         await Admin.ExecuteAsync("""
+            DELETE FROM AdminAuditLog;
             DELETE FROM CatalogImportChanges;
             DELETE FROM CatalogImportRows;
             DELETE FROM CatalogImports;
