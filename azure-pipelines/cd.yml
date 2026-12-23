@@ -13,6 +13,12 @@ trigger:
       - .agents/**
 pr: none
 
+parameters:
+  - name: runE2E
+    displayName: Run Playwright E2E before deploying (disable only to break a cross-repo deadlock)
+    type: boolean
+    default: true
+
 resources:
   repositories:
     - repository: web
@@ -69,7 +75,8 @@ stages:
               restoreKeys: 'nuget | "$(Agent.OS)"'
               path: $(NUGET_PACKAGES)
 
-          - template: azure-pipelines/templates/local-e2e.yml@e2e
+          - ${{ if eq(parameters.runE2E, true) }}:
+              - template: azure-pipelines/templates/local-e2e.yml@e2e
 
           - script: |
               set -euo pipefail

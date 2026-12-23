@@ -33,6 +33,8 @@ Each repo's `ci` pipeline mirrors the local commands in `scripts/test.sh` and `s
 
 They are the last safeguard before anything is deployed. Both CD pipelines start the whole app on the build agent (SQL Server, Flyway, Service Bus and storage emulators, Meilisearch, API, Functions, and the web app built as App Service runs it), run Playwright against the commit being released, and publish the deployable packages only if it passes. The steps are one template, `azure-pipelines/templates/local-e2e.yml` in [colorly-e2e](https://github.com/TheIncredibleIllmo/colorly-e2e). No Azure resource and no secret is involved: the sign-in key is made up for each run. The deploy stage runs only from `main`, so a CD pipeline started on a branch tests and stops.
 
+Because the tests run against the commit being built locally on the agent (not against the already-deployed `dev` app), merging a new feature does not fail for lack of a prior deploy. To keep cross-repo changes green across `colorly-api`, `colorly-web`, and `colorly-e2e`, merge additive changes in that order (`api` → `web` → `e2e`). If a coordinated breaking change ever deadlocks between repos, both CD pipelines expose a manual runtime parameter (`runE2E`, default `true`) that can be unchecked on a one-off manual run to unblock the first repo before merging the companion repo with full E2E enabled.
+
 ## API CD stages
 
 ```

@@ -66,6 +66,12 @@ variable "entra_api_scope" {
   default = "api://colorly-api/access_as_user"
 }
 
+variable "entra_subdomain" {
+  type        = string
+  default     = null
+  description = "Entra External ID tenant subdomain (e.g. colorlydev) or custom URL domain (e.g. sso.colorly.dev) for the browser-visible authorize URL."
+}
+
 variable "domain_name" {
   type        = string
   default     = null
