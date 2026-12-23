@@ -73,9 +73,19 @@ flowchart LR
 
 The browser tests leave test users, brands, paints, imports and recipes in dev. The purge (`POST /admin/e2e/purge`) only runs after a passing run. On 2026-12-23 it was run by hand: 72 users, 6 brands, 58 paints, 2 imports and 12 recipes were removed. It only matches test markers (ids starting `e2e-`, `painter-` or `other-`, brands named `E2E Brand`).
 
+## How Claude runs Antigravity
+
+Claude can start Antigravity itself with its command-line print mode, so nobody has to paste prompts. Each job gets its own worktree and branch, runs in the background, and ends with a reply that Claude reads before anything is committed.
+
+1. `git worktree add -b agy/<topic> ../<repo>-wt-<topic> origin/main`, then link `node_modules` for quick tests. For a real production build run `npm ci` in the worktree, because Next.js will not build through a link.
+2. Write the prompt to a file (task, files, rules, "do not commit, push or open pull requests", "run lint, types and tests").
+3. Run `agy --print "$(cat prompt.txt)" --settings allow.json --mode accept-edits --add-dir <worktree> --output-format stream-json` from the worktree, in the background. `allow.json` is session-only and lists program-level rules such as `command(npm run)`, `command(npx tsc)`, `command(git status)`, `command(git diff)`, `command(grep)`, `command(ls)`. Never `--dangerously-skip-permissions`; never allow `git commit`, `git push` or `gh`.
+4. Headless mode ends the whole run at the first command that is not allowed, and it cannot answer a prompt. So: tell it to use single plain commands (no `;`, `&&`, pipes), allow read-only tools such as `which` and `git show`, and add `--add-dir` for every folder it must read (the linked `node_modules`, the API repo).
+5. When it ends, Claude reads the reply, runs lint, types, tests and the build itself, reads the diff, then commits, pushes and opens the pull request with auto-merge. Pull requests say "Written by Antigravity, reviewed by Claude".
+
 ## Prompts to give Antigravity
 
-Antigravity only acts when it is asked, so paste one of these into it. Each one tells it to work in its own worktree on an `agy/` branch and open a pull request.
+These are the briefs Claude gives Antigravity (see above). Eduardo can also paste one into Antigravity by hand. Each one works in its own worktree on an `agy/` branch.
 
 1. **Pagination (task 16b).** "In colorly-web, make every Admin list use one shared pagination component like the Users tab: Previous, 'Page X of N', Next. Users gets its total from `GET /api/v1/admin/users/count?q=` (returns `{ total }`); Paints already return `Total`. Replace 'Load more' on the Paints tab. Tell me if Brands or Imports lists need a count too; do not change the API. Add the text to `messages/en.json` and `es.json`, add Vitest tests, work in a new worktree on branch `agy/admin-pagination`, and open one pull request with auto-merge on."
 2. **Delete-account test (task 15).** "In colorly-e2e, the desktop test 'deleting the account needs the word DELETE, then signs the person out' fails on dev: the page stays on /en/account for 15 s. The API call takes 50 to 70 ms, so the wait is in the web app's sign-out and redirect on a cold server. Warm up the web app before the test, wait for the sign-out response, and check the URL with a 30 s limit. If it is still slow, report what /en/explore does on a cold server. Branch `agy/delete-account-test`, one pull request, auto-merge on."
