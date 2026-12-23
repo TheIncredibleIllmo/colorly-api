@@ -25,7 +25,6 @@ locals {
   api_name     = "app-${local.workload}-api-${local.environment}-${local.region_code}-${local.instance}"
   web_name     = "app-${local.workload}-web-${local.environment}-${local.region_code}-${local.instance}"
   landing_name = "app-${local.workload}-landing-${local.environment}-${local.region_code}-${local.instance}"
-  e2e_web_name = "app-${local.workload}-e2e-${local.environment}-${local.region_code}-${local.instance}"
   func_name    = "func-${local.workload}-${local.environment}-${local.region_code}-${local.instance}"
   sql_name     = "sql-${local.workload}-${local.environment}-${local.sql_region}-${local.instance}"
   sqldb_name   = "sqldb-${local.workload}-${local.environment}-${local.instance}"
@@ -39,7 +38,6 @@ locals {
 
   web_default_url     = "https://${local.web_name}.azurewebsites.net"
   landing_default_url = "https://${local.landing_name}.azurewebsites.net"
-  e2e_web_default_url = "https://${local.e2e_web_name}.azurewebsites.net"
   web_custom_url      = var.domain_name != null && var.enable_custom_domains ? "https://${var.web_hostname_label}.${var.domain_name}" : null
   landing_custom_url  = var.domain_name != null && var.enable_custom_domains ? "https://${var.landing_hostname_label}.${var.domain_name}" : null
 
@@ -49,7 +47,6 @@ locals {
   cors_origins = concat(
     [local.web_default_url],
     local.web_custom_url == null ? [] : [local.web_custom_url],
-    var.enable_e2e_web ? [local.e2e_web_default_url] : [],
     var.extra_cors_origins,
   )
 
@@ -61,15 +58,13 @@ locals {
     "Graph__ClientSecret"          = "graph-client-secret"
     "Graph__ApiServicePrincipalId" = "graph-api-service-principal-id"
     "Graph__AdminAppRoleId"        = "graph-admin-app-role-id"
-    "E2E_SIGNING_KEY"              = "e2e-signing-key"
-    "E2E__SigningKey"              = "e2e-signing-key"
   } : name => "@Microsoft.KeyVault(SecretUri=${module.key_vault.vault_uri}secrets/${secret}/)" }
 
   # ---- App settings. Secrets are Key Vault references; nothing secret is written here.
   api_settings = merge(
     {
-      # docs/devops/environments.md: the deployed dev API runs as Development.
-      ASPNETCORE_ENVIRONMENT                = "Development"
+      # Everything deployed runs in .NET's Production mode; Development is for a laptop (docs/devops/environments.md).
+      ASPNETCORE_ENVIRONMENT                = "Production"
       APPLICATIONINSIGHTS_CONNECTION_STRING = module.monitor.connection_string
       "ConnectionStrings__ColorlyDb"        = module.sql.connection_string
       "ConnectionStrings__servicebus"       = module.service_bus.fully_qualified_namespace
@@ -85,7 +80,6 @@ locals {
       for name in ["Graph__TenantId", "Graph__ClientId", "Graph__ClientSecret", "Graph__ApiServicePrincipalId", "Graph__AdminAppRoleId"] :
       name => local.kv_ref[name]
     } : {},
-    var.enable_e2e_web && var.enable_secret_references ? { "E2E__SigningKey" = local.kv_ref["E2E__SigningKey"] } : {},
   )
 
   web_settings = merge(
@@ -104,24 +98,6 @@ locals {
     var.enable_secret_references ? {
       AUTH_SECRET         = local.kv_ref["AUTH_SECRET"]
       ENTRA_CLIENT_SECRET = local.kv_ref["ENTRA_CLIENT_SECRET"]
-    } : {},
-  )
-
-  # The browser-test web app: no Entra, the test sign-in key instead (the web app refuses both together).
-  e2e_web_settings = merge(
-    {
-      APPLICATIONINSIGHTS_CONNECTION_STRING = module.monitor.connection_string
-      AUTH_URL                              = local.e2e_web_default_url
-      AUTH_TRUST_HOST                       = "true"
-      ENTRA_TENANT_ID                       = ""
-      ENTRA_CLIENT_ID                       = ""
-      ENTRA_CLIENT_SECRET                   = ""
-      ENTRA_API_SCOPE                       = ""
-      HOSTNAME                              = "0.0.0.0"
-    },
-    var.enable_secret_references ? {
-      AUTH_SECRET     = local.kv_ref["AUTH_SECRET"]
-      E2E_SIGNING_KEY = local.kv_ref["E2E_SIGNING_KEY"]
     } : {},
   )
 
@@ -164,7 +140,10 @@ module "sql" {
   resource_group_name = local.rg
   admin_login         = var.sql_admin_login
   admin_object_id     = var.sql_admin_object_id
-  tags                = local.tags
+  # The API and the Functions app are on one plan, so they leave from the same addresses.
+  allowed_ip_addresses = var.sql_allow_azure_services ? [] : module.api.possible_outbound_ip_addresses
+  allow_azure_services = var.sql_allow_azure_services
+  tags                 = local.tags
 }
 
 module "service_bus" {
@@ -216,17 +195,6 @@ module "landing" {
   tags                = local.tags
 }
 
-module "web_e2e" {
-  count               = var.enable_e2e_web ? 1 : 0
-  source              = "../../modules/web-app"
-  name                = local.e2e_web_name
-  location            = var.location
-  resource_group_name = local.rg
-  service_plan_id     = module.api.plan_id
-  app_settings        = local.e2e_web_settings
-  tags                = local.tags
-}
-
 module "functions" {
   source               = "../../modules/functions"
   name                 = local.func_name
@@ -241,23 +209,18 @@ module "functions" {
 # ---------------------------------------------------------------- access (managed identities, no keys)
 
 locals {
-  role_assignments = merge(
-    {
-      "deployer-kv-officer"       = { scope = module.key_vault.id, role = "Key Vault Secrets Officer", principal = data.azurerm_client_config.current.object_id, type = "User" }
-      "api-kv"                    = { scope = module.key_vault.id, role = "Key Vault Secrets User", principal = module.api.api_principal_id, type = "ServicePrincipal" }
-      "web-kv"                    = { scope = module.key_vault.id, role = "Key Vault Secrets User", principal = module.web.principal_id, type = "ServicePrincipal" }
-      "functions-kv"              = { scope = module.key_vault.id, role = "Key Vault Secrets User", principal = module.functions.principal_id, type = "ServicePrincipal" }
-      "api-avatars"               = { scope = module.avatar_storage.id, role = "Storage Blob Data Contributor", principal = module.api.api_principal_id, type = "ServicePrincipal" }
-      "functions-avatars"         = { scope = module.avatar_storage.id, role = "Storage Blob Data Contributor", principal = module.functions.principal_id, type = "ServicePrincipal" }
-      "api-servicebus-sender"     = { scope = module.service_bus.id, role = "Azure Service Bus Data Sender", principal = module.api.api_principal_id, type = "ServicePrincipal" }
-      "api-servicebus-receiver"   = { scope = module.service_bus.id, role = "Azure Service Bus Data Receiver", principal = module.api.api_principal_id, type = "ServicePrincipal" }
-      "functions-servicebus"      = { scope = module.service_bus.id, role = "Azure Service Bus Data Receiver", principal = module.functions.principal_id, type = "ServicePrincipal" }
-      "api-document-intelligence" = { scope = data.azurerm_cognitive_account.document_intelligence.id, role = "Cognitive Services User", principal = module.api.api_principal_id, type = "ServicePrincipal" }
-    },
-    var.enable_e2e_web ? {
-      "web-e2e-kv" = { scope = module.key_vault.id, role = "Key Vault Secrets User", principal = module.web_e2e[0].principal_id, type = "ServicePrincipal" }
-    } : {},
-  )
+  role_assignments = {
+    "deployer-kv-officer"       = { scope = module.key_vault.id, role = "Key Vault Secrets Officer", principal = data.azurerm_client_config.current.object_id, type = "User" }
+    "api-kv"                    = { scope = module.key_vault.id, role = "Key Vault Secrets User", principal = module.api.api_principal_id, type = "ServicePrincipal" }
+    "web-kv"                    = { scope = module.key_vault.id, role = "Key Vault Secrets User", principal = module.web.principal_id, type = "ServicePrincipal" }
+    "functions-kv"              = { scope = module.key_vault.id, role = "Key Vault Secrets User", principal = module.functions.principal_id, type = "ServicePrincipal" }
+    "api-avatars"               = { scope = module.avatar_storage.id, role = "Storage Blob Data Contributor", principal = module.api.api_principal_id, type = "ServicePrincipal" }
+    "functions-avatars"         = { scope = module.avatar_storage.id, role = "Storage Blob Data Contributor", principal = module.functions.principal_id, type = "ServicePrincipal" }
+    "api-servicebus-sender"     = { scope = module.service_bus.id, role = "Azure Service Bus Data Sender", principal = module.api.api_principal_id, type = "ServicePrincipal" }
+    "api-servicebus-receiver"   = { scope = module.service_bus.id, role = "Azure Service Bus Data Receiver", principal = module.api.api_principal_id, type = "ServicePrincipal" }
+    "functions-servicebus"      = { scope = module.service_bus.id, role = "Azure Service Bus Data Receiver", principal = module.functions.principal_id, type = "ServicePrincipal" }
+    "api-document-intelligence" = { scope = data.azurerm_cognitive_account.document_intelligence.id, role = "Cognitive Services User", principal = module.api.api_principal_id, type = "ServicePrincipal" }
+  }
 }
 
 resource "azurerm_role_assignment" "this" {
@@ -339,5 +302,6 @@ module "alerts" {
   emails              = var.alert_emails
   api_id              = module.api.api_id
   plan_id             = module.api.plan_id
+  database_id         = module.sql.database_id
   tags                = local.tags
 }

@@ -1,118 +1,29 @@
-# Rate Limiting & CORS
+# Rate limiting and CORS
 
-Both mechanisms were already named — [api-gateway.md](api-gateway.md) states they're handled "directly in the API via ASP.NET Core middleware," part of the reasoning for not adopting a gateway — but neither had an actual policy documented. This fills in both, since they're two lines of the same `Program.cs` setup, not two separate concerns worth splitting into different files.
+Both are ASP.NET Core middleware inside the API, so no gateway is needed ([api-gateway.md](api-gateway.md)).
 
-## Rate limiting: `Microsoft.AspNetCore.RateLimiting`
+## Rate limiting
 
-Built into ASP.NET Core since .NET 7 — no third-party package, no Azure API Management (already ruled out in [api-gateway.md](api-gateway.md)). Partitioned by IP for anonymous requests, by user ID for authenticated ones, so one painter hammering the API doesn't also throttle every anonymous visitor sharing a NAT'd IP:
+Code: `Common/RateLimiting/RateLimitSetup.cs`. Every limit is a sliding window. Over the limit, the answer is `429` with `Retry-After: 15`.
 
-```csharp
-// Program.cs
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-
-    string PartitionKey(HttpContext context) =>
-        context.User.Identity?.IsAuthenticated == true
-            ? context.User.FindFirst("oid")!.Value
-            : context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-
-    options.AddPolicy("default", context =>
-        RateLimitPartition.GetSlidingWindowLimiter(PartitionKey(context), _ => new SlidingWindowRateLimiterOptions
-        {
-            PermitLimit = 100,
-            Window = TimeSpan.FromMinutes(1),
-            SegmentsPerWindow = 4,   // smooths the window instead of a hard reset every 60s
-        }));
-
-    // Stricter: MatchColor is the most compute-heavy endpoint (a stored-procedure ΔE scan
-    // against 500+ paints per call, see database/schema.md) — a tighter limit specifically
-    // here protects it from being the first thing that falls over under abuse.
-    options.AddPolicy("match-color", context =>
-        RateLimitPartition.GetSlidingWindowLimiter(
-            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-            factory: _ => new SlidingWindowRateLimiterOptions
-            {
-                PermitLimit = 20,
-                Window = TimeSpan.FromMinutes(1),
-                SegmentsPerWindow = 4,
-            }));
-
-    // Avatar upload does real work per call (ImageSharp resize into two variants, two Blob Storage
-    // writes — see user-avatar-storage.md) and accepts a multipart file up to 5MB; a low limit bounds
-    // both the compute cost and the storage churn from someone re-uploading in a tight loop.
-    // Paint identification sends one photo per call to Azure AI Document Intelligence (billed per
-    // page) — see existences.md. Barcode lookups don't use this policy: they're decoded on the phone
-    // and are a cheap indexed query, so "default" covers them.
-    options.AddPolicy("identify-paint", context =>
-        RateLimitPartition.GetSlidingWindowLimiter(PartitionKey(context), _ => new SlidingWindowRateLimiterOptions
-        {
-            PermitLimit = 10,
-            Window = TimeSpan.FromMinutes(1),
-            SegmentsPerWindow = 4,
-        }));
-
-    options.AddPolicy("avatar-upload", context =>
-        RateLimitPartition.GetSlidingWindowLimiter(PartitionKey(context), _ => new SlidingWindowRateLimiterOptions
-        {
-            PermitLimit = 5,
-            Window = TimeSpan.FromMinutes(1),
-            SegmentsPerWindow = 4,
-        }));
-
-    // The search reindex endpoint (search-strategy.md) rebuilds the entire Meilisearch paints
-    // index from scratch — a full catalog scan, not a per-item write. This is a break-glass admin
-    // recovery tool, not something that should ever legitimately fire more than a couple of times
-    // an hour, so the limit is deliberately closer to "prevent double-clicks" than "prevent abuse."
-    options.AddPolicy("reindex", context =>
-        RateLimitPartition.GetSlidingWindowLimiter(PartitionKey(context), _ => new SlidingWindowRateLimiterOptions
-        {
-            PermitLimit = 1,
-            Window = TimeSpan.FromMinutes(5),
-            SegmentsPerWindow = 1,
-        }));
-
-    // Admin endpoints generally: a higher ceiling than "default," not an exemption — Admin is
-    // still a bearer token that can be leaked or misused, so it gets more headroom for legitimate
-    // bulk moderation/catalog work, not a bypass. Partitioned by user only (never IP): Admin
-    // actions are always authenticated, so there's no anonymous case to also cover here.
-    options.AddPolicy("admin", context =>
-        RateLimitPartition.GetSlidingWindowLimiter(
-            partitionKey: context.User.FindFirst("oid")!.Value,
-            factory: _ => new SlidingWindowRateLimiterOptions
-            {
-                PermitLimit = 300,
-                Window = TimeSpan.FromMinutes(1),
-                SegmentsPerWindow = 4,
-            }));
-});
-```
-
-`"default"` is attached once, directly on the versioned route group itself (`EndpointExtensions.MapEndpoints()`, see [backend-architecture.md](backend-architecture.md#api-versioning-url-segment-via-aspversioninghttp)) via `.RequireRateLimiting("default")` — every route inherits it automatically, and a slice only needs its own `.RequireRateLimiting(...)` call when a *different* policy applies.
-
-```csharp
-// Individual slices override the group's "default" where a stricter (or admin) policy applies —
-// each still maps a route relative to the group, per backend-architecture.md.
-app.MapPost("/paints/match-color", ...).RequireRateLimiting("match-color");
-app.MapPost("/users/me/avatar", ...).RequireRateLimiting("avatar-upload");
-app.MapPost("/paints/identify", ...).RequireRateLimiting("identify-paint");
-app.MapPost("/admin/search/reindex", ...).RequireRateLimiting("reindex");
-app.MapPatch("/admin/users/{id}/role", ...).RequireRateLimiting("admin");
-app.MapDelete("/admin/users/{id}", ...).RequireRateLimiting("admin");
-```
-
-| Policy | Limit | Partitioned by | Applies to |
+| Limit | Allows | Counted per | Applies to |
 |---|---|---|---|
-| `default` | 100/min | User (authenticated) or IP | Every route not listed below — the versioned group's own baseline |
-| `match-color` | 20/min | User when signed in, otherwise IP (built) | `POST /paints/match-color` |
-| `avatar-upload` | 5/min | User or IP | `POST /users/me/avatar` |
-| `identify-paint` | 10/min | User | `POST /paints/identify` (a billed OCR call per request) |
-| `reindex` | 1 per 5 min | User or IP | `POST /admin/search/reindex` |
-| `admin` | 300/min | User only | Every other `/admin/**` route (user and role management, paint catalog) |
+| General, signed in | 200 a minute | User | Every route together |
+| General, signed out | 120 a minute | Address | Every route together |
+| `match-color` | 20 a minute | User, or address when signed out | `POST /paints/match-color` (scans the catalog) |
+| `identify-paint` | 10 a minute | User | `POST /paints/identify` (one billed text reading per call) |
+| `avatar-upload` | 5 a minute | User | `POST /users/me/avatar` |
+| `reindex` | 1 every 5 minutes | User | `POST /admin/search/reindex` |
 
-Not every new endpoint from recent additions needs its own row — `GET /brands`, `GET`/`PUT`/`DELETE /users/me/favorite-paints`, `GET`/`PUT`/`DELETE /users/me/inventory`, `GET /paints/lookup`, `GET /recipes` (own list), `DELETE /recipes/{id}`, `PUT /recipes/{id}` are all read-or-cheap-write operations that the `default` policy already covers appropriately; a dedicated policy is reserved for routes with a real cost or abuse profile distinct from an ordinary CRUD call (a billed external call, a heavy compute/storage operation, or elevated-privilege access).
+- `/health` has no limit: Azure's own probes call it.
+- The general limits do not run in Development: a laptop and the browser tests send everything from one address. Change them with `RateLimits:UserPerMinute` and `RateLimits:VisitorPerMinute`.
+- **The visitor's address.** On App Service every connection comes from Azure's front end. The front end adds the real address as the last entry of `X-Forwarded-For`, and `AzureHosting.UseVisitorAddress` reads only that one, because a visitor can write the earlier ones. A firewall in front (Front Door, Cloudflare) adds one more hop: raise `ForwardLimit` then. An IPv6 visitor counts as their whole /64 network.
+- The limiter runs before the permission check, so refused calls count too.
+- The counters live in the API's memory. With more than one server, each would count on its own.
 
-`SlidingWindowRateLimiter` over the simpler `FixedWindowRateLimiter` specifically to avoid the fixed-window edge case (a burst right at the boundary between two windows effectively doubling the real limit) — sliding window costs a little more memory per partition, which is a non-issue at this project's scale.
+## Maximums per person
+
+A script with a valid account could still fill the database slowly, so each list has a maximum (`Common/Limits/PersonalLimits.cs`): 5,000 favorites, 5,000 Existences and 500 recipes. The stored procedures count and refuse; the API answers `409`. The whole catalog is about 2,000 paints, so nobody reaches them by using the app.
 
 ## CORS
 

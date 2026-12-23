@@ -43,13 +43,14 @@ public sealed class OpenApiTests
         AssertOperation(paths, "/api/v1/paints/{id}", "GetPaintDetail", ["200", "400", "404"]);
         AssertOperation(paths, "/api/v1/admin/paints/imports", "StartCatalogImport", ["202", "400", "401", "403"], method: "post");
         AssertOperation(paths, "/api/v1/admin/paints/imports/{id}", "GetCatalogImport", ["200", "400", "401", "403", "404"]);
+        AssertOperation(paths, "/api/v1/admin/actions", "ListAdminActions", ["200", "400", "401", "403"]);
         AssertOperation(paths, "/api/v1/users/me/favorite-paints", "ListFavoritePaints", ["200", "400", "401", "403"]);
-        AssertOperation(paths, "/api/v1/users/me/favorite-paints/{paintId}", "FavoritePaint", ["204", "400", "401", "403", "404"], method: "put");
+        AssertOperation(paths, "/api/v1/users/me/favorite-paints/{paintId}", "FavoritePaint", ["204", "400", "401", "403", "404", "409"], method: "put");
         AssertOperation(paths, "/api/v1/users/me/favorite-paints/{paintId}", "UnfavoritePaint", ["204", "400", "401", "403"], method: "delete");
         AssertOperation(paths, "/api/v1/users/me/inventory", "ListInventory", ["200", "400", "401", "403"]);
-        AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}", "AddToInventory", ["204", "400", "401", "403", "404"], method: "put");
+        AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}", "AddToInventory", ["204", "400", "401", "403", "404", "409"], method: "put");
         AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}", "RemoveFromInventory", ["204", "400", "401", "403"], method: "delete");
-        AssertOperation(paths, "/api/v1/recipes", "CreateRecipe", ["201", "400", "401", "403"], method: "post");
+        AssertOperation(paths, "/api/v1/recipes", "CreateRecipe", ["201", "400", "401", "403", "409"], method: "post");
         AssertOperation(paths, "/api/v1/recipes", "ListMyRecipes", ["200", "400", "401", "403"]);
         AssertOperation(paths, "/api/v1/recipes/{id}", "GetRecipe", ["200", "400", "401", "403", "404"]);
         AssertOperation(paths, "/api/v1/recipes/{id}", "UpdateRecipe", ["200", "400", "401", "403", "404"], method: "put");

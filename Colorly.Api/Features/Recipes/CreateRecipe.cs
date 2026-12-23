@@ -6,6 +6,7 @@ using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
+using Colorly.Api.Common.Limits;
 using Colorly.Api.Common.Results;
 using Dapper;
 using FluentValidation;
@@ -27,6 +28,7 @@ public static class CreateRecipeHandler
     {
         var parameters = command.ToParameters();
         parameters.Add("UserId", command.UserId);
+        parameters.Add("MaxRows", PersonalLimits.Recipes);
         parameters.Add("RecipeId", dbType: DbType.Int32, direction: ParameterDirection.Output);
 
         try
@@ -39,7 +41,10 @@ public static class CreateRecipeHandler
             return Result<RecipeDto>.Failure(RecipeData.UnknownPaintError);
         }
 
-        var recipe = await RecipeData.GetAsync(db, parameters.Get<int>("RecipeId"), command.UserId, isAdmin: false, ct);
+        if (parameters.Get<int?>("RecipeId") is not { } recipeId)
+            return Result<RecipeDto>.Failure(PersonalLimits.Reached("Recipes", PersonalLimits.Recipes));
+
+        var recipe = await RecipeData.GetAsync(db, recipeId, command.UserId, isAdmin: false, ct);
         return Result<RecipeDto>.Success(recipe!);
     }
 }
@@ -58,5 +63,6 @@ public sealed class CreateRecipeEndpoint : IUserEndpoint
             .WithTags("Recipes")
             .WithSummary("Create a recipe (private to you)")
             .Produces<RecipeDto>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesValidationProblem();
 }

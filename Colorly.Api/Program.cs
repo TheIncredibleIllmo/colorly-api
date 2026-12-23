@@ -7,6 +7,7 @@ using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Cors;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.ErrorHandling;
+using Colorly.Api.Common.Hosting;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Messaging;
 using Colorly.Api.Common.Ocr;
@@ -30,6 +31,7 @@ using Scalar.AspNetCore;
 EntraSqlAuthenticationProvider.Register();
 
 var builder = WebApplication.CreateBuilder(args);
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false); // do not name the server software
 
 // Logs, traces and metrics to the Aspire dashboard locally; see docs/observability/telemetry-strategy.md.
 builder.AddColorlyTelemetry(
@@ -92,7 +94,7 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
 builder.AddColorlyCors();
 builder.AddColorlyAuthentication();
-builder.Services.AddColorlyRateLimiting();
+builder.AddColorlyRateLimiting();
 builder.Services.AddCatalogCache(builder.Configuration); // see docs/architecture/caching-strategy.md
 var blobs = BlobStorage.CreateClient(builder.Configuration);
 builder.Services.AddAvatarStore(blobs);                  // profile photos, see docs/architecture/user-avatar-storage.md
@@ -106,7 +108,7 @@ builder.Services.AddFeatureManagement();
 // Reading a code from a photo needs a Document Intelligence resource. Without one the route answers 503.
 if (builder.Configuration[DocumentIntelligenceTextReader.EndpointSetting] is { Length: > 0 } ocrEndpoint)
 {
-    var credential = builder.Environment.IsDevelopment() && !DocumentIntelligenceTextReader.IsHostedInAzure()
+    var credential = builder.Environment.IsDevelopment() && !builder.Configuration.IsHostedInAzure()
         ? DocumentIntelligenceTextReader.LocalCredential()
         : null;
     builder.Services.AddSingleton(DocumentIntelligenceTextReader.CreateClient(ocrEndpoint, credential));
@@ -129,14 +131,16 @@ builder.Services.AddOpenApi("v1", options => options.AddSignIn(builder.Configura
 
 var app = builder.Build();
 
+app.UseVisitorAddress(); // first: the limits and the logs need the visitor's address
+app.UseSecurityHeaders();
 app.UseExceptionHandler();
 app.UseCors(); // before sign-in: a browser's preflight request carries no token
 app.UseAuthentication();
+app.UseRateLimiter(); // knows the user, and counts refused calls too
 app.UseAuthorization();
-app.UseRateLimiter();
 app.UseMiddleware<UserProvisioningMiddleware>();
 
-// Development only; see docs/api/openapi-tooling.md.
+// A laptop only: the deployed dev API runs in Production mode. See docs/api/openapi-tooling.md.
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();            // /openapi/v1.json

@@ -966,6 +966,30 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       409:
         description: The account was erased by its owner and cannot be restored
 
+/api/v1/admin/actions:
+  get:
+    summary: Who changed what as an Admin, newest first (Admin only)
+    description: Every Admin request that is not a read, kept for a year. See docs/workflows/admin.md ("Who changed what").
+    security:
+      - entraId: [access_as_user]
+    parameters:
+      - name: skip
+        in: query
+        schema:
+          type: integer
+          default: 0
+      - name: take
+        in: query
+        description: 1 to 100
+        schema:
+          type: integer
+          default: 20
+    responses:
+      200:
+        description: "{ items: [{ id, occurredAt, userId, username, action, path, statusCode }], total }"
+      400:
+        description: skip or take out of range
+
 /api/v1/users/me/inventory:
   get:
     summary: List the caller's Existences (owned paints), most recently added first unless sorted, paginated and filtered like Explore
@@ -1031,6 +1055,8 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
         description: Quantity outside 1 to 999
       404:
         description: Paint doesn't exist or was removed from the catalog
+      409:
+        description: The caller already owns the maximum of 5,000 paints
   delete:
     summary: Remove a paint from the caller's Existences
     description: Idempotent hard delete (sp_RemoveFromInventory) — a list entry, not content. Doesn't touch favorites.

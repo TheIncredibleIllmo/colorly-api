@@ -24,14 +24,15 @@ infra/terraform/
 |---|---|
 | Log Analytics workspace and Application Insights | Ingestion capped at 0.1 GB a day, so logs cannot run up a bill |
 | Key Vault | Azure RBAC, soft delete 7 days, no purge protection in dev |
-| Azure SQL server and database `ColorlyDb` | Basic tier, Microsoft Entra sign-in only (no SQL password exists), 7-day restore window |
+| Azure SQL server and database `ColorlyDb` | Basic tier, Microsoft Entra sign-in only (no SQL password exists), 7-day restore window. Its firewall lets in only the apps' own outbound addresses |
+| Alerts (7) | Emails for server errors, slow answers, many refused requests, a busy server, and a busy or filling database |
 | Service Bus namespace (Basic) | Queues `catalog-import` and `recipe-conversion` |
 | Storage account | Private containers `avatars` and `brand-logos`; the API reads them through its media route |
 | One Linux App Service plan (B2 in dev) | Hosts the apps below, so one plan pays for all |
 | API web app, web app, Functions app | System-assigned managed identities; HTTPS only, TLS 1.2 |
 | Role assignments (12) | Identities only, no keys: Key Vault Secrets User, Storage Blob Data Contributor, Service Bus Data Sender and Receiver, Cognitive Services User on the existing Document Intelligence |
 
-Optional, each behind a variable: a second web app for the browser tests (`enable_e2e_web`), the DNS zone, hostnames
+Optional, each behind a variable: the DNS zone, hostnames
 and free certificates (`domain_name`), and the monthly budget with alerts (`alert_emails`; `budget_amount` is US$40 in dev).
 
 Not created on purpose: Meilisearch (dev searches with SQL to stay in budget), Redis and SignalR (the code does not use
@@ -46,13 +47,13 @@ environment only reads it and grants the API access), the Entra tenant and its a
    `secrets.auto.tfvars` and fill them in (both are ignored by git: they hold identifiers and an email).
 3. `export ARM_SUBSCRIPTION_ID=$(az account show --query id -o tsv)`, then
    `terraform init -backend-config=backend.hcl` and `terraform plan`. Read the plan, and its cost, before any `apply`.
+   A brand-new environment needs `sql_allow_azure_services = true` for its first apply, because the apps' addresses are
+   not known before the apps exist. Remove it and apply again.
 4. After the first apply, create the database users once, as the Entra admin of the SQL server (names are in the
    `managed_identity_names` output), then run Flyway:
    ```sql
    CREATE USER [<name>] FROM EXTERNAL PROVIDER;
-   ALTER ROLE db_datareader ADD MEMBER [<name>];
-   ALTER ROLE db_datawriter ADD MEMBER [<name>];
-   GRANT EXECUTE ON SCHEMA::dbo TO [<name>];
+   ALTER ROLE db_executor ADD MEMBER [<name>]; -- stored procedures only, no direct access to tables
    ```
 5. Create the secrets in Key Vault (`auth-secret`, `entra-web-client-secret`, the five `graph-*` values), then set
    `enable_secret_references = true` and apply again, so the apps' settings point at them.

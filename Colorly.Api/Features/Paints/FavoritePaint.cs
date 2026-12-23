@@ -4,6 +4,7 @@ using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
+using Colorly.Api.Common.Limits;
 using Colorly.Api.Common.Results;
 using Dapper;
 using FluentValidation;
@@ -21,13 +22,11 @@ public static class FavoritePaintHandler
 {
     public static async Task<Result<Unit>> Handle(FavoritePaintCommand command, IDbConnection db, CancellationToken ct)
     {
-        var paintExists = await db.QuerySingleAsync<bool>(new CommandDefinition(
-            "sp_AddFavoritePaint", new { command.UserId, command.PaintId },
+        var outcome = await db.QuerySingleAsync<AddToListOutcome>(new CommandDefinition(
+            "sp_AddFavoritePaint", new { command.UserId, command.PaintId, MaxRows = PersonalLimits.Favorites },
             commandType: CommandType.StoredProcedure, cancellationToken: ct));
 
-        return paintExists
-            ? Result<Unit>.Success(default)
-            : Result<Unit>.Failure(Error.NotFound("Paint.NotFound", "The paint does not exist."));
+        return outcome.ToResult("Favorites", PersonalLimits.Favorites);
     }
 }
 
@@ -45,5 +44,6 @@ public sealed class FavoritePaintEndpoint : IUserEndpoint
             .WithSummary("Add a paint to your favorites (adding it again does nothing)")
             .Produces(StatusCodes.Status204NoContent)
             .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesValidationProblem();
 }

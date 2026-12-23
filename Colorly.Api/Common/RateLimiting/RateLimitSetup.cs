@@ -1,9 +1,13 @@
 using System.Threading.RateLimiting;
+using Colorly.Api.Common.Hosting;
 using Colorly.Api.Common.Identity;
 
 namespace Colorly.Api.Common.RateLimiting;
 
-/// <summary>Limits for routes that cost money or heavy database work per call. See docs/architecture/rate-limiting-and-cors.md.</summary>
+/// <summary>
+/// One general limit for every route, and lower ones for routes that cost money or heavy database work per call.
+/// See docs/architecture/rate-limiting-and-cors.md.
+/// </summary>
 public static class RateLimitSetup
 {
     public const string IdentifyPaint = "identify-paint";
@@ -11,56 +15,68 @@ public static class RateLimitSetup
     public const string AvatarUpload = "avatar-upload";
     public const string MatchColor = "match-color";
 
-    public static void AddColorlyRateLimiting(this IServiceCollection services) =>
-        services.AddRateLimiter(options =>
+    /// <summary>Requests a minute for each signed-in user, all routes together.</summary>
+    public const string UserSetting = "RateLimits:UserPerMinute";
+
+    /// <summary>Requests a minute for each signed-out address, all routes together.</summary>
+    public const string VisitorSetting = "RateLimits:VisitorPerMinute";
+
+    /// <summary>A quarter of the minute: room comes back one segment at a time. A sliding window cannot tell the exact wait.</summary>
+    private const string RetryAfterSeconds = "15";
+
+    private const int DefaultUserLimit = 200;
+    private const int DefaultVisitorLimit = 120;
+
+    public static void AddColorlyRateLimiting(this WebApplicationBuilder builder)
+    {
+        // A laptop and the browser tests come from one address, so the general limit is for deployed environments.
+        var general = !builder.Environment.IsDevelopment();
+        var userLimit = builder.Configuration.GetValue(UserSetting, DefaultUserLimit);
+        var visitorLimit = builder.Configuration.GetValue(VisitorSetting, DefaultVisitorLimit);
+
+        builder.Services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.OnRejected = async (context, ct) =>
+            {
+                context.HttpContext.Response.Headers.RetryAfter = RetryAfterSeconds;
+                await TypedResults.Problem("Too many requests. Wait a moment and try again.", statusCode: StatusCodes.Status429TooManyRequests)
+                    .ExecuteAsync(context.HttpContext);
+            };
 
-            // One billed OCR call per request, so 10 a minute for each signed-in user.
-            options.AddPolicy(IdentifyPaint, context =>
-                RateLimitPartition.GetSlidingWindowLimiter(
-                    context.User.IsSignedInUser() ? context.User.UserId() : "anonymous",
-                    _ => new SlidingWindowRateLimiterOptions
-                    {
-                        PermitLimit = 10,
-                        Window = TimeSpan.FromMinutes(1),
-                        SegmentsPerWindow = 4,
-                    }));
+            if (general)
+                options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+                    context.Request.Path.StartsWithSegments("/health") // Azure's own probes
+                        ? RateLimitPartition.GetNoLimiter("health")
+                        : PerMinute(Caller(context), context.User.IsSignedInUser() ? userLimit : visitorLimit));
 
-            // Open to anyone and each call runs a ΔE2000 scan of the catalog: 20 a minute per user, or per IP address when
-            // signed out, so one script cannot hold the database while other visitors on the same network are unaffected.
-            options.AddPolicy(MatchColor, context =>
-                RateLimitPartition.GetSlidingWindowLimiter(
-                    context.User.IsSignedInUser()
-                        ? "user:" + context.User.UserId()
-                        : "ip:" + (context.Connection.RemoteIpAddress?.ToString() ?? "unknown"),
-                    _ => new SlidingWindowRateLimiterOptions
-                    {
-                        PermitLimit = 20,
-                        Window = TimeSpan.FromMinutes(1),
-                        SegmentsPerWindow = 4,
-                    }));
+            // One billed OCR call per request.
+            options.AddPolicy(IdentifyPaint, context => PerMinute(Caller(context), 10));
 
-            // Each upload resizes a photo and writes two blobs, so a low limit bounds the work of someone retrying in a loop.
-            options.AddPolicy(AvatarUpload, context =>
-                RateLimitPartition.GetSlidingWindowLimiter(
-                    context.User.IsSignedInUser() ? context.User.UserId() : "anonymous",
-                    _ => new SlidingWindowRateLimiterOptions
-                    {
-                        PermitLimit = 5,
-                        Window = TimeSpan.FromMinutes(1),
-                        SegmentsPerWindow = 4,
-                    }));
+            // Open to anyone, and each call runs a ΔE2000 scan of the catalog: one script must not hold the database.
+            options.AddPolicy(MatchColor, context => PerMinute(Caller(context), 20));
+
+            // Each upload resizes a photo and writes two blobs.
+            options.AddPolicy(AvatarUpload, context => PerMinute(Caller(context), 5));
 
             // A full rebuild of the search index reads the whole catalog. A break-glass tool, so the limit only stops a double click.
-            options.AddPolicy(ReindexSearch, context =>
-                RateLimitPartition.GetSlidingWindowLimiter(
-                    context.User.IsSignedInUser() ? context.User.UserId() : "anonymous",
-                    _ => new SlidingWindowRateLimiterOptions
-                    {
-                        PermitLimit = 1,
-                        Window = TimeSpan.FromMinutes(5),
-                        SegmentsPerWindow = 1,
-                    }));
+            options.AddPolicy(ReindexSearch, context => Sliding(Caller(context), 1, TimeSpan.FromMinutes(5), segments: 1));
+        });
+    }
+
+    /// <summary>The user when signed in, otherwise the visitor's address, so one visitor's limit does not affect another's.</summary>
+    private static string Caller(HttpContext context) =>
+        context.User.IsSignedInUser()
+            ? "user:" + context.User.UserId()
+            : "ip:" + AzureHosting.VisitorKey(context.Connection.RemoteIpAddress);
+
+    private static RateLimitPartition<string> PerMinute(string key, int limit) => Sliding(key, limit, TimeSpan.FromMinutes(1), segments: 4);
+
+    private static RateLimitPartition<string> Sliding(string key, int limit, TimeSpan window, int segments) =>
+        RateLimitPartition.GetSlidingWindowLimiter(key, _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = limit,
+            Window = window,
+            SegmentsPerWindow = segments,
         });
 }
