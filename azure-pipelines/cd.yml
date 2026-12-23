@@ -6,8 +6,9 @@ trigger:
     include:
       - main
   paths:
-    exclude: # a docs or agent-config change deploys nothing, so it does not take the pipeline's one free job
+    exclude: # a docs, infra or agent-config change deploys no API/Functions binaries, so it does not take the pipeline's one free job
       - docs/**
+      - infra/**
       - '**/*.md'
       - .claude/**
       - .agents/**
