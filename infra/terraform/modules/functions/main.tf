@@ -20,8 +20,10 @@ resource "azurerm_linux_function_app" "this" {
   storage_account_name          = azurerm_storage_account.host.name
   storage_uses_managed_identity = true
   https_only                    = true
-  app_settings                  = var.app_settings
-  tags                          = var.tags
+  # Azure keeps the Application Insights connection string in the site config, not among the app settings, so it is
+  # set there; leaving it in app_settings made every plan want to move it.
+  app_settings = { for key, value in var.app_settings : key => value if key != "APPLICATIONINSIGHTS_CONNECTION_STRING" }
+  tags         = var.tags
 
   identity {
     type = "SystemAssigned"
@@ -32,6 +34,8 @@ resource "azurerm_linux_function_app" "this" {
     minimum_tls_version = "1.2"
     ftps_state          = "Disabled"
 
+    application_insights_connection_string = lookup(var.app_settings, "APPLICATIONINSIGHTS_CONNECTION_STRING", null)
+
     application_stack {
       dotnet_version              = var.dotnet_version
       use_dotnet_isolated_runtime = true
@@ -39,7 +43,8 @@ resource "azurerm_linux_function_app" "this" {
   }
 
   lifecycle {
-    ignore_changes = [app_settings["WEBSITE_RUN_FROM_PACKAGE"]]
+    # The zip deploy in the CD pipeline sets both of these itself.
+    ignore_changes = [app_settings["WEBSITE_RUN_FROM_PACKAGE"], app_settings["SCM_DO_BUILD_DURING_DEPLOYMENT"]]
   }
 }
 
