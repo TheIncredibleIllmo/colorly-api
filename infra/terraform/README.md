@@ -27,12 +27,12 @@ infra/terraform/
 | Azure SQL server and database `ColorlyDb` | Basic tier, Microsoft Entra sign-in only (no SQL password exists), 7-day restore window |
 | Service Bus namespace (Basic) | Queues `catalog-import` and `recipe-conversion` |
 | Storage account | Private containers `avatars` and `brand-logos`; the API reads them through its media route |
-| One Linux App Service plan (B1) | Hosts the three apps below, so one plan pays for all |
+| One Linux App Service plan (B2 in dev) | Hosts the apps below, so one plan pays for all |
 | API web app, web app, Functions app | System-assigned managed identities; HTTPS only, TLS 1.2 |
 | Role assignments (12) | Identities only, no keys: Key Vault Secrets User, Storage Blob Data Contributor, Service Bus Data Sender and Receiver, Cognitive Services User on the existing Document Intelligence |
 
 Optional, each behind a variable: a second web app for the browser tests (`enable_e2e_web`), the DNS zone, hostnames
-and free certificates (`domain_name`), and the monthly budget with alerts (`alert_emails`, US$20 by default).
+and free certificates (`domain_name`), and the monthly budget with alerts (`alert_emails`; `budget_amount` is US$40 in dev).
 
 Not created on purpose: Meilisearch (dev searches with SQL to stay in budget), Redis and SignalR (the code does not use
 them), App Configuration (flags come from `appsettings.json`), Document Intelligence (it exists by hand in eastus; the
@@ -57,7 +57,7 @@ environment only reads it and grants the API access), the Entra tenant and its a
 5. Create the secrets in Key Vault (`auth-secret`, `entra-web-client-secret`, the five `graph-*` values), then set
    `enable_secret_references = true` and apply again, so the apps' settings point at them.
 
-Costs (rough, verify against current prices): B1 plan about US$13 a month, SQL Basic about US$5, everything else cents
+Costs (rough, verify against current prices): B2 plan about US$26 a month, SQL Basic about US$5, everything else cents
 at this volume. The azurerm provider cannot create SQL's free serverless offer, so the database is Basic.
 
 ## To confirm on the first deployment
@@ -72,4 +72,4 @@ These could not be tested without Azure:
 - Flyway needs a way into an Entra-only database from the pipeline (the pipeline's identity as the Entra admin, or a
   group it belongs to).
 - The `azurerm_app_service_*` hostname and certificate resources on Linux apps, on the first domain pass.
-- Quota and prices in Mexico Central for B1 and SQL Basic; `location` is one variable if eastus has to be the fallback.
+- Quota and prices in Mexico Central for B2 and SQL Basic; `location` is one variable if eastus has to be the fallback.

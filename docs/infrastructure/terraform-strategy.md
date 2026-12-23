@@ -170,7 +170,7 @@ No secret ever lives in a `.tfvars` file committed to the repo. Connection strin
 
 The first environment, `dev`, is in [infra/terraform](../../infra/terraform/README.md): the modules it uses, the one-time
 bootstrap script, what it creates and costs, and the steps to run it. It differs from the layout above in a few ways,
-all chosen for a US$20 monthly budget: one App Service plan hosts the API, web and Functions apps; no Meilisearch, Redis
+all chosen for a US$40 monthly budget (B2 plan): one App Service plan hosts the API, web and Functions apps; no Meilisearch, Redis
 or SignalR in dev; SQL is Basic with Entra-only sign-in; the storage containers are private (the API serves media); there
 is no `app-configuration` module because the code reads its flags from `appsettings.json`; and `dns-zone` and `budget`
 modules were added.
