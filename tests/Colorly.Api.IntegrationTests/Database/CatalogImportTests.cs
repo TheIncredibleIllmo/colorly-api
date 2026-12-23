@@ -45,6 +45,19 @@ public class CatalogImportTests(DatabaseFixture database) : DatabaseTest(databas
         Assert.Single(one);
     }
 
+    [Fact]
+    public void Count_matches_what_the_list_can_page_through()
+    {
+        int Count() => App.ExecuteScalar<int>("sp_CountCatalogImports", commandType: System.Data.CommandType.StoredProcedure);
+
+        Assert.Equal(0, Count());
+        StartImport();
+        StartImport();
+
+        Assert.Equal(2, Count());
+        Assert.Equal(2, Query("sp_ListCatalogImports", new { Take = 10 }).Count);
+    }
+
     // ---- Cancelling an import ----
 
     private int StartImport(int totalRows = 10)

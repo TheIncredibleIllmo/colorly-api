@@ -598,6 +598,22 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       200:
         description: Array of the same shape as one import, newest first, with an empty errors list
 
+/api/v1/admin/paints/imports/count:
+  get:
+    summary: How many catalog imports there are, so the list can show "Page 1 of N" (Admin only)
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: The number of imports
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                total:
+                  type: integer
+
 /api/v1/admin/paints/imports/{id}:
   get:
     summary: Import progress and failed rows (Admin only)
