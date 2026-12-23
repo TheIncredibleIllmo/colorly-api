@@ -1,6 +1,7 @@
 # Continuous deployment for colorly-api (merge to main -> dev).
 # Registered in Azure DevOps as colorly-api-cd. Uses the colorly-dev-azure Workload Identity Federation connection.
 trigger:
+  batch: true # merges that arrive while a run is going are deployed together by the next run
   branches:
     include:
       - main
@@ -11,6 +12,19 @@ trigger:
       - .claude/**
       - .agents/**
 pr: none
+
+resources:
+  repositories:
+    - repository: web
+      type: github
+      name: TheIncredibleIllmo/colorly-web
+      endpoint: github.com_TheIncredibleIllmo
+      ref: refs/heads/main
+    - repository: e2e
+      type: github
+      name: TheIncredibleIllmo/colorly-e2e
+      endpoint: github.com_TheIncredibleIllmo
+      ref: refs/heads/main
 
 pool:
   vmImage: ubuntu-latest
@@ -26,25 +40,45 @@ variables:
   sqlServerDev: 'sql-colorly-dev-scus-001'
   sqlDatabaseDev: 'sqldb-colorly-dev-001'
   apiUrlDev: 'https://api-dev.colorly.dev'
+  NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget
 
 name: $(versionPrefix).$(buildCounter)
 
 stages:
+  # One job, so it waits for the free agent once: the browser tests run first, against this commit on the agent itself,
+  # and the packages are only published (so only deployable) when they pass.
   - stage: Build
-    displayName: Build and package
+    displayName: Test (browser) and package
     jobs:
       - job: Build
+        timeoutInMinutes: 45
         steps:
+          - checkout: self
+          - checkout: web
+          - checkout: e2e
+
           - task: UseDotNet@2
             displayName: Install .NET SDK
             inputs:
               version: $(dotnetVersion)
 
+          - task: Cache@2
+            displayName: Cache NuGet packages
+            inputs:
+              key: 'nuget | "$(Agent.OS)" | colorly-api/Directory.Packages.props'
+              restoreKeys: 'nuget | "$(Agent.OS)"'
+              path: $(NUGET_PACKAGES)
+
+          - template: azure-pipelines/templates/local-e2e.yml@e2e
+
           - script: |
-              dotnet build Colorly.slnx --configuration Release -warnaserror -p:Version=$(Build.BuildNumber)
-              dotnet publish Colorly.Api/Colorly.Api.csproj --configuration Release --no-build -p:Version=$(Build.BuildNumber) -o $(Build.ArtifactStagingDirectory)/api
-              dotnet publish Colorly.Functions/Colorly.Functions.csproj --configuration Release --no-build -p:Version=$(Build.BuildNumber) -o $(Build.ArtifactStagingDirectory)/functions
+              set -euo pipefail
+              for project in Api Functions; do
+                out="$(Build.ArtifactStagingDirectory)/$(echo $project | tr '[:upper:]' '[:lower:]')"
+                dotnet publish Colorly.$project/Colorly.$project.csproj --configuration Release -warnaserror -p:Version=$(Build.BuildNumber) -o "$out"
+              done
             displayName: Build and publish API + Functions
+            workingDirectory: $(Pipeline.Workspace)/s/colorly-api
 
           - task: ArchiveFiles@2
             displayName: Zip API
@@ -69,6 +103,7 @@ stages:
   - stage: DeployDev
     displayName: Deploy to dev
     dependsOn: Build
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main')) # a run on a branch only tests
     jobs:
       - deployment: DeployDev
         environment: dev
