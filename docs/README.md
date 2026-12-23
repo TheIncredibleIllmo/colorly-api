@@ -65,6 +65,7 @@ One per app section. Each says what is built today.
 | Existences | [scan-to-existences.md](workflows/scan-to-existences.md) |
 | Favorites | [favorites.md](workflows/favorites.md) |
 | Admin | [admin.md](workflows/admin.md) · [database-seeding.md](workflows/database-seeding.md) |
+| Working with Claude and Antigravity | [agent-orchestration.md](workflows/agent-orchestration.md) |
 
 ## Root
 
