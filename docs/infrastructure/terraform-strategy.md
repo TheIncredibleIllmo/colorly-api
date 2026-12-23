@@ -140,7 +140,21 @@ resource "azurerm_mssql_database" "this" {
 }
 ```
 
-`dev` keeps the minimum 7-day PITR window and locally-redundant backup storage (cheaper, and losing it is an inconvenience, not an incident — `dev` is a shared development and pre-prod environment, not a system of record); `prod` gets the maximum 35-day window and geo-redundant storage, so a regional Azure outage doesn't also take out the backups. This is provisioning, not a full DR runbook — a periodic **restore drill** (quarterly: restore the latest prod backup into a scratch database, verify it) is the actual practice that proves this configuration works, and belongs in the team's ops checklist once there's a team, not in Terraform.
+`dev` keeps the minimum 7-day PITR window and locally-redundant backup storage (cheaper, and losing it is an inconvenience, not an incident — `dev` is a shared development and pre-prod environment, not a system of record); `prod` gets the maximum 35-day window and geo-redundant storage, so a regional Azure outage doesn't also take out the backups.
+
+### Restore drill
+
+Settings alone do not prove that a backup works, so restore one every three months: copy the database to a new name on the same server, compare it, delete the copy.
+
+```bash
+az sql db restore -g <group> -s <server> -n <database> --dest-name sqldb-restore-test --time <a UTC time in the last 7 days>
+# compare the row counts, the objects and the newest row of flyway_schema_history with the original
+az sql db delete -g <group> -s <server> -n sqldb-restore-test
+```
+
+| Date | Database | Took | Result |
+|---|---|---|---|
+| 2026-12-23 | dev, as it was 30 minutes earlier | 2 minutes | Same rows in every table, same objects, same migration version |
 
 ## Health check integration
 
