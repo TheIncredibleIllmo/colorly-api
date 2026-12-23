@@ -14,4 +14,10 @@ public sealed record PaintMatchDto
 
     /// <summary>Imperceptible, ExcellentMatch, GoodMatch or PoorMatch.</summary>
     public required string MatchQuality { get; init; }
+
+    /// <summary>Null when the caller is not signed in, and where the route does not say (converting a recipe).</summary>
+    public bool? IsFavorite { get; init; }
+
+    /// <summary>In the caller's Existences. Null in the same cases as IsFavorite.</summary>
+    public bool? InExistences { get; init; }
 }

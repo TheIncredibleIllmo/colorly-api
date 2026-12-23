@@ -140,7 +140,21 @@ resource "azurerm_mssql_database" "this" {
 }
 ```
 
-`dev` keeps the minimum 7-day PITR window and locally-redundant backup storage (cheaper, and losing it is an inconvenience, not an incident — `dev` is a shared development and pre-prod environment, not a system of record); `prod` gets the maximum 35-day window and geo-redundant storage, so a regional Azure outage doesn't also take out the backups. This is provisioning, not a full DR runbook — a periodic **restore drill** (quarterly: restore the latest prod backup into a scratch database, verify it) is the actual practice that proves this configuration works, and belongs in the team's ops checklist once there's a team, not in Terraform.
+`dev` keeps the minimum 7-day PITR window and locally-redundant backup storage (cheaper, and losing it is an inconvenience, not an incident — `dev` is a shared development and pre-prod environment, not a system of record); `prod` gets the maximum 35-day window and geo-redundant storage, so a regional Azure outage doesn't also take out the backups.
+
+### Restore drill
+
+Settings alone do not prove that a backup works, so restore one every three months: copy the database to a new name on the same server, compare it, delete the copy.
+
+```bash
+az sql db restore -g <group> -s <server> -n <database> --dest-name sqldb-restore-test --time <a UTC time in the last 7 days>
+# compare the row counts, the objects and the newest row of flyway_schema_history with the original
+az sql db delete -g <group> -s <server> -n sqldb-restore-test
+```
+
+| Date | Database | Took | Result |
+|---|---|---|---|
+| 2026-12-23 | dev, as it was 30 minutes earlier | 2 minutes | Same rows in every table, same objects, same migration version |
 
 ## Health check integration
 
@@ -164,7 +178,7 @@ No secret ever lives in a `.tfvars` file committed to the repo. Connection strin
 
 ## Cost note on the two newest modules
 
-`search/` and `avatar-storage/` were both sized specifically to avoid growing the Azure bill: Meilisearch runs as the smallest viable Azure Container Apps SKU (0.25 vCPU/0.5Gi, no autoscale-to-many) rather than AKS, and the avatar storage account uses locally-redundant Hot-tier Blob Storage with no CDN in front — see the cost comparison tables in [search-strategy.md](../architecture/search-strategy.md#infrastructure-self-hosted-container-no-managed-azure-offering) and [user-avatar-storage.md](../architecture/user-avatar-storage.md#access-public-read-blobs-no-sas-tokens-no-cdn) for the alternatives considered and why each was passed over.
+`search/` and `avatar-storage/` were both sized specifically to avoid growing the Azure bill: Meilisearch runs as the smallest viable Azure Container Apps SKU (0.25 vCPU/0.5Gi, no autoscale-to-many) rather than AKS, and the avatar storage account uses locally-redundant Hot-tier Blob Storage with no CDN in front — see the cost comparison tables in [search-strategy.md](../architecture/search-strategy.md#infrastructure-self-hosted-container-no-managed-azure-offering) and [user-avatar-storage.md](../architecture/user-avatar-storage.md#access-private-storage-read-through-the-api) for the alternatives considered and why each was passed over.
 
 ## What is written so far
 

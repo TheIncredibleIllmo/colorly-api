@@ -175,7 +175,7 @@ CREATE TABLE [dbo].[Users] (
     CONSTRAINT [FK_UserUpdatedBy] FOREIGN KEY ([UpdatedBy]) REFERENCES [Users]([Id])
     -- No PreferredBrandId here — considered and dropped; see docs/auth/authentication-strategy.md
     -- ("What this app owns about a user vs. what Entra owns") for why, and what replaces it
-    -- (a "Manage account" redirect to Entra External ID, not a new local field).
+    -- (changed in Entra External ID, not a new local field).
 );
 
 -- Paints Table
@@ -936,7 +936,7 @@ Every removal a user or Admin can trigger in this app, and how it's actually imp
 | Action | Mechanism | Table/column |
 |---|---|---|
 | Admin suspends a user | Soft delete | `Users.IsDeleted = 1`, via `sp_SuspendUser` (below). Their recipes, favorites and Existences are untouched, so restoring the account restores everything |
-| User self-erasure (GDPR) | Soft delete + anonymize | `Users.IsDeleted = 1` + PII columns overwritten, their recipes soft-deleted and their favorites and Existences hard-deleted, via `sp_EraseUser` — see [../auth/authentication-strategy.md](../auth/authentication-strategy.md#gdpr-erasure-anonymize-dont-just-suspend) |
+| User self-erasure (GDPR) | Soft delete + anonymize | `Users.IsDeleted = 1` + PII columns overwritten, everything they made or listed hard-deleted, via `sp_EraseUser` — see [../auth/authentication-strategy.md](../auth/authentication-strategy.md#gdpr-erasure-anonymize-dont-just-suspend) |
 | Admin discontinues a paint | Soft delete (business-meaning flag, not removal) | `Paints.IsDiscontinued = 1` |
 | Admin removes a paint from the catalog | Soft delete | `Paints.IsDeleted = 1` |
 | Admin retires a brand from new-item pickers | Neither — a business-meaning flag, not a delete | `Brands.IsActive = 0` (mirrors `Paints.IsDiscontinued`'s reasoning — a retired brand's existing paints/recipes keep their FK, it just stops appearing as an option going forward) |
@@ -944,17 +944,32 @@ Every removal a user or Admin can trigger in this app, and how it's actually imp
 | Owner deletes their own recipe | Soft delete | `PaintRecipes.IsDeleted = 1`, via `sp_DeleteRecipe` (owner-scoped, see "Recipe visibility" above) |
 | User un-favorites a paint | **Hard delete** (deliberate exception) | `DELETE FROM UserFavorites`, via `sp_RemoveFavoritePaint` |
 | User removes a paint from Existences | **Hard delete** (deliberate exception) | `DELETE FROM UserPaintInventory`, via `sp_RemoveFromInventory` |
+| Owner deletes their own project | Soft delete | `Projects.IsDeleted = 1`, via `sp_DeleteProject`; its steps stay with it |
+| User takes a paint off the shopping list, or buys it | **Hard delete** (a list entry, not content) | `DELETE FROM ShoppingListItems` |
 | A recipe's ingredient rows, when the recipe itself is soft-deleted | **Left as-is, not separately soft-deleted** | `RecipeIngredients` — invisible anyway once `vw_ActiveRecipes` excludes the parent |
 
 **Why `UserFavorites` and `UserPaintInventory` stay hard-deletable**: neither is user-generated content — a favorite is a preference toggle (♥ / not ♥) and an owned paint is a checklist entry, with no audit or "what did this used to say" value in keeping a row around. The line this project draws: **soft-delete applies to content someone authored** (a recipe) and to **account-level state** (a user), not to a relationship toggle.
 
 **Why `RecipeIngredients` needs nothing of its own**: it has no independent visibility — every read path reaches it through its parent `PaintRecipes` row, and `vw_ActiveRecipes` already hides a soft-deleted recipe's ingredients as a side effect. Giving it its own `IsDeleted` would be a flag nothing ever checks.
 
-**GDPR and soft-deleted recipe text** *(open item)*: erasure soft-deletes the user's recipes, so their names and descriptions remain in the table. Nobody else can see them, and `UserId` points at an anonymized row, but free-text recipe content could itself contain personal data. Decide before launch whether erasure should also blank `Name`/`Description` or hard-delete the recipes (the soft-delete rule exists for recoverability, which an erasure request explicitly doesn't want).
+**Erasing an account is the exception:** `sp_EraseUser` deletes the person's recipes and projects for good, because a name or a note they wrote can itself be personal, and an erasure request does not want a way back.
 
 ### Admin audit log
 
 `AdminAuditLog` (V15) has one row per Admin request that changes something: `OccurredAt`, `UserId`, `Action` (the route's name), `Path`, `StatusCode`. It has no foreign key to `Users`, so a record outlives the account. `sp_RecordAdminAction` adds a row and deletes up to 100 older than a year; `sp_ListAdminActions` pages them. See [admin.md](../workflows/admin.md#who-changed-what).
+
+### Shopping list, low stock and projects
+
+Added in V16. Private to one person, with a maximum in `PersonalLimits` that the procedures enforce.
+
+| Table | Holds | Notes |
+|---|---|---|
+| `ShoppingListItems` | `UserId`, `PaintId`, `Quantity`, `AddedAt` | One row per paint. `sp_BuyShoppingListItem` moves the pots to Existences in one transaction |
+| `UserPaintInventory.IsLow` | "Running low" | `sp_SetLowStock` also adds the paint to the shopping list; buying it clears the mark |
+| `Projects` | `Name`, `Notes`, dates, `IsDeleted` | Deleted rows count toward a second maximum, four times the first, as recipes do |
+| `ProjectSteps` | `Order`, `Stage`, `PaintId` or `RecipeId`, `Note`, `IsDone` | Saving a project replaces all its steps (`sp_SaveProject`). A step has a paint or a recipe, never both |
+
+See [shopping-list.md](../workflows/shopping-list.md) and [projects.md](../workflows/projects.md).
 
 ### Suspending a user
 
@@ -978,39 +993,10 @@ A suspended user is no longer a valid user: the API rejects every request they m
 
 ### Erasing an account (GDPR)
 
-```sql
--- database/repeatable/StoredProcedures/R__sp_EraseUser.sql — see docs/auth/authentication-strategy.md
-CREATE OR ALTER PROCEDURE [dbo].[sp_EraseUser] @UserId NVARCHAR(450)
-AS
-BEGIN
-    SET NOCOUNT ON;
-    BEGIN TRANSACTION;
+`sp_EraseUser`, one transaction:
 
-    BEGIN TRY
-        UPDATE [dbo].[Users]
-        SET [Email] = CONCAT('erased-', LEFT(@UserId, 200), '@deleted.local'),
-            [Username] = 'Deleted User',
-            [AvatarPath] = NULL,
-            [IsDeleted] = 1,
-            [UpdatedBy] = @UserId,
-            [UpdatedAt] = GETUTCDATE()
-        WHERE [Id] = @UserId;
-
-        UPDATE [dbo].[PaintRecipes]
-        SET [IsDeleted] = 1, [UpdatedAt] = GETUTCDATE()
-        WHERE [UserId] = @UserId AND [IsDeleted] = 0;
-
-        DELETE FROM [dbo].[UserFavorites] WHERE [UserId] = @UserId;
-        DELETE FROM [dbo].[UserPaintInventory] WHERE [UserId] = @UserId;
-
-        COMMIT TRANSACTION;
-    END TRY
-    BEGIN CATCH
-        ROLLBACK TRANSACTION;
-        THROW;
-    END CATCH
-END
-```
+- **`Users`:** the email and username become placeholders, the photo path is cleared, and `IsDeleted` and `ErasedAt` are set. The row stays, because other rows point at it.
+- **Deleted for good:** projects, recipes, favorites, Existences and the shopping list.
 
 ### Profile photo
 
@@ -1399,7 +1385,7 @@ BEGIN
 END
 ```
 
-`sp_UpdateRecipe` follows the same shape (update the recipe row, delete and re-insert its ingredient rows from the TVP, one transaction), and so does `sp_EraseUser` (anonymize the user, soft-delete their recipes, delete their favorites and Existences).
+`sp_UpdateRecipe` follows the same shape (update the recipe row, delete and re-insert its ingredient rows from the TVP, one transaction), and so does `sp_EraseUser` (anonymize the user, delete everything they made or listed).
 
 This is the general pattern for any future multi-table write, not a one-off for recipes: push the transaction into the stored procedure via a TVP rather than opening `IDbConnection`/`IDbTransaction` in the handler. It fits the project's stored-procedure-first design (all writes already go through a proc), keeps the atomic unit where the database can guarantee it (`ROLLBACK` is unconditional on any error inside the `TRY` block), and avoids a whole class of C#-side transaction-lifetime bugs (forgetting to pass the same `IDbTransaction` to a second `Execute` call, disposing the connection before commit, etc.). Reserve a C#-side `IDbTransaction` for the rare case where the statements genuinely can't be expressed as one stored procedure call — nothing in the current schema needs that.
 

@@ -46,6 +46,8 @@ sequenceDiagram
 
 ## How the API handles it
 
+- **`predictedHex`** is the color the mix should give, worked out as described in [color-ideas.md](color-ideas.md#how-a-mix-is-predicted). It is a guide. It is null while a paint is missing.
+- **`inExistences`** on each ingredient says whether you own the paint; `POST /users/me/shopping-list/from-recipes` puts the ones you don't on your [shopping list](shopping-list.md).
 - **Validation** (400 with a message per field): name required, up to 128 characters; description up to 1,024; 1 to 20 ingredients; each ratio above 0 and at most 1 with at most two decimals; the ratios add up to exactly 1.0; each ingredient has its own `order`. A paint id that does not exist is a 400 on `Ingredients`, and nothing is saved.
 - **Owner** is always the token's user. A `userId` in the body is ignored.
 - **Read one**: the owner, or an Admin, gets the recipe with each paint in full and in order. Anyone else gets 404. Update and delete are owner only, so an Admin gets 404 on them.

@@ -355,6 +355,40 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       429:
         description: Rate limit reached (20 a minute per user, or per IP address when signed out)
 
+/api/v1/paints/suggest-mixes:
+  post:
+    summary: How to reach a color with paints you own
+    description: "Body { r, g, b }, as match-color. A mix is offered only when it comes closer than the closest paint alone. See docs/workflows/color-ideas.md."
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: "{ single: PaintMatchDto or null, mixes: [{ paints: [{ paintId, brand, brandCode, name, nameEs, hexCode, parts, ratio }], resultHex, deltaE }] }, at most 5 mixes, best first"
+      400:
+        description: A channel is missing or outside 0-255
+      429:
+        description: Shares the match-color limit (20 a minute)
+
+/api/v1/paints/{id}/harmonies:
+  get:
+    summary: Paints for the shadow, the highlight and the contrasting colors of a paint
+    description: Open to anyone. With owned=true it looks only in the caller's Existences. A paint with no color gives an empty list. See docs/workflows/color-ideas.md.
+    parameters:
+      - name: owned
+        in: query
+        schema:
+          type: boolean
+          default: false
+    responses:
+      200:
+        description: "[{ kind: Shadow, Highlight, Complementary or Triadic, targetHex, matches: PaintMatchDto[] (at most 3) }]"
+      401:
+        description: owned=true without signing in
+      404:
+        description: The paint does not exist
+      429:
+        description: Shares the match-color limit (20 a minute)
+
 /api/v1/recipes:
   post:
     summary: Create a new paint recipe (private to its owner)
@@ -1072,6 +1106,139 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       204:
         description: Paint is not in Existences
 
+/api/v1/users/me/inventory/{paintId}/adjust:
+  post:
+    summary: Add pots of a paint, or take them away
+    description: "?delta= from -100 to 100, never 0. Counted in the database, so fast scans never lose one. At zero pots the paint leaves Existences; -1 undoes a scan."
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: "{ quantity }, the pots owned now"
+      404:
+        description: The paint does not exist
+      409:
+        description: The caller already owns the maximum of 5,000 paints
+
+/api/v1/users/me/inventory/{paintId}/low:
+  put:
+    summary: Mark a paint you own as running low, or not, with ?isLow=
+    description: Marking it also puts it on the shopping list. Unmarking leaves the list alone.
+    security:
+      - entraId: [access_as_user]
+    responses:
+      204:
+        description: Saved
+      404:
+        description: The paint is not in Existences
+
+/api/v1/users/me/shopping-list:
+  get:
+    summary: The caller's shopping list, by brand and code
+    description: "?skip= and ?take= (default 50, at most 100). See docs/workflows/shopping-list.md."
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: "{ items: [{ paintId, name, nameEs, brand, brandCode, category, finish, hexCode, isDiscontinued, quantity, addedAt, potsOwned, isLow }], total }"
+
+/api/v1/users/me/shopping-list/{paintId}:
+  put:
+    summary: Add a paint to the shopping list, or set how many pots to buy with ?quantity= (1 to 999)
+    description: Adding it again without a quantity keeps the count.
+    security:
+      - entraId: [access_as_user]
+    responses:
+      204:
+        description: The paint is on the list
+      404:
+        description: The paint does not exist
+      409:
+        description: The list already has the maximum of 500 paints
+  delete:
+    summary: Take a paint off the shopping list (one that is not there is fine)
+    security:
+      - entraId: [access_as_user]
+    responses:
+      204:
+        description: The paint is not on the list
+
+/api/v1/users/me/shopping-list/{paintId}/bought:
+  post:
+    summary: Take the paint off the list and add its pots to Existences, both or neither
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: "{ potsOwned }"
+      404:
+        description: The paint is not on the list
+      409:
+        description: The caller already owns the maximum of 5,000 paints
+
+/api/v1/users/me/shopping-list/from-recipes:
+  post:
+    summary: Add the paints your recipes need and you do not own
+    description: One recipe with ?recipeId=, or all of them without it.
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: "{ added, limitReached }"
+      404:
+        description: The recipe is not the caller's
+
+/api/v1/projects:
+  get:
+    summary: The caller's painting projects, newest first
+    description: "?skip= and ?take= (default 20, at most 100). See docs/workflows/projects.md."
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: "{ items: [{ id, name, notes, createdAt, updatedAt, stepCount, doneCount, swatches }], total }"
+  post:
+    summary: Create a project
+    description: "Body { name, notes, steps: [{ stage, paintId, recipeId, note, isDone }] }, at most 50 steps, kept in the order sent."
+    security:
+      - entraId: [access_as_user]
+    responses:
+      201:
+        description: The project, as GET /api/v1/projects/{id}
+      400:
+        description: A value is wrong, or a step names a paint or recipe that does not exist
+      409:
+        description: The caller already has the maximum of 100 projects
+
+/api/v1/projects/{id}:
+  get:
+    summary: One of the caller's projects with its steps
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: "{ id, name, notes, createdAt, updatedAt, steps: [{ stage, note, isDone, paintId, paintName, paintNameEs, paintBrand, paintCode, paintHex, inExistences, recipeId, recipeName }] }"
+      404:
+        description: Not the caller's, or deleted
+  put:
+    summary: Replace the project's name, notes and steps, including which are done
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: The project
+      404:
+        description: Not the caller's, or deleted
+  delete:
+    summary: Delete the project
+    security:
+      - entraId: [access_as_user]
+    responses:
+      204:
+        description: Deleted
+      404:
+        description: Not the caller's, or already deleted
+
 /api/v1/users/me/favorite-paints:
   get:
     summary: List the caller's favorite paints, most recently saved first unless sorted, paginated and filtered like Explore
@@ -1144,7 +1311,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/users/me:
   delete:
     summary: Erase own account (GDPR right-to-erasure — self-service, any authenticated role)
-    description: Anonymizes Email/Username and sets IsDeleted = 1 on the user row, soft-deletes the user's recipes and deletes their favorites and Existences, in one transaction (sp_EraseUser). See docs/auth/authentication-strategy.md ("GDPR erasure"). Also triggers Entra External ID account deletion via Microsoft Graph.
+    description: Anonymizes Email/Username and sets IsDeleted = 1 on the user row, deletes for good the user's recipes, projects, favorites, Existences and shopping list, in one transaction (sp_EraseUser). See docs/auth/authentication-strategy.md ("GDPR erasure"). Also triggers Entra External ID account deletion via Microsoft Graph.
     security:
       - entraId: [access_as_user]
     responses:
@@ -1462,6 +1629,14 @@ components:
         matchQuality:
           type: string
           enum: [Imperceptible, ExcellentMatch, GoodMatch, PoorMatch]
+        isFavorite:
+          type: boolean
+          nullable: true
+          description: Null when the caller is not signed in, and when converting a recipe
+        inExistences:
+          type: boolean
+          nullable: true
+          description: The caller owns it. Null in the same cases
 
     RecipeDto:
       type: object
@@ -1487,6 +1662,10 @@ components:
         missingIngredients:
           type: integer
           description: How many ingredients are left out because their paint was deleted. Saving the recipe clears it.
+        predictedHex:
+          type: string
+          nullable: true
+          description: The color the mix should give, an estimate. Null when a paint is missing or none has a color.
 
     RecipeIngredientDto:
       type: object
@@ -1500,6 +1679,9 @@ components:
           description: Proportion (e.g., 0.5 = 50%)
         order:
           type: integer
+        inExistences:
+          type: boolean
+          description: The caller owns this paint
 
     RecipeIngredientRequestDto:
       type: object
@@ -1780,6 +1962,9 @@ components:
         quantity:
           type: integer
           description: How many pots of this paint the user owns (1 to 999)
+        isLow:
+          type: boolean
+          description: The user marked it as running low
 
     PaginatedInventoryResponse:
       type: object

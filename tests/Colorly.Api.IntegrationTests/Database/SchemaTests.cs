@@ -19,7 +19,7 @@ public class SchemaTests(DatabaseFixture database) : DatabaseTest(database)
     [Fact]
     public void All_tables_are_created() => Assert.Equal(
         ["AdminAuditLog", "Brands", "CatalogImportChanges", "CatalogImportRows", "CatalogImports", "PaintEquivalencies", "PaintPackages", "PaintRecipes", "Paints",
-         "RecipeIngredients", "UserFavorites", "UserPaintInventory", "Users"],
+         "ProjectSteps", "Projects", "RecipeIngredients", "ShoppingListItems", "UserFavorites", "UserPaintInventory", "Users"],
         Names("SELECT name FROM sys.tables WHERE name <> 'flyway_schema_history'"));
 
     [Theory]

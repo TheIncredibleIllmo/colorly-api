@@ -58,6 +58,20 @@ public sealed class OpenApiTests
         AssertOperation(paths, "/api/v1/recipes/{id}", "DeleteRecipe", ["204", "400", "401", "403", "404"], method: "delete");
         AssertOperation(paths, "/api/v1/paints/lookup", "LookupPaint", ["200", "400", "404"]);
         AssertOperation(paths, "/api/v1/paints/identify", "IdentifyPaint", ["200", "400", "401", "403", "429", "503"], method: "post");
+        AssertOperation(paths, "/api/v1/paints/{id}/harmonies", "GetPaintHarmonies", ["200", "400", "401", "404", "429"]);
+        AssertOperation(paths, "/api/v1/paints/suggest-mixes", "SuggestMixes", ["200", "400", "401", "403", "429"], method: "post");
+        AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}/adjust", "AdjustInventory", ["200", "400", "401", "403", "404", "409"], method: "post");
+        AssertOperation(paths, "/api/v1/users/me/inventory/{paintId}/low", "SetLowStock", ["204", "400", "401", "403", "404"], method: "put");
+        AssertOperation(paths, "/api/v1/users/me/shopping-list", "GetShoppingList", ["200", "400", "401", "403"]);
+        AssertOperation(paths, "/api/v1/users/me/shopping-list/{paintId}", "AddToShoppingList", ["204", "400", "401", "403", "404", "409"], method: "put");
+        AssertOperation(paths, "/api/v1/users/me/shopping-list/{paintId}", "RemoveFromShoppingList", ["204", "400", "401", "403"], method: "delete");
+        AssertOperation(paths, "/api/v1/users/me/shopping-list/{paintId}/bought", "BuyShoppingListItem", ["200", "400", "401", "403", "404", "409"], method: "post");
+        AssertOperation(paths, "/api/v1/users/me/shopping-list/from-recipes", "AddRecipePaintsToShoppingList", ["200", "400", "401", "403", "404"], method: "post");
+        AssertOperation(paths, "/api/v1/projects", "ListMyProjects", ["200", "400", "401", "403"]);
+        AssertOperation(paths, "/api/v1/projects", "CreateProject", ["201", "400", "401", "403", "409"], method: "post");
+        AssertOperation(paths, "/api/v1/projects/{id}", "GetProject", ["200", "400", "401", "403", "404"]);
+        AssertOperation(paths, "/api/v1/projects/{id}", "UpdateProject", ["200", "400", "401", "403", "404"], method: "put");
+        AssertOperation(paths, "/api/v1/projects/{id}", "DeleteProject", ["204", "400", "401", "403", "404"], method: "delete");
         AssertOperation(paths, "/health/live", "GetLiveness", ["200"]);
         AssertOperation(paths, "/health/ready", "GetReadiness", ["200", "503"]);
     }

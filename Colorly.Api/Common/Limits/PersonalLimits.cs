@@ -11,6 +11,8 @@ public static class PersonalLimits
     public const int Favorites = 5000;
     public const int Existences = 5000;
     public const int Recipes = 500;
+    public const int ShoppingList = 500;
+    public const int Projects = 100;
 
     /// <summary>409: the request is right, but the list is full until something is removed.</summary>
     public static Error Reached(string list, int max) =>

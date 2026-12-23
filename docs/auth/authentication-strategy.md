@@ -113,7 +113,7 @@ Created 2026-12-17. The repo is public, so tenant and client ids are not written
 | API registration | `colorly-api-dev`, ID URI `api://colorly-api`, scope `access_as_user`, app roles `Admin` and `Painter`, `email` optional claim, v2 tokens |
 | Web registration | `colorly-web-dev`, redirect `http://localhost:3000/api/auth/callback/microsoft-entra-id`. No client secret yet |
 | API docs registration | `colorly-api-docs-dev`, public (PKCE) client, redirect `http://localhost:15180/scalar/` |
-| User flow | `colorly-signup-signin`: email and password, collects Display Name, linked to the web and API docs registrations |
+| User flow | `colorly-signup-signin`: email and password, collects Display Name, linked to the web and API docs registrations. **Self-service sign-up is off in dev since 2026-12-23** (`isSignUpAllowed: false`): only accounts an Admin creates in the tenant can sign in. [Microsoft's page](https://learn.microsoft.com/entra/external-id/customers/how-to-disable-sign-up-user-flow) shows the one Graph call that turns it on again |
 | Token lifetime | Policy `colorly-api-15-minute-access`, assigned to the API |
 
 The API reads these settings from .NET User Secrets (VS Code: right-click `Colorly.Api` → **Manage User Secrets**). Without them the API still runs and serves the catalog, but accepts no token.
@@ -158,28 +158,28 @@ In the web app an Admin reaches all of these from the **Admin** link in the top 
 
 ### What this app owns about a user vs. what Entra owns
 
-Prompted by a direct question: is `Users.PreferredBrand` worth having, and if not, is there a more valuable field to store instead (email, first name, last name)? Answer: **drop `PreferredBrand`; keep `Email` as a read-only copy of the Entra value, refreshed at sign-in (revised, see below); don't add first/last name.** The fix for "there's no way to update your email/name/password" is a link out, not a local edit form.
+Prompted by a direct question: is `Users.PreferredBrand` worth having, and if not, is there a more valuable field to store instead (email, first name, last name)? Answer: **drop `PreferredBrand`; keep `Email` as a read-only copy of the Entra value, refreshed at sign-in (revised, see below); don't add first/last name.** The email, the name and the password are changed in Entra, never in this app.
 
 **`PreferredBrand` is removed.** It modeled a sticky "default brand filter," but nothing in this app actually reads it — the paint search filter and the create-recipe ingredient picker (see [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md)) already let a user pick a brand in the moment, which covers the real need without a persisted preference nobody asked for. `Brands` (see [schema.md](../database/schema.md#why-a-brands-table-not-a-free-text-column)) is still fully justified without it — the ingredient-brand dropdown and the recipe-conversion target-brand selector are reason enough on their own.
 
 **`Email` stays as a column — a copy, not a second source of truth (revised decision).** An earlier version of this section dropped email from the `Users` table on the grounds that a local copy goes stale when the user changes it in Entra. The column has real value, though: the Admin user search (`GET /api/v1/admin/users?q=` matches username *or* email), support ("which account is this?") and GDPR erasure all need the email next to the app's own data, and a Microsoft Graph call per lookup would be slower and need more permissions. The staleness problem is solved the easy way rather than with a sync job:
 
-- **Entra stays the system of record.** The email is never edited in this app; changes happen on Entra's hosted page via "Manage account" (below).
+- **Entra stays the system of record.** The email is never edited in this app; an Admin changes it in the Entra admin center (below).
 - **The copy is refreshed on every sign-in** from the access token's `email` claim, by the same step that creates the `Users` row the first time (see "First sign-in: creating the `Users` row" below). At worst it's stale until the user's next sign-in, which is acceptable for an admin search and support field.
 - **It's nullable.** If a token arrives without an `email` claim, the row is still created and `Email` stays `NULL` rather than failing sign-in. With Apple's "Hide my email" (Phase 2) it holds the relay address, which is fine for every use above.
 - **It is PII**: never logged (see the PII rule in [backend-architecture.md](../architecture/backend-architecture.md#pipeline-validation-retries-and-tracing-the-one-cross-cutting-layer)), shown only to its owner and to Admins (`UserDto` is Admin-only), and overwritten by GDPR erasure.
 
 First and last name remain Entra-only: nothing in the app needs them. The `Users` table holds the fields the app needs next to its own data (see the note in [schema.md](../database/schema.md): `Username`, `Email`, `PreferredLocale`, `AvatarPath`).
 
-**The actual gap the question surfaced is real, though**: there was no way for a user to update their email/name/password *at all*, in-app or otherwise — same for login, which redirects out to Entra and never comes back with an edit affordance. The fix is a **"Manage account" link** in Account Settings (see [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md) screen 7) that redirects to Entra External ID's own hosted self-service experience — the same OIDC-adjacent mechanism `next-auth`'s Entra provider already uses for sign-in, not a new endpoint this app's API serves. Concretely, this is a `window.location` redirect built from tenant configuration already present for auth (the tenant's user-flow/policy URL), landing the user on Entra's own "edit profile" or "change password" page and returning them to the app afterward — zero new backend surface, since the app was never going to be the system of record for that data anyway.
+**There is no "Manage account" page to link to (checked 2026-12-23).** An Entra *external* tenant gives customers a password reset, but no page where they edit their profile. So Account settings has no such link. A password is changed with "Forgot password?" on the sign-in page (a code goes to the email); a name or an email is changed by an Admin in the Entra admin center. See [Microsoft's list of supported features](https://learn.microsoft.com/entra/external-id/customers/concept-supported-features-customers).
 
 | Field | Owned by | Editable how |
 |---|---|---|
 | `Username` | This app | Set at first sign-in from the token's `name` claim (see below); a rename flow is a small future addition, not part of this pass |
-| `Email` | **Entra External ID** (system of record); this app keeps a read-only copy | Via the "Manage account" redirect; the copy in `Users.Email` refreshes at the next sign-in |
+| `Email` | **Entra External ID** (system of record); this app keeps a read-only copy | By an Admin in the Entra admin center; the copy in `Users.Email` refreshes at the next sign-in |
 | `AvatarPath` | This app | In-app — `POST /api/users/me/avatar`, see [user-avatar-storage.md](../architecture/user-avatar-storage.md) |
 | `PreferredLocale` | This app | In-app — a display preference, not identity |
-| Name, password | Entra External ID | Via the "Manage account" redirect — never this app's API, never stored here |
+| Name, password | Entra External ID | Password: "Forgot password?" at sign-in. Name: by an Admin in the Entra admin center. Never this app's API, never stored here |
 | ~~`PreferredBrand`~~ | Removed | N/A — wasn't read anywhere, no replacement needed |
 
 ### First sign-in: creating the `Users` row
@@ -218,8 +218,8 @@ public static class EraseOwnAccountHandler
     {
         // sp_EraseUser, one transaction: sets Email/Username to a generated placeholder
         // ('erased-{Id}@deleted.local', 'Deleted User') and IsDeleted = 1, clears AvatarPath,
-        // soft-deletes the user's recipes and deletes their favorites and Existences. Nobody else ever saw
-        // those recipes (they're private), so nothing other users rely on is lost.
+        // and deletes their recipes, projects, favorites, Existences and shopping list for good. All of it was
+        // private, so nothing other users rely on is lost.
         // The avatar blobs are deleted separately (Blob Storage isn't in the transaction).
         await db.ExecuteAsync(new CommandDefinition(
             "sp_EraseUser", new { UserId = command.UserId }, commandType: CommandType.StoredProcedure, cancellationToken: ct));

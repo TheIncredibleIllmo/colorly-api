@@ -5,7 +5,8 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_FindEquivalentPaints]
     @RgbR INT, @RgbG INT, @RgbB INT,
     @TargetBrandId INT = NULL,         -- recipe conversion: only paints of this brand
     @ExcludeBrandId INT = NULL,        -- paint detail: the paint's own brand
-    @Take INT = 10
+    @Take INT = 10,
+    @UserId NVARCHAR(450) = NULL       -- says whether this user favorited and owns each match; without it both are NULL
 AS
 BEGIN
     SET NOCOUNT ON;
@@ -17,7 +18,11 @@ BEGIN
            CASE WHEN m.[DeltaE] <= 1 THEN 'Imperceptible'                         -- enum keys, never display text
                 WHEN m.[DeltaE] <= 2 THEN 'ExcellentMatch'                        -- (see localization-strategy.md)
                 WHEN m.[DeltaE] <= 5 THEN 'GoodMatch'
-                ELSE 'PoorMatch' END AS [MatchQuality]
+                ELSE 'PoorMatch' END AS [MatchQuality],
+           CASE WHEN @UserId IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM [dbo].[UserFavorites] f WHERE f.[UserId] = @UserId AND f.[PaintId] = m.[PaintId])
+                THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS [IsFavorite],
+           CASE WHEN @UserId IS NULL THEN NULL WHEN EXISTS (SELECT 1 FROM [dbo].[UserPaintInventory] i WHERE i.[UserId] = @UserId AND i.[PaintId] = m.[PaintId])
+                THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS [InExistences]
     FROM (
         SELECT p.[Id] AS [PaintId], b.[Name] AS [Brand], p.[Category], p.[Name], p.[HexCode], p.[IsDiscontinued],
                [dbo].[fn_DeltaE2000](@L, @A, @B, p.[LabL], p.[LabA], p.[LabB]) AS [DeltaE]

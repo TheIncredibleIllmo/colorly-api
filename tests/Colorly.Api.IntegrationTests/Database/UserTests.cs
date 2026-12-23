@@ -115,6 +115,8 @@ public class UserTests(DatabaseFixture database) : DatabaseTest(database)
             Execute("sp_AddFavoritePaint", new { UserId = user, PaintId = paint });
             Execute("sp_AddToInventory", new { UserId = user, PaintId = paint });
             Admin.Execute("INSERT INTO PaintRecipes (UserId, Name) VALUES (@user, 'Mix')", new { user });
+            Execute("sp_AddToShoppingList", new { UserId = user, PaintId = paint });
+            Admin.Execute("INSERT INTO Projects (UserId, Name) VALUES (@user, 'Army'); INSERT INTO ProjectSteps (ProjectId, [Order], Stage) VALUES (SCOPE_IDENTITY(), 1, 'Other')", new { user });
         }
 
         Execute("sp_EraseUser", new { UserId = "user-1" });
@@ -126,7 +128,10 @@ public class UserTests(DatabaseFixture database) : DatabaseTest(database)
         Assert.NotNull(erased.ErasedAt);
         Assert.Equal(0, Count("UserFavorites WHERE UserId = 'user-1'"));
         Assert.Equal(0, Count("UserPaintInventory WHERE UserId = 'user-1'"));
-        Assert.Equal(0, Count("vw_ActiveRecipes WHERE UserId = 'user-1'"));
+        Assert.Equal(0, Count("PaintRecipes WHERE UserId = 'user-1'"));
+        Assert.Equal(0, Count("ShoppingListItems WHERE UserId = 'user-1'"));
+        Assert.Equal(0, Count("Projects WHERE UserId = 'user-1'"));
+        Assert.Equal([1, 1, 1], [Count("ShoppingListItems"), Count("Projects"), Count("ProjectSteps")]); // user-2's
         Assert.Equal(1, Count("UserFavorites WHERE UserId = 'user-2'"));
         Assert.Equal(1, Count("UserPaintInventory WHERE UserId = 'user-2'"));
         Assert.Equal(1, Count("vw_ActiveRecipes WHERE UserId = 'user-2'"));

@@ -26,6 +26,27 @@ public class MatchColorValidatorTests
     }
 }
 
+public class SuggestMixesValidatorTests
+{
+    private static readonly SuggestMixesValidator Validator = new();
+
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(255, 255, 255)]
+    public void A_color_inside_0_to_255_is_valid(int r, int g, int b) =>
+        Validator.TestValidate(new SuggestMixesQuery { R = r, G = g, B = b }).ShouldNotHaveAnyValidationErrors();
+
+    [Fact]
+    public void Each_channel_is_checked_on_its_own()
+    {
+        var result = Validator.TestValidate(new SuggestMixesQuery { R = -1, G = 0, B = 256 });
+
+        result.ShouldHaveValidationErrorFor(q => q.R);
+        result.ShouldNotHaveValidationErrorFor(q => q.G);
+        result.ShouldHaveValidationErrorFor(q => q.B);
+    }
+}
+
 public class LookupPaintValidatorTests
 {
     private static readonly LookupPaintValidator Validator = new();

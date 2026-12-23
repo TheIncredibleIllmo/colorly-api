@@ -2,7 +2,7 @@
 --   * The update of the import row waits for the rows being imported right now (sp_UpsertPaint holds a shared lock on it),
 --     and every row after it is skipped, so nothing is imported behind the undo.
 --   * A paint the import created is deleted, or only marked IsDeleted when a user already saved it in favorites,
---     Existences or a recipe. A paint or bottle it updated goes back to the values it had before the import.
+--     Existences, a shopping list, a recipe or a project. A paint or bottle it updated goes back to the values it had before the import.
 --   * Edits made to those paints by hand while the import ran are overwritten by the old values.
 -- Answers twice, so a second cancel is harmless: first {Found, AlreadyCancelled, RolledBackRows}, then the ids of the
 -- paints that changed (for the search index).
@@ -52,6 +52,8 @@ BEGIN
     WHERE NOT EXISTS (SELECT 1 FROM [dbo].[UserFavorites] WHERE [PaintId] = c.[PaintId])
       AND NOT EXISTS (SELECT 1 FROM [dbo].[UserPaintInventory] WHERE [PaintId] = c.[PaintId])
       AND NOT EXISTS (SELECT 1 FROM [dbo].[RecipeIngredients] WHERE [PaintId] = c.[PaintId])
+      AND NOT EXISTS (SELECT 1 FROM [dbo].[ShoppingListItems] WHERE [PaintId] = c.[PaintId])
+      AND NOT EXISTS (SELECT 1 FROM [dbo].[ProjectSteps] WHERE [PaintId] = c.[PaintId])
       AND NOT EXISTS (SELECT 1 FROM [dbo].[PaintEquivalencies] WHERE [SourcePaintId] = c.[PaintId] OR [EquivalentPaintId] = c.[PaintId]);
 
     DELETE FROM [dbo].[PaintPackages] WHERE [PaintId] IN (SELECT [PaintId] FROM #Unused);

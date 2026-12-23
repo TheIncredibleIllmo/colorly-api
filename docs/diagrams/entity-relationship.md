@@ -17,6 +17,12 @@ erDiagram
     PAINTS ||--o{ USER_PAINT_INVENTORY : "owned_as"
     PAINTS ||--o{ PAINT_PACKAGES : "sold_in"
     USERS ||--o{ USER_PAINT_INVENTORY : owns
+    USERS ||--o{ SHOPPING_LIST_ITEMS : "wants to buy"
+    PAINTS ||--o{ SHOPPING_LIST_ITEMS : "to buy"
+    USERS ||--o{ PROJECTS : paints
+    PROJECTS ||--o{ PROJECT_STEPS : has
+    PAINTS ||--o{ PROJECT_STEPS : "used in"
+    PAINT_RECIPES ||--o{ PROJECT_STEPS : "used in"
 
     BRANDS {
         int Id PK
@@ -122,6 +128,32 @@ erDiagram
         int TotalRows
         nvarchar CreatedBy FK
         datetime CreatedAt
+    }
+
+    SHOPPING_LIST_ITEMS {
+        nvarchar UserId PK
+        int PaintId PK
+        int Quantity
+        datetime AddedAt
+    }
+
+    PROJECTS {
+        int Id PK
+        nvarchar UserId FK
+        string Name
+        string Notes
+        bit IsDeleted
+    }
+
+    PROJECT_STEPS {
+        int Id PK
+        int ProjectId FK
+        int Order
+        string Stage
+        int PaintId FK "a paint or a recipe, or neither"
+        int RecipeId FK
+        string Note
+        bit IsDone
     }
 
     CATALOG_IMPORT_ROWS {

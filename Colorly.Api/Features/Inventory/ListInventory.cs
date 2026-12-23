@@ -47,6 +47,9 @@ public sealed record InventoryItemDto
 
     /// <summary>How many pots of this paint you own.</summary>
     public required int Quantity { get; init; }
+
+    /// <summary>You marked it as running low.</summary>
+    public required bool IsLow { get; init; }
 }
 
 public sealed record PaginatedInventory(IReadOnlyList<InventoryItemDto> Items, int Total);

@@ -1,15 +1,17 @@
 using System.Data;
+using System.Security.Claims;
 using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
+using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
 using Dapper;
 using FluentValidation;
 
 namespace Colorly.Api.Features.Paints;
 
-public sealed record GetPaintDetailQuery(int Id) : IQuery;
+public sealed record GetPaintDetailQuery(int Id, string? UserId = null) : IQuery;
 
 public sealed class GetPaintDetailValidator : AbstractValidator<GetPaintDetailQuery>
 {
@@ -37,7 +39,7 @@ public static class GetPaintDetailHandler
             ? []
             : await db.QueryAsync<PaintMatchDto>(new CommandDefinition(
                 "sp_FindEquivalentPaints",
-                new { paint.RgbR, paint.RgbG, paint.RgbB, ExcludeBrandId = paint.BrandId, Take = Equivalents },
+                new { paint.RgbR, paint.RgbG, paint.RgbB, ExcludeBrandId = paint.BrandId, Take = Equivalents, query.UserId },
                 commandType: CommandType.StoredProcedure, cancellationToken: ct));
 
         return Result<PaintDetailDto>.Success(paint with
@@ -51,9 +53,9 @@ public static class GetPaintDetailHandler
 public sealed class GetPaintDetailEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapGet("/paints/{id:int}", async (int id, IValidator<GetPaintDetailQuery> validator, IDbConnection db, CancellationToken ct) =>
+        app.MapGet("/paints/{id:int}", async (int id, ClaimsPrincipal user, IValidator<GetPaintDetailQuery> validator, IDbConnection db, CancellationToken ct) =>
             {
-                var query = new GetPaintDetailQuery(id);
+                var query = new GetPaintDetailQuery(id, user.UserIdOrNull());
                 return await validator.ProblemIfInvalidAsync(query, ct)
                     ?? (await GetPaintDetailHandler.Handle(query, db, ct)).ToHttpResult();
             })

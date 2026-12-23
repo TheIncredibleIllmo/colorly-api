@@ -82,6 +82,15 @@ Access is granted per person, not by sharing a secret:
 
 **Automated tests do not touch Azure.** Unit tests and `Colorly.Api.IntegrationTests` (Testcontainers, run in CI on agents with no developer identity) use test doubles for Key Vault-backed settings, SignalR, and the auth scheme. Those fakes exist in test projects only, never in the running application.
 
+## Renewing secrets
+
+| Secret | Used by | Expires | How to renew |
+|---|---|---|---|
+| Web app's Entra client secret | Web sign-in in dev | 2027-06-22 | Add a new one to `colorly-web-dev`, put it in Key Vault (`entra-web-client-secret`), restart the web app, then delete the old one |
+| Graph client secret | Role changes and account deletion in the API | 2027-06-22 | `scripts/setup-graph.sh` adds a new one to `colorly-api-graph-dev`; put it in Key Vault, restart the API, then delete the old one |
+
+The Graph application holds `User.ReadWrite.All` (delete an account), `AppRoleAssignment.ReadWrite.All` (give and take the Admin role) and `Application.Read.All` (list who has it). Checked 2026-12-23: Microsoft offers nothing narrower for these calls, so guard its secret as the most sensitive one.
+
 ## Summary: where each secret lives
 
 | Secret | Dev / Prod (Azure) | Local (a laptop running `Development`) |
