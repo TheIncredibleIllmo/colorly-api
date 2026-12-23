@@ -166,6 +166,33 @@ public class CatalogImportTests(DatabaseFixture database) : DatabaseTest(databas
         Assert.Equal(0, Count("PaintPackages")); // the bottle the import added is still removed
     }
 
+    [Theory]
+    [InlineData("ShoppingListItems", "INSERT INTO ShoppingListItems (UserId, PaintId, Quantity) VALUES ('painter', {0}, 1)")]
+    [InlineData("ProjectSteps", "INSERT INTO Projects (UserId, Name) VALUES ('painter', 'Knight'); INSERT INTO ProjectSteps (ProjectId, [Order], Stage, PaintId) VALUES (SCOPE_IDENTITY(), 1, 'Layer', {0})")]
+    public void A_paint_on_a_shopping_list_or_in_a_project_is_only_marked_deleted(string table, string use)
+    {
+        AddUser("painter");
+        var import = StartImport();
+        var id = ImportRow(import, 2, BrandId("vallejo"), "White", "70.951", 255)!.Value;
+        Admin.Execute(string.Format(System.Globalization.CultureInfo.InvariantCulture, use, id));
+
+        Cancel(import);
+
+        Assert.Equal(1, Count($"Paints WHERE Id = {id} AND IsDeleted = 1"));
+        Assert.Equal(1, Count($"{table} WHERE PaintId = {id}"));
+    }
+
+    [Fact]
+    public void Undoing_an_import_looks_at_every_table_that_points_at_a_paint()
+    {
+        // A new table with a paint in it must be added to sp_CancelCatalogImport, or undoing an import fails on its foreign key.
+        var tables = Admin.Query<string>("SELECT DISTINCT OBJECT_NAME(parent_object_id) FROM sys.foreign_keys WHERE referenced_object_id = OBJECT_ID('dbo.Paints')").ToList();
+        var procedure = Admin.ExecuteScalar<string>("SELECT OBJECT_DEFINITION(OBJECT_ID('dbo.sp_CancelCatalogImport'))")!;
+
+        Assert.Contains("ProjectSteps", tables);
+        Assert.All(tables, table => Assert.Contains($"[{table}] WHERE [", procedure, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void Lines_that_arrive_after_the_cancel_do_nothing_and_are_saved_as_cancelled()
     {
