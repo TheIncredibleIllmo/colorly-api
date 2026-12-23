@@ -1,0 +1,5 @@
+{
+    "appHost": {
+        "path": "Colorly.AppHost/Colorly.AppHost.csproj"
+    }
+}
