@@ -240,6 +240,31 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
     }
 
     [Fact]
+    public async Task AKs_columns_import_with_a_barcode_only_where_the_code_gives_one()
+    {
+        var csv = "\uFEFFbrand,category,brandCode,name,nameEs,hex,finish,volumeMl,barcode\n" + string.Join('\n',
+            "AK,Intense,AK11001,White,Blanco,#FFFFFF,Matte,17,",
+            "AK,Auxiliary Products,AK11233,Glaze Medium,Medium para Veladuras,,,17,8435568304666",
+            "AK,Color Punch,AK11279,Sun Red,Rojo Sol,#D14E3C,Matte,17,",
+            "AK,Air Series,AK11920,MiG-25/MiG-31 Grey,Gris MiG-25/MiG-31,#BEBFBA,Matte,17,");
+
+        var import = await ImportAsync(csv);
+
+        Assert.Equal((4, 4, 0), (import.TotalRows, import.Succeeded, import.Failed));
+        string Bottle(string code) => $"PaintPackages pk JOIN Paints p ON p.Id = pk.PaintId WHERE p.BrandCode = '{code}' AND ";
+        Assert.Equal(1, Count(Bottle("AK11001") + "pk.Barcode LIKE '843556830234_' AND pk.BarcodeDerived = 1"));
+        Assert.Equal(1, Count(Bottle("AK11233") + "pk.Barcode = '8435568304666' AND pk.BarcodeDerived = 0 AND p.HexCode IS NULL"));
+        Assert.Equal(1, Count(Bottle("AK11279") + "pk.Barcode IS NULL")); // not a checked block
+        Assert.Equal(1, Count(Bottle("AK11920") + "pk.Barcode = '8435568315846' AND pk.BarcodeDerived = 1"));
+
+        foreach (var query in new[] { $"brandId={BrandId("ak")}&code=AK%2011233", "barcode=8435568304666" })
+        {
+            var found = await _client.GetFromJsonAsync<List<PaintScanResultDto>>($"/api/v1/paints/lookup?{query}", Ct);
+            Assert.Equal("Glaze Medium", Assert.Single(found!).Name);
+        }
+    }
+
+    [Fact]
     public async Task A_color_that_is_half_given_or_disagrees_with_itself_fails_only_its_row()
     {
         var import = await ImportAsync("brand,name,hex,rgbR,rgbG,rgbB\n" + string.Join('\n',
