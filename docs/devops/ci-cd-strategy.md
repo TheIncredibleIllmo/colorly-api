@@ -15,10 +15,10 @@ Two pipeline definitions per repo. Keeping them separate is what makes the PR ch
 | Pipeline (YAML) | Trigger | Does | Required for merge? |
 |---|---|---|---|
 | **`colorly-api-ci`** (`azure-pipelines/ci.yml`) | **Every PR into `main`** (and pushes to the PR branch) | Restore, **build**, format check, **tests** (including database integration tests), publish test results | **Yes** |
-| **`colorly-api-cd`** (`azure-pipelines/cd.yml`) | Push to `main` only (i.e. after a PR merged) | Versioned build, integration tests, deploy Dev, **manual-approval** deploy Prod | n/a (post-merge) |
+| **`colorly-api-cd`** (`azure-pipelines/cd.yml`) | Push to `main` only (i.e. after a PR merged) | **Browser tests (Playwright) against this commit**, then versioned build and deploy Dev; later **manual-approval** deploy Prod | n/a (post-merge) |
 | `colorly-api-infra-plan` (`azure-pipelines/infra-plan.yml`) | PRs that touch `infra/terraform/**` | `terraform plan`, posted to the PR | No (path-filtered, so it doesn't always run) |
 | **`colorly-web-ci`** (`azure-pipelines/ci.yml`) | **Every PR into `main`** | `npm ci`, **lint**, **typecheck**, **unit tests** (Vitest), **production build** | **Yes** |
-| **`colorly-web-cd`** (`azure-pipelines/cd.yml`) | Push to `main` only | Versioned build, deploy Dev (App Service), Playwright E2E, **manual-approval** deploy Prod (App Service) | n/a (post-merge) |
+| **`colorly-web-cd`** (`azure-pipelines/cd.yml`) | Push to `main` only | **Browser tests (Playwright) against this commit**, then versioned build and deploy Dev (App Service); later **manual-approval** deploy Prod | n/a (post-merge) |
 
 Each repo's `ci` pipeline mirrors the local commands in `scripts/test.sh` and `scripts/build.sh`, so a failure shows up before a PR is even opened ([dev-environment-standards.md](dev-environment-standards.md#repository-layout)).
 
@@ -26,27 +26,32 @@ Each repo's `ci` pipeline mirrors the local commands in `scripts/test.sh` and `s
 
 - **API**: `scripts/build.sh` (restore, build with warnings as errors, `dotnet format --verify-no-changes`) and `scripts/test.sh` (every test project that exists, currently `Colorly.Api.IntegrationTests`), TRX results published to the PR.
 - **Web**: `npm run lint`, `npm run typecheck`, `npm run test` (Vitest), `npm run build` (a production build catches errors lint and unit tests miss).
-- The API's database integration tests **are** in the PR check: they need only Docker, which Microsoft-hosted Ubuntu agents have. Playwright E2E is not, because it needs a deployed environment; it runs against `dev` after the dev deploy.
+- The API's database integration tests **are** in the PR check: they need only Docker, which Microsoft-hosted Ubuntu agents have. Playwright E2E is not in the PR check: it runs in the CD pipelines, **before** anything is deployed (below). Every CI stays unit and integration tests only.
 - The check must pass, and the branch must have no conflicts with `main`, before GitHub allows the merge. The branch does not have to be up to date with `main`: Azure runs one build at a time, and that rule made every merge re-queue every other PR ([branch-protection-and-approvals.md](branch-protection-and-approvals.md)).
+
+## Browser tests run before the deploy
+
+They are the last safeguard before anything is deployed. Both CD pipelines start the whole app on the build agent (SQL Server, Flyway, Service Bus and storage emulators, Meilisearch, API, Functions, and the web app built as App Service runs it), run Playwright against the commit being released, and publish the deployable packages only if it passes. The steps are one template, `azure-pipelines/templates/local-e2e.yml` in [colorly-e2e](https://github.com/TheIncredibleIllmo/colorly-e2e). No Azure resource and no secret is involved: the sign-in key is made up for each run. The deploy stage runs only from `main`, so a CD pipeline started on a branch tests and stops.
 
 ## API CD stages
 
 ```
-1. Version + Build + Package         (stamps the build number, publishes a versioned zip artifact)
-2. Integration Test                  (Testcontainers SQL Server + Redis)
-3. Deploy Dev                        (Terraform apply dev → deploy API → Flyway migrate → health gate)   — automatic
-   → success also triggers the web CD pipeline's E2E stage against dev
-4. Deploy Prod                       (approval by an Admin → Terraform apply prod → deploy the SAME artifact → Flyway migrate → health gate → smoke check → git tag)
+1. Test and package   browser tests with this API and web `main` → publish API + Functions → zip
+2. Deploy Dev         Flyway migrate → deploy API and Functions → health and version check   (automatic, `main` only)
+3. Deploy Prod        later: approval by an Admin → the SAME artifact → health gate → smoke check → git tag
 ```
 
 ## Web CD stages
 
 ```
-1. Version + Build + Test            (lint, typecheck, Vitest, build)
-2. Deploy Dev                        (build with the dev API URL → zip the standalone output → AzureWebApp@1 to colorly-web-dev → smoke + version check on https://dev.<domain>)   — automatic
-3. Playwright E2E (dev)              (also triggered remotely when the api CD pipeline's Deploy Dev succeeds)
-4. Deploy Prod                       (approval by an Admin → rebuild the same commit with the prod API URL → AzureWebApp@1 to colorly-web-prod → smoke + version check on https://www.<domain> → git tag)
+1. Test and build     browser tests with this web app and API `main` → rebuild with the dev API URL → zip the standalone output
+2. Deploy Dev         AzureWebApp@1 → restart → smoke and static-chunk check   (automatic, `main` only)
+3. Deploy Prod        later: approval by an Admin → rebuild the same commit with the prod API URL → deploy → smoke check → git tag
 ```
+
+## What keeps the pipelines fast
+
+The organization has one free parallel job, so every job waits its turn. Therefore: one job does the tests and the packaging (it queues once), `batch: true` on each CD trigger folds the merges that arrive during a run into the next one, docs-only pushes are skipped, and NuGet, npm and the Next.js build cache are kept between runs. Pull request builds cancel superseded runs.
 
 The web app is hosted on Azure App Service ([hosting-and-domain.md](hosting-and-domain.md)) and deployed by Azure Pipelines like the API. There are no per-PR preview deployments: the PR gate is lint, typecheck, unit tests and a production build, and the shared `dev` environment is the preview. `NEXT_PUBLIC_*` values are baked in at build time, so the Production deploy is a rebuild of the same commit with the production API URL, not a promotion of the Dev build; the version string and commit are identical either way.
 
@@ -208,131 +213,9 @@ steps:
       NEXT_PUBLIC_APP_VERSION: $(Build.BuildNumber)
 ```
 
-## Example: `colorly-web` — `azure-pipelines/cd.yml` (merge to main)
+## `colorly-web` — `azure-pipelines/cd.yml`
 
-```yaml
-trigger:
-  branches:
-    include: [main]
-pr: none
-
-resources:
-  pipelines:
-    - pipeline: apiCd
-      source: colorly-api-cd
-      trigger:
-        stages: [DeployDev]     # re-run E2E when the API's dev deploy (health gate included) succeeds
-
-pool:
-  vmImage: 'ubuntu-latest'
-
-variables:
-  - template: variables.yml
-  - name: buildCounter
-    value: $[counter(variables['versionPrefix'], 1)]
-
-name: $(versionPrefix).$(buildCounter)      # e.g. 0.1.17 — the web app's release version
-
-stages:
-  - stage: BuildAndTest
-    jobs:
-      - job: Verify
-        steps:
-          - task: NodeTool@0
-            inputs: { versionSpec: '22.x' }
-          - script: npm ci && npm run lint && npm run typecheck && npm run test
-
-  - stage: DeployDev
-    dependsOn: BuildAndTest
-    jobs:
-      - deployment: DeployWeb
-        environment: 'dev'
-        strategy:
-          runOnce:
-            deploy:
-              steps:
-                - checkout: self
-                - task: NodeTool@0
-                  inputs: { versionSpec: '22.x' }
-                - script: npm ci && npm run build
-                  displayName: 'Build for dev (NEXT_PUBLIC_* are inlined here, so dev and prod are separate builds of the same commit)'
-                  env:
-                    NEXT_PUBLIC_API_URL: 'https://api-dev.<domain>'
-                    NEXT_PUBLIC_APP_VERSION: $(Build.BuildNumber)
-                    NEXT_PUBLIC_GIT_SHA: $(Build.SourceVersion)
-                - script: |
-                    cp -r public .next/standalone/public
-                    mkdir -p .next/standalone/.next && cp -r .next/static .next/standalone/.next/static
-                  displayName: 'Assemble standalone output (output: standalone)'
-                - task: ArchiveFiles@2
-                  inputs:
-                    rootFolderOrFile: '.next/standalone'
-                    includeRootFolder: false
-                    archiveFile: '$(Build.ArtifactStagingDirectory)/colorly-web-dev-$(Build.BuildNumber).zip'
-                - task: AzureWebApp@1
-                  inputs:
-                    azureSubscription: '$(azureServiceConnectionDev)'
-                    appName: 'colorly-web-dev'
-                    package: '$(Build.ArtifactStagingDirectory)/colorly-web-dev-$(Build.BuildNumber).zip'
-                    startUpCommand: 'node server.js'
-                - script: ./scripts/health-gate.sh https://dev.<domain>/
-                  displayName: 'Smoke check (dev)'
-                - script: ./scripts/version-check.sh https://dev.<domain>/version.json $(Build.BuildNumber)
-                  displayName: 'Confirm the deployed version equals this build (the web app serves /version.json)'
-
-  - stage: E2E
-    dependsOn: DeployDev
-    jobs:
-      - job: ContractCheck
-        steps:
-          - script: |
-              npx openapi-typescript https://api-dev.<domain>/openapi/v1.json -o /tmp/api-types.ts
-              diff /tmp/api-types.ts src/lib/api-types.ts
-            displayName: 'API contract drift check — see docs/api/openapi-tooling.md'
-      - job: Playwright
-        dependsOn: ContractCheck
-        steps:
-          - script: npx playwright test --config=e2e/playwright.config.ts
-            env: { BASE_URL: 'https://dev.<domain>' }
-
-  - stage: DeployProd
-    dependsOn: E2E
-    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
-    jobs:
-      - deployment: DeployWeb
-        environment: 'prod'      # Admin approval + branch control — see branch-protection-and-approvals.md
-        strategy:
-          runOnce:
-            deploy:
-              steps:
-                - checkout: self
-                  persistCredentials: true     # needed to push the release tag below
-                - task: NodeTool@0
-                  inputs: { versionSpec: '22.x' }
-                - script: npm ci && npm run build
-                  displayName: 'Rebuild the same commit with the production API URL'
-                  env:
-                    NEXT_PUBLIC_API_URL: 'https://api.<domain>'
-                    NEXT_PUBLIC_APP_VERSION: $(Build.BuildNumber)
-                    NEXT_PUBLIC_GIT_SHA: $(Build.SourceVersion)
-                # …assemble standalone + zip exactly as in DeployDev, then:
-                - task: AzureWebApp@1
-                  inputs:
-                    azureSubscription: '$(azureServiceConnectionProd)'
-                    appName: 'colorly-web-prod'
-                    package: '$(Build.ArtifactStagingDirectory)/colorly-web-prod-$(Build.BuildNumber).zip'
-                    startUpCommand: 'node server.js'
-                - script: ./scripts/health-gate.sh https://www.<domain>/
-                  displayName: 'Smoke check (prod)'
-                - script: ./scripts/version-check.sh https://www.<domain>/version.json $(Build.BuildNumber)
-                  displayName: 'Confirm the deployed version equals this build'
-                - script: |
-                    git tag web-v$(Build.BuildNumber) $(Build.SourceVersion)
-                    git push origin web-v$(Build.BuildNumber)
-                  displayName: 'Tag the release commit'
-```
-
-No Terraform and no Flyway step in this pipeline: the Azure resources for both apps (App Service plan, the two web apps, custom hostnames and managed certificates, app settings including Key Vault references) are provisioned by the api repo's Terraform, since `infra/` lives there ([../infrastructure/terraform-strategy.md](../infrastructure/terraform-strategy.md)). This pipeline builds, tests and deploys the web app code only.
+See the file itself in [colorly-web](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/azure-pipelines/cd.yml); the stages are listed under [Web CD stages](#web-cd-stages).
 
 ## Environment approval gates
 

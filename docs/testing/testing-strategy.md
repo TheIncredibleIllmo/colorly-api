@@ -63,7 +63,7 @@ test('camera color match returns ranked results', async ({ page }) => {
 });
 ```
 
-Playwright runs against the .NET Aspire-orchestrated full stack locally (see [../architecture/dotnet-aspire.md](../architecture/dotnet-aspire.md)) and against the `dev` environment in CI, as a dedicated stage after unit/integration tests pass — see [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md).
+Playwright runs against the .NET Aspire-orchestrated full stack locally (see [../architecture/dotnet-aspire.md](../architecture/dotnet-aspire.md)) and in the CD pipelines against the same stack started on the build agent, **before** anything is deployed — see [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md).
 
 ## Backend test projects
 
@@ -262,4 +262,4 @@ describe('PaintSwatch', () => {
 
 ## CI gating
 
-Unit + architecture → integration → Playwright E2E run as sequential Azure Pipelines stages (not parallel) so a broken unit or architecture test fails fast before spinning up containers and a full stack for E2E — see [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md).
+Unit + architecture → integration run in the pull request check; Playwright E2E runs in the CD pipeline before the deploy — see [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md).

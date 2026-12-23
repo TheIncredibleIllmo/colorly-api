@@ -6,7 +6,7 @@ Decision: the application, front end and back end, has exactly **two environment
 
 | | **Development** (`dev`) | **Production** (`prod`) |
 |---|---|---|
-| Purpose | Day-to-day development (from a laptop) **and** the shared, deployed pre-production environment. It is where automatic deploys land, where Playwright E2E runs, and where manual QA happens | Real users |
+| Purpose | Day-to-day development (from a laptop) **and** the shared, deployed pre-production environment. It is where automatic deploys land, where manual QA happens | Real users |
 | Where the API runs | Locally (Aspire) *or* the deployed Azure App Service `colorly-api-dev` | Azure App Service `colorly-api-prod` |
 | Where the web app runs | `npm run dev` locally, and Azure App Service `colorly-web-dev` at `https://dev.<domain>` | Azure App Service `colorly-web-prod` at `https://www.<domain>`, deployed only by the pipeline after Admin approval |
 | `ASPNETCORE_ENVIRONMENT` | `Development` (local **and** the deployed dev App Service) | `Production` |
@@ -35,9 +35,8 @@ Because the deployed dev App Service runs as `Development`, code gated on `IsDev
 
 ```
 PR:     colorly-*-ci: build + unit tests (API: + format and architecture tests; web: + lint, typecheck, production build); Terraform plan if infra changed
-main:   colorly-*-cd: versioned build → API integration tests
+main:   colorly-*-cd: Playwright E2E on the build agent (this commit) → versioned build
         → Deploy Dev  (Terraform apply dev → deploy API → Flyway migrate → health + version check; web: AzureWebApp@1 to colorly-web-dev at dev.<domain>)
-        → Playwright E2E against Dev (web pipeline, triggered by the API dev deploy and by web changes)
         → manual approval on the `prod` Azure DevOps environment
         → Deploy Prod (Terraform apply prod → deploy API → Flyway migrate → health gate)
         → Deploy Web Prod (rebuilt with the prod API URL → AzureWebApp@1 → smoke + version check → tag), approved by the Admin like the API
@@ -51,7 +50,7 @@ Full definition: [ci-cd-strategy.md](ci-cd-strategy.md). Required PR checks, pro
 
 Why it is not needed now:
 
-- **Dev is already a real deployed environment.** The same pipeline, Terraform modules, Flyway migrations, health gate and Playwright suite run against it before every production deploy. A stage would run the identical checks a second time.
+- **Dev is already a real deployed environment.** The same pipeline, Terraform modules, Flyway migrations, and health gate run against it before every production deploy. A stage would run the identical checks a second time.
 - **Cost and maintenance.** A third set of Azure resources, a third Key Vault, a third Entra tenant (or a shared one with all the isolation problems that brings), another web app, hostnames and certificates, and another set of Google/Apple/Graph registrations in Phase 2. For a hobby-scale MVP that is a lot of surface for little extra safety.
 - **Small blast radius.** Few users, small team, rollback is a redeploy of the previous artifact.
 - **Realism gain is small.** The usual argument for Stage is "prod-like configuration and data". With a Basic-tier dev database, a Stage would not be truly prod-like either unless you paid for prod SKUs.
