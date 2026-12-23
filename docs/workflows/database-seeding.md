@@ -41,7 +41,7 @@ UTF-8 (a leading byte order mark is fine), at most 5 MB, first line is the heade
 | `brandCode` | The brand's own product code (`70.951`). A paint with a code is matched on brand + code, so importing again updates it |
 | `category` | The brand's range (`Model Color`, `Game Air`, `Auxiliary Products`), up to 64 characters |
 | `hex` | The color as `#RRGGBB`. Or give `rgbR`, `rgbG` and `rgbB` (0 to 255), or both if they agree. **Leave the color empty for a clear product** (a varnish, a medium, a thinner): it is kept with no color and never appears as a color match or an equivalent |
-| `barcode` | EAN-13, EAN-8, UPC-A or UPC-E. For Vallejo, most AK paints and some Monument paints it may be left empty, see below |
+| `barcode` | EAN-13, EAN-8, UPC-A or UPC-E. For Vallejo, most AK and Green Stuff World paints and some Monument paints it may be left empty, see below |
 | `finish` | Optional, up to 64 characters (Matt, Metallic). Explore's finish filter is empty without it |
 | `releasedYear` | Optional, 1900 to next year |
 | `volumeMl`, `packageCode` | The bottle, see below |
@@ -53,6 +53,10 @@ Brands are seeded by a migration; the import never creates one.
 **Monument** has its own reader in the same repo (`python extractor.py --brand monument`), which writes `monument_all.csv` with the same columns plus `barcode`. The brand code is the full one printed on the bottle (`MPA-001`, `MPA-S01`, `MEA-001`, `MPAP-002`), not the short one on Monument's chart. Basing textures and the Metallic Medium have no color, so they are never offered as a match.
 
 **AK** (3rd Generation) also has one (`python extractor.py --brand ak`), which writes `ak_all.csv` with those columns, Spanish names included. The brand code is the one on the bottle (`AK11233`), and the category is the type on its label (Standard, Intense, Pastel, Metallic, Ink, AFV Series, Figure Series, Air Series, …). Mediums, varnishes, cleaners and effects have no color.
+
+**Green Stuff World** (`--brand gsw`) writes `gsw_all.csv` from the brand's paint brochure. The code is the four digits on the bottle, and the category is the type printed next to it (Acrylic Paints, Metal Paints, Colorshift, Wash Inks, Dipping Inks, …).
+
+**Citadel** (`--brand citadel`) writes `citadel_all.csv` from a compiled list, because the brand's chart is a picture. The code is the short one on the pot (`21-27`), and the category is the range (Base, Layer, Shade, Dry, Contrast, Technical, Air, Spray). Shades sold in 18 and 24 ml take two lines. A few paints, mostly discontinued, have no code: they are matched on name and category.
 
 ### One line per bottle
 
@@ -102,7 +106,7 @@ The Playwright tests ([colorly-e2e](https://github.com/TheIncredibleIllmo/colorl
 | Upload endpoint and batching | `Colorly.Api/Features/Admin/StartCatalogImport.cs`, `CatalogCsv.cs` |
 | Queue message and retry limit (10 deliveries) | `Colorly.Core/CatalogImportMessages.cs` |
 | Row rules and import | `Colorly.Core/CatalogImporter.cs`, `PaintFields.cs` |
-| Vallejo's barcode formula, Monument's and AK's barcode rules | `Colorly.Core/VallejoBarcodes.cs`, `MonumentBarcodes.cs`, `AkBarcodes.cs` |
+| Vallejo's barcode formula, the barcode rules of Monument, AK and Green Stuff World | `Colorly.Core/VallejoBarcodes.cs`, `MonumentBarcodes.cs`, `AkBarcodes.cs`, `GreenStuffWorldBarcodes.cs` |
 | Queue consumer | `Colorly.Functions/ImportCatalogBatchFunction.cs` |
 
 `sp_UpsertPaint` (SQL in [schema.md](../database/schema.md#catalog-brands-paint-reads-and-import)) matches an existing paint on **brand + normalized brand code** when the row has a code (else brand + category + name, and a row with no category only meets paints with none), updates it instead of duplicating it, restores it if it was soft-deleted, and fills `BrandCode`, and adds or updates the line's bottle in `PaintPackages` (size, printed code, barcode), which the [Existences scanner](../architecture/existences.md) needs.
