@@ -175,7 +175,7 @@ CREATE TABLE [dbo].[Users] (
     CONSTRAINT [FK_UserUpdatedBy] FOREIGN KEY ([UpdatedBy]) REFERENCES [Users]([Id])
     -- No PreferredBrandId here — considered and dropped; see docs/auth/authentication-strategy.md
     -- ("What this app owns about a user vs. what Entra owns") for why, and what replaces it
-    -- (a "Manage account" redirect to Entra External ID, not a new local field).
+    -- (changed in Entra External ID, not a new local field).
 );
 
 -- Paints Table

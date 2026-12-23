@@ -180,7 +180,7 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 - "My Recipes" list (own recipes only)
 - Save favorite paints and preferred language
 - Upload a profile photo (JPEG/PNG/WebP, 200x200-5MB, stored in Azure Blob Storage as 64x64/256x256 variants) — see docs/architecture/user-avatar-storage.md
-- "Manage account" link (Account Settings) redirects to Entra External ID's own hosted profile page for email/name/password changes — the app never edits identity fields; it keeps only a read-only copy of the email, refreshed at sign-in, for Admin search and support; see docs/auth/authentication-strategy.md#what-this-app-owns-about-a-user-vs-what-entra-owns
+- The app never edits identity fields: a password is changed with "Forgot password?" at sign-in, the rest by an Admin in the Entra admin center; it keeps only a read-only copy of the email, refreshed at sign-in, for Admin search and support; see docs/auth/authentication-strategy.md#what-this-app-owns-about-a-user-vs-what-entra-owns
 - **Tech:** Microsoft Entra External ID, JWT tokens — see [docs/auth/authentication-strategy.md](../auth/authentication-strategy.md)
 
 #### 9. **Localization (English + Spanish)**
