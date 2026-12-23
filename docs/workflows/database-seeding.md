@@ -41,7 +41,7 @@ UTF-8 (a leading byte order mark is fine), at most 5 MB, first line is the heade
 | `brandCode` | The brand's own product code (`70.951`). A paint with a code is matched on brand + code, so importing again updates it |
 | `category` | The brand's range (`Model Color`, `Game Air`, `Auxiliary Products`), up to 64 characters |
 | `hex` | The color as `#RRGGBB`. Or give `rgbR`, `rgbG` and `rgbB` (0 to 255), or both if they agree. **Leave the color empty for a clear product** (a varnish, a medium, a thinner): it is kept with no color and never appears as a color match or an equivalent |
-| `barcode` | EAN-13, EAN-8, UPC-A or UPC-E. For Vallejo and some Monument paints it may be left empty, see below |
+| `barcode` | EAN-13, EAN-8, UPC-A or UPC-E. For Vallejo, most AK paints and some Monument paints it may be left empty, see below |
 | `finish` | Optional, up to 64 characters (Matt, Metallic). Explore's finish filter is empty without it |
 | `releasedYear` | Optional, 1900 to next year |
 | `volumeMl`, `packageCode` | The bottle, see below |
@@ -51,6 +51,8 @@ Brands are seeded by a migration; the import never creates one.
 **The chart extractor** (the `colorly-extractor` repo, which reads Vallejo's PDF charts) writes `brand,category,brandCode,name,nameEs,hex,finish,volumeMl`, one CSV per range and a master `vallejo_all.csv`. The finish (Matte, Satin or Gloss) follows rules set in the extractor, not the charts; the volume is only filled where the charts' text states a size (Model Color and Model Air 18 ml, Liquid Metal 35 ml, a few auxiliary products), see the [extractor README](https://github.com/TheIncredibleIllmo/colorly-extractor/blob/main/README.md). It writes no barcode: for Vallejo the import works the barcode out from the code, and says so (below).
 
 **Monument** has its own reader in the same repo (`python extractor.py --brand monument`), which writes `monument_all.csv` with the same columns plus `barcode`. The brand code is the full one printed on the bottle (`MPA-001`, `MPA-S01`, `MEA-001`, `MPAP-002`), not the short one on Monument's chart. Basing textures and the Metallic Medium have no color, so they are never offered as a match.
+
+**AK** (3rd Generation) also has one (`python extractor.py --brand ak`), which writes `ak_all.csv` with those columns, Spanish names included. The brand code is the one on the bottle (`AK11233`), and the category is the type on its label (Standard, Intense, Pastel, Metallic, Ink, AFV Series, Figure Series, Air Series, …). Mediums, varnishes, cleaners and effects have no color.
 
 ### One line per bottle
 
@@ -65,8 +67,9 @@ Vallejo,Black Primer,70.602,,0,0,0,Matt,,Surface Primer,250,74.602
 
 - `volumeMl` is a plain number of millilitres (`17`, `17.5`), not `17 ml`. A line with a bottle already stored for that barcode or size updates it; the paint's other bottles are never touched or removed.
 - Keep the paint's `name` the same on every line, because each line also updates the paint.
-- **Vallejo barcodes can be left blank.** For a Vallejo line without a `barcode`, the import computes Vallejo's EAN-13 from `packageCode` (else `brandCode`): `8429551` + the five digits of the code + the check digit, so `70.951` gives `8429551709514` and `74.602` gives `8429551746021`. These are stored as **derived** (`barcodeDerived: true`): a real barcode in the file always replaces one later, and a derived one never replaces a real one. Monument has a rule too, below. Other brands have no formula, so their barcodes come from the file.
+- **Vallejo barcodes can be left blank.** For a Vallejo line without a `barcode`, the import computes Vallejo's EAN-13 from `packageCode` (else `brandCode`): `8429551` + the five digits of the code + the check digit, so `70.951` gives `8429551709514` and `74.602` gives `8429551746021`. These are stored as **derived** (`barcodeDerived: true`): a real barcode in the file always replaces one later, and a derived one never replaces a real one. Monument and AK have rules too, below. Other brands have no formula, so their barcodes come from the file.
 - **Monument barcodes** follow the code only for the first range, `MPA-001` to `MPA-075`: `628504411` + the last two digits of the code + the check digit (UPC-A), so `MPA-001` gives `628504411018`. The import derives a blank one the same way, marked derived. It matches the eight bottles it was checked on (2026-12-23). Later ranges have barcodes with no relation to the code: leave them blank until a bottle is read. Such a paint is still found by its printed code.
+- **AK barcodes** count up with the code, in blocks: `8435568` + (the last three digits of the code + the block's offset) + the check digit. The offset is 30233 for `AK11001` to `AK11236`, 30447 for `AK11237` to `AK11242`, 30663 for `AK11301` to `AK11375`, 30756 for `AK11381` to `AK11387`, 30666 for `AK11401` to `AK11440` and 30664 for `AK11801` to `AK11920`, so `AK11233` gives `8435568304666`. The import derives a blank one, marked derived. It matches the 26 barcodes it was checked on, near both ends of each block (2026-12-23). Other codes get none: the offset changes somewhere in `AK11376` to `AK11380`, and later products are unchecked.
 - **How far the formula can be trusted.** It matches every Vallejo barcode that could be found on retailer listings (checked 2026-12-17): `70.790` Liquid Silver 35 ml (`8429551707909`), `70.510` and `70.520` varnishes, `77.724` Metal Color Silver 32 ml (`8429551777247`), the `73.602` 60 ml and `74.602` 200 ml primers and Mecha Color `73.660`, besides the examples in the barcode guide. It is still not a published rule: a product could break it, in which case its derived barcode matches no bottle (a scan of the real one finds nothing) until an Admin or a later file gives the real one, which replaces the derived one.
 
 ## What happens when something is wrong
@@ -99,7 +102,7 @@ The Playwright tests ([colorly-e2e](https://github.com/TheIncredibleIllmo/colorl
 | Upload endpoint and batching | `Colorly.Api/Features/Admin/StartCatalogImport.cs`, `CatalogCsv.cs` |
 | Queue message and retry limit (10 deliveries) | `Colorly.Core/CatalogImportMessages.cs` |
 | Row rules and import | `Colorly.Core/CatalogImporter.cs`, `PaintFields.cs` |
-| Vallejo's barcode formula, Monument's barcode rule | `Colorly.Core/VallejoBarcodes.cs`, `Colorly.Core/MonumentBarcodes.cs` |
+| Vallejo's barcode formula, Monument's and AK's barcode rules | `Colorly.Core/VallejoBarcodes.cs`, `MonumentBarcodes.cs`, `AkBarcodes.cs` |
 | Queue consumer | `Colorly.Functions/ImportCatalogBatchFunction.cs` |
 
 `sp_UpsertPaint` (SQL in [schema.md](../database/schema.md#catalog-brands-paint-reads-and-import)) matches an existing paint on **brand + normalized brand code** when the row has a code (else brand + category + name, and a row with no category only meets paints with none), updates it instead of duplicating it, restores it if it was soft-deleted, and fills `BrandCode`, and adds or updates the line's bottle in `PaintPackages` (size, printed code, barcode), which the [Existences scanner](../architecture/existences.md) needs.

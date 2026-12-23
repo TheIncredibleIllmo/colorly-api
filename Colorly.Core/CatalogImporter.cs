@@ -135,6 +135,7 @@ public static class CatalogImporter
     private static string? DerivedBarcode(string brand, string? code) =>
         brand.Equals(VallejoBarcodes.BrandName, StringComparison.OrdinalIgnoreCase) ? VallejoBarcodes.FromCode(code)
         : brand.Equals(MonumentBarcodes.BrandName, StringComparison.OrdinalIgnoreCase) ? MonumentBarcodes.FromCode(code)
+        : brand.Equals(AkBarcodes.BrandName, StringComparison.OrdinalIgnoreCase) ? AkBarcodes.FromCode(code)
         : null;
 
     private static bool TryNumber(string text, out int value) =>
