@@ -60,8 +60,14 @@ flowchart LR
 | 9 | Remove the unused `sort=category` from the API | Claude | To do |
 | 10 | UI polish, English and Spanish copy review, accessibility | Antigravity | To do |
 | 11 | Tidy: untracked `Colorlyb.*` leftovers, `aspire.config.json`, extractor `AGENTS.md` | Antigravity proposes, Eduardo OKs | To do |
-| 12 | Pipeline capacity: seven pipelines now share one free job. Cut the queue first (path filters, CD only on `main`); see the options in the plan | Claude proposes, Eduardo decides | To decide |
-| 13 | AI reviewer on pull requests (Claude Code GitHub Action recommended) | Claude sets up, Eduardo decides | To decide |
+| 12 | Pipeline capacity: seven pipelines share one free job. Autocancel and CD-only-on-`main` already existed. Added: CD skips docs-only pushes. CI is not path-filtered, because a required check that never runs blocks merging | Claude | Done in api #62 and a web pull request; watch the queue and decide on a paid job later |
+| 13 | AI reviewer on pull requests (Claude Code GitHub Action) | Eduardo | Needs your Claude or API key stored as a GitHub secret and the GitHub App installed: run `/install-github-app` in Claude Code yourself, or tell me which key to use |
+| 14 | Entra sign-in page shows an error panel (code 50058) though sign-in works | Claude | Checked: our sign-in request is clean (no `prompt=none`), so the app does not cause it. The code means Entra's own sign-in page ran a silent session check with no session. To confirm we need the Entra sign-in log for the correlation id, which needs Eduardo's one-time `az login` to `colorly-dev`. Likely a cosmetic panel from Entra's page, not an app bug |
+| 15 | Desktop "delete the account" browser test fails: the page stays on `/en/account` for 15 s | Claude finds the cause, Antigravity fixes the test | The phone run of the same test passes in 5 s, so the first (cold) delete call is the slow one. The API sent no telemetry to Application Insights, so this could not be traced: api #62 fixes that. After it is deployed, read the DELETE duration, then fix the cause or lengthen the wait. Brief for Antigravity: in `colorly-e2e/tests/account.spec.ts` warm up the API before the test and wait for the DELETE response before checking the URL |
+| 16a | Admin lists need a total count to show "Page 1 of N" | Claude | API and SQL change on the Users, Paints and Brands lists. Today Users only says whether a next page exists |
+| 16b | One pagination component (Previous, "Page 1 of N", Next) on every Admin list, replacing "Load more" on Paints | Antigravity | After 16a. Files: `src/features/admin/components/*Tab.tsx`, a shared component, `messages/en.json` and `es.json`, Vitest tests |
+| 17 | More Playwright tests (Admin pagination, sign-out, account, language) | Antigravity | After 15 and 16b, each test written with its feature, in `colorly-e2e` |
+| 18 | API telemetry to Application Insights, basic alerts (5xx, slow, CPU, memory), CD skips docs-only pushes | Claude | api #62 and a web pull request are open. The alerts are validated but not applied: `terraform apply` needs Eduardo's OK |
 
 ## Where dev stands today
 
