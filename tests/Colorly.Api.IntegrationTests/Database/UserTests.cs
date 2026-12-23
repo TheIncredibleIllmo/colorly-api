@@ -149,6 +149,21 @@ public class UserTests(DatabaseFixture database) : DatabaseTest(database)
     }
 
     [Fact]
+    public void Count_matches_what_search_finds_so_the_pages_add_up_suspended_and_erased_included()
+    {
+        AddUser("user-1", "one@test.invalid", "Alice");
+        AddUser("user-2", "two@test.invalid", "Bob");
+        AddUser("user-3", "three@test.invalid", "Carol");
+        Execute("sp_SuspendUser", new { UserId = "user-2", SuspendedBy = "user-1" });
+        Execute("sp_EraseUser", new { UserId = "user-3" });
+
+        Assert.Equal(3, Admin.ExecuteScalar<int>("sp_CountUsers", new { Q = (string?)null }, commandType: System.Data.CommandType.StoredProcedure));
+        Assert.Equal(1, Admin.ExecuteScalar<int>("sp_CountUsers", new { Q = "bob" }, commandType: System.Data.CommandType.StoredProcedure));
+        Assert.Equal(3, Admin.ExecuteScalar<int>("sp_CountUsers", new { Q = "  " }, commandType: System.Data.CommandType.StoredProcedure));
+        Assert.Equal(0, Admin.ExecuteScalar<int>("sp_CountUsers", new { Q = "%" }, commandType: System.Data.CommandType.StoredProcedure)); // a wildcard is plain text
+    }
+
+    [Fact]
     public void GetUserById_returns_the_user_even_when_suspended_and_nothing_for_an_unknown_id()
     {
         AddUser("user-1", "one@test.invalid", "Alice");
