@@ -1,6 +1,6 @@
 -- The catalog list behind Explore. First result: one page of paints. Second result: how many pass the filters.
 -- @Sort: 0 brand, then the brand's own order, 1 name, 2 brand, then brand code, 3 color (by family, then light to dark),
--- 4 newest first (when the paint was added to the catalog), 5 barcode (the first bottle's), 6 brand name, 7 category (then the brand's own order).
+-- 4 newest first (when the paint was added to the catalog), 5 barcode (the first bottle's), 6 brand name.
 -- @Reverse = 1 turns the chosen order round (Admin's sortable columns); it does nothing for @Sort = 0.
 -- With @UserId, each paint says whether the user favorited it and owns it, and @Owned / @Favorite (1 = only those,
 -- 0 = only the others) filter on that. Without it, both flags are NULL and the result is the same for everyone.
@@ -57,8 +57,6 @@ BEGIN
         CASE WHEN @Sort = 5 AND @Reverse = 1 THEN bc.[Barcode] END DESC,
         CASE WHEN @Sort = 6 AND @Reverse = 0 THEN x.[Brand] END,
         CASE WHEN @Sort = 6 AND @Reverse = 1 THEN x.[Brand] END DESC,
-        CASE WHEN @Sort = 7 AND @Reverse = 0 THEN x.[Category] END,
-        CASE WHEN @Sort = 7 AND @Reverse = 1 THEN x.[Category] END DESC,
         x.[Brand], ISNULL(x.[Position], 2147483647), x.[BrandCodeNormalized], x.[Name], x.[Id]
     OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
 
