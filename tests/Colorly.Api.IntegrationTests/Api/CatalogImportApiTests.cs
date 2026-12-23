@@ -265,6 +265,37 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
     }
 
     [Fact]
+    public async Task Green_Stuff_World_and_Citadel_import_with_their_barcodes_and_pot_sizes()
+    {
+        var csv = "\uFEFFbrand,category,brandCode,name,nameEs,hex,finish,volumeMl,barcode\n" + string.Join('\n',
+            "Green Stuff World,Acrylic Paints,1778,Nuclear White,,#FFFFFF,Matte,17,",
+            "Green Stuff World,Colorshift,1552,Cobalt Blue,,#3273B8,Gloss,17,8436554369515",
+            "Green Stuff World,Colorshift,1553,Mystic Gold,,#FFEC1B,Gloss,17,",
+            "Citadel,Base,21-27,Rakarth Flesh,,#9C998D,Matte,12,5011921187744",
+            "Citadel,Shade,24-14,Nuln Oil,,#14100E,Satin,18,5011921278695",
+            "Citadel,Shade,24-14,Nuln Oil,,#14100E,Satin,24,",
+            "Citadel,Glaze,,Bloodletter,,#F37355,Satin,,");
+
+        var import = await ImportAsync(csv);
+
+        Assert.Equal((7, 7, 0), (import.TotalRows, import.Succeeded, import.Failed));
+        string Bottle(string code) => $"PaintPackages pk JOIN Paints p ON p.Id = pk.PaintId WHERE p.BrandCode = '{code}' AND ";
+        Assert.Equal(1, Count(Bottle("1778") + "pk.Barcode = '8436574501377' AND pk.BarcodeDerived = 1"));
+        Assert.Equal(1, Count(Bottle("1552") + "pk.Barcode = '8436554369515' AND pk.BarcodeDerived = 0"));
+        Assert.Equal(1, Count(Bottle("1553") + "pk.Barcode IS NULL")); // not a checked block
+        Assert.Equal(1, Count("Paints WHERE BrandCode = '24-14'"));
+        Assert.Equal(1, Count(Bottle("24-14") + "pk.VolumeMl = 18 AND pk.Barcode = '5011921278695'"));
+        Assert.Equal(1, Count(Bottle("24-14") + "pk.VolumeMl = 24 AND pk.Barcode IS NULL"));
+        Assert.Equal(1, Count("Paints WHERE Name = 'Bloodletter' AND BrandCode IS NULL"));
+
+        foreach (var query in new[] { $"brandId={BrandId("citadel")}&code=2127", "barcode=5011921187744" })
+        {
+            var found = await _client.GetFromJsonAsync<List<PaintScanResultDto>>($"/api/v1/paints/lookup?{query}", Ct);
+            Assert.Equal("Rakarth Flesh", Assert.Single(found!).Name);
+        }
+    }
+
+    [Fact]
     public async Task A_color_that_is_half_given_or_disagrees_with_itself_fails_only_its_row()
     {
         var import = await ImportAsync("brand,name,hex,rgbR,rgbG,rgbB\n" + string.Join('\n',

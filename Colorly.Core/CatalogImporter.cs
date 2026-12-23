@@ -136,6 +136,7 @@ public static class CatalogImporter
         brand.Equals(VallejoBarcodes.BrandName, StringComparison.OrdinalIgnoreCase) ? VallejoBarcodes.FromCode(code)
         : brand.Equals(MonumentBarcodes.BrandName, StringComparison.OrdinalIgnoreCase) ? MonumentBarcodes.FromCode(code)
         : brand.Equals(AkBarcodes.BrandName, StringComparison.OrdinalIgnoreCase) ? AkBarcodes.FromCode(code)
+        : brand.Equals(GreenStuffWorldBarcodes.BrandName, StringComparison.OrdinalIgnoreCase) ? GreenStuffWorldBarcodes.FromCode(code)
         : null;
 
     private static bool TryNumber(string text, out int value) =>
