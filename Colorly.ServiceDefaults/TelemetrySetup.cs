@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
 namespace Colorly.ServiceDefaults;
@@ -48,6 +49,8 @@ public static class TelemetrySetup
         });
 
         var telemetry = builder.Services.AddOpenTelemetry()
+            // App Service sets no OTEL_SERVICE_NAME, so Application Insights showed "unknown_service:dotnet" as the role name.
+            .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName))
             .WithTracing(tracer =>
             {
                 tracer.AddSource(builder.Environment.ApplicationName)
