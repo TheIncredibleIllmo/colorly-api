@@ -19,7 +19,7 @@ variables:
   funcAppNameDev: 'func-colorly-dev-mxc-001'
   sqlServerDev: 'sql-colorly-dev-scus-001'
   sqlDatabaseDev: 'sqldb-colorly-dev-001'
-  apiUrlDev: 'https://app-colorly-api-dev-mxc-001.azurewebsites.net'
+  apiUrlDev: 'https://api-dev.colorly.dev'
 
 name: $(versionPrefix).$(buildCounter)
 
