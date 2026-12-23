@@ -41,4 +41,5 @@ dotnet run --project Colorly.AppHost    # SQL Server, Flyway, Service Bus and st
 - Every Admin-only route implements `IAdminEndpoint`, which requires the Admin role. Routes for the caller's own data implement `IUserEndpoint`, which requires sign-in; take the user id from the token (`user.UserId()`), never from the request.
 - Every new validator and every pure helper gets a unit test in `tests/Colorly.Api.Tests`; every new route gets an integration test.
 - No unused `using` directives (build warning IDE0005). The `.agents/` folder mirrors `.claude/` (rules, skills, and hooks) for this repo.
+- Claude and Antigravity share the work: who does what, branches and the task board are in [docs/workflows/agent-orchestration.md](docs/workflows/agent-orchestration.md).
 - Flow `CancellationToken` from the endpoint; use `TimeProvider`, not `DateTime.UtcNow`.
