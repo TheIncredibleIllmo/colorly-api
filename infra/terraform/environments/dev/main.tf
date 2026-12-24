@@ -172,6 +172,7 @@ module "api" {
   resource_group_name = local.rg
   sku_name            = var.app_service_sku
   app_settings        = local.api_settings
+  allowed_ip_ranges   = local.allowed_ip_ranges
   tags                = local.tags
 }
 
@@ -182,6 +183,7 @@ module "web" {
   resource_group_name = local.rg
   service_plan_id     = module.api.plan_id
   app_settings        = local.web_settings
+  allowed_ip_ranges   = local.allowed_ip_ranges
   tags                = local.tags
 }
 
@@ -192,6 +194,7 @@ module "landing" {
   resource_group_name = local.rg
   service_plan_id     = module.api.plan_id
   app_settings        = local.landing_settings
+  allowed_ip_ranges   = local.allowed_ip_ranges
   tags                = local.tags
 }
 
@@ -252,6 +255,7 @@ module "custom_domain_web" {
   app_resource_group_name      = local.rg
   app_default_hostname         = module.web.default_hostname
   verification_id              = module.web.custom_domain_verification_id
+  certificate_id               = local.origin_certificate_id
   tags                         = local.tags
 }
 
@@ -265,6 +269,7 @@ module "custom_domain_api" {
   app_resource_group_name      = local.rg
   app_default_hostname         = module.api.api_default_hostname
   verification_id              = module.api.api_custom_domain_verification_id
+  certificate_id               = local.origin_certificate_id
   tags                         = local.tags
 }
 
@@ -278,6 +283,7 @@ module "custom_domain_landing" {
   app_resource_group_name      = local.rg
   app_default_hostname         = module.landing.default_hostname
   verification_id              = module.landing.custom_domain_verification_id
+  certificate_id               = local.origin_certificate_id
   tags                         = local.tags
 }
 

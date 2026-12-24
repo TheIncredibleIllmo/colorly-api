@@ -24,6 +24,14 @@ public static class AzureHosting
         options.KnownIPNetworks.Clear();
         options.KnownProxies.Clear();
         app.UseForwardedHeaders(options);
+
+        // With Cloudflare in front, that entry is Cloudflare's own address and the visitor's is in its header.
+        app.Use((context, next) =>
+        {
+            context.Connection.RemoteIpAddress = CloudflareNetwork.VisitorAddress(
+                context.Connection.RemoteIpAddress, context.Request.Headers[CloudflareNetwork.VisitorHeader]);
+            return next(context);
+        });
     }
 
     /// <summary>The visitor's address as one key; an IPv6 visitor owns a whole /64 network, so that network is the key.</summary>

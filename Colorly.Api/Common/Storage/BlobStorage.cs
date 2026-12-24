@@ -4,7 +4,7 @@ using Azure.Storage.Blobs;
 namespace Colorly.Api.Common.Storage;
 
 /// <summary>
-/// The storage account for public images: profile photos and brand logos, each in its own container. See
+/// The storage account for pictures: profile photos, brand logos and project photos, each in its own container. See
 /// docs/architecture/user-avatar-storage.md.
 /// </summary>
 public static class BlobStorage

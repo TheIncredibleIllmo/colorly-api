@@ -5,6 +5,7 @@ using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
 using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
+using Colorly.Api.Common.ProjectPhotos;
 using Colorly.Api.Common.Results;
 using Dapper;
 
@@ -16,7 +17,7 @@ public sealed record EraseOwnAccountCommand(string UserId) : ICommand;
 public static class EraseOwnAccountHandler
 {
     public static async Task<Result<Unit>> Handle(
-        EraseOwnAccountCommand command, IDbConnection db, IAvatarStore avatars, IIdentityAdmin identity,
+        EraseOwnAccountCommand command, IDbConnection db, IAvatarStore avatars, IProjectPhotoStore projectPhotos, IIdentityAdmin identity,
         ILogger<EraseOwnAccountCommand> logger, CancellationToken ct)
     {
         // One transaction: personal data anonymized, recipes soft-deleted, favorites and Existences deleted.
@@ -32,6 +33,15 @@ public static class EraseOwnAccountHandler
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             logger.LogError(exception, "Account {UserId} was erased but its profile photos could not be deleted", command.UserId);
+        }
+
+        try
+        {
+            await projectPhotos.DeleteAsync(command.UserId, projectId: null, name: null, ct);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            logger.LogError(exception, "Account {UserId} was erased but its project photos could not be deleted", command.UserId);
         }
 
         if (!identity.IsConfigured)
@@ -57,9 +67,9 @@ public static class EraseOwnAccountHandler
 public sealed class EraseOwnAccountEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapDelete("/users/me", async (ClaimsPrincipal user, IDbConnection db, IAvatarStore avatars, IIdentityAdmin identity,
-                ILogger<EraseOwnAccountCommand> logger, CancellationToken ct) =>
-                (await EraseOwnAccountHandler.Handle(new EraseOwnAccountCommand(user.UserId()), db, avatars, identity, logger, ct))
+        app.MapDelete("/users/me", async (ClaimsPrincipal user, IDbConnection db, IAvatarStore avatars, IProjectPhotoStore projectPhotos,
+                IIdentityAdmin identity, ILogger<EraseOwnAccountCommand> logger, CancellationToken ct) =>
+                (await EraseOwnAccountHandler.Handle(new EraseOwnAccountCommand(user.UserId()), db, avatars, projectPhotos, identity, logger, ct))
                 .ToNoContentResult())
             .WithName("EraseOwnAccount")
             .WithTags("Users")

@@ -65,6 +65,38 @@ public sealed class ColorIdeasTests(DatabaseFixture database) : DatabaseTest(dat
     }
 
     [Fact]
+    public async Task Each_color_of_a_palette_gets_its_own_closest_paints()
+    {
+        await OwnAsync(_yellow);
+
+        async Task<List<ColorMatchesDto>> MatchAsync(object body)
+        {
+            using var response = await _alice.PostAsJsonAsync("/api/v1/paints/match-colors", body, Ct);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            return (await response.Content.ReadFromJsonAsync<List<ColorMatchesDto>>(Ct))!;
+        }
+
+        string[] colors = ["#005abe", "#3C8C3C"];
+        var all = await MatchAsync(new { colors, take = 1 });
+        Assert.Equal([("#005ABE", _blue), ("#3C8C3C", _green)], all.Select(match => (match.HexCode, Assert.Single(match.Matches).PaintId)));
+
+        var mine = await MatchAsync(new { colors, ownedOnly = true });
+        Assert.All(mine, match => Assert.Equal((_yellow, true), (Assert.Single(match.Matches).PaintId, match.Matches[0].InExistences)));
+
+        var oneBrand = await MatchAsync(new { colors, brandId = BrandId("citadel") });
+        Assert.All(oneBrand, match => Assert.Equal(_blue, Assert.Single(match.Matches).PaintId));
+    }
+
+    [Fact]
+    public async Task A_palette_needs_sign_in_and_real_colors()
+    {
+        using var signedOut = await _visitor.PostAsJsonAsync("/api/v1/paints/match-colors", new { colors = new[] { "#005ABE" } }, Ct);
+        using var wrong = await _alice.PostAsJsonAsync("/api/v1/paints/match-colors", new { colors = new[] { "blue" } }, Ct);
+
+        Assert.Equal([HttpStatusCode.Unauthorized, HttpStatusCode.BadRequest], [signedOut.StatusCode, wrong.StatusCode]);
+    }
+
+    [Fact]
     public async Task A_mix_is_offered_only_when_it_comes_closer_than_one_paint()
     {
         var nothing = await MixesAsync(60, 140, 60);

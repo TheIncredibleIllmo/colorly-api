@@ -45,6 +45,32 @@ public sealed class HardeningTests(DatabaseFixture database) : DatabaseTest(data
     }
 
     [Fact]
+    public async Task Behind_Cloudflare_each_visitor_still_has_their_own_limit()
+    {
+        await using var api = ApiFactory.Create(_database.AppConnectionString, "Production",
+            settings: new Dictionary<string, string> { [RateLimitSetup.VisitorSetting] = "1", [Azure] = "app-test" });
+        using var client = api.CreateClient();
+
+        async Task<HttpStatusCode> GetAsync(string from, string visitor)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, Catalog);
+            request.Headers.Add("X-Forwarded-For", from);
+            request.Headers.Add("CF-Connecting-IP", visitor);
+            using var response = await client.SendAsync(request, Ct);
+            return response.StatusCode;
+        }
+
+        // Two visitors through the same Cloudflare address.
+        Assert.Equal(HttpStatusCode.OK, await GetAsync("172.68.1.1:4001", "203.0.113.9"));
+        Assert.Equal(HttpStatusCode.OK, await GetAsync("172.68.1.1:4002", "203.0.113.10"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await GetAsync("172.68.1.1:4003", "203.0.113.9"));
+
+        // Not through Cloudflare: the header is only what the visitor wrote.
+        Assert.Equal(HttpStatusCode.OK, await GetAsync("198.51.100.7:4001", "1.1.1.1"));
+        Assert.Equal(HttpStatusCode.TooManyRequests, await GetAsync("198.51.100.7:4002", "2.2.2.2"));
+    }
+
+    [Fact]
     public async Task A_signed_in_user_has_their_own_limit_and_health_checks_have_none()
     {
         await using var api = ApiFactory.Create(_database.AppConnectionString, "Production",

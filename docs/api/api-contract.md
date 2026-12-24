@@ -383,6 +383,20 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       429:
         description: Shares the match-color limit (20 a minute)
 
+/api/v1/paints/match-colors:
+  post:
+    summary: The closest paints to each color of a palette
+    description: "Body { colors: ['#RRGGBB'], ownedOnly, brandId, take }: 1 to 12 colors, take 1 to 5 (default 3). Used by the color wheel and by the colors picked on a project photo. See docs/workflows/color-ideas.md."
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: "[{ hexCode, matches: PaintMatchDto[] }], in the order sent, nearest paint first"
+      400:
+        description: No colors, too many, or one that is not #RRGGBB
+      429:
+        description: More than 60 a minute
+
 /api/v1/paints/{id}/harmonies:
   get:
     summary: Paints for the shadow, the highlight and the contrasting colors of a paint
@@ -1210,7 +1224,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       - entraId: [access_as_user]
     responses:
       200:
-        description: "{ items: [{ id, name, notes, createdAt, updatedAt, stepCount, doneCount, swatches }], total }"
+        description: "{ items: [{ id, name, notes, createdAt, updatedAt, stepCount, doneCount, swatches, coverPhotoId }], total }"
   post:
     summary: Create a project
     description: "Body { name, notes, steps: [{ stage, paintIds, recipeId, note, isDone }] }, at most 50 steps, kept in the order sent. A step has up to 6 different paints, in order, or a recipe."
@@ -1231,7 +1245,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       - entraId: [access_as_user]
     responses:
       200:
-        description: "{ id, name, notes, createdAt, updatedAt, steps: [{ stage, note, isDone, paints: [{ paintId, name, nameEs, brand, brandCode, hexCode, inExistences }], recipeId, recipeName }] }"
+        description: "{ id, name, notes, createdAt, updatedAt, steps: [{ stage, note, isDone, paints: [{ paintId, name, nameEs, brand, brandCode, hexCode, inExistences }], recipeId, recipeName }], photos: [{ id, width, height, createdAt, colors: [{ x, y, hexCode, paint: a step's paint or null }] }] }"
       404:
         description: Not the caller's, or deleted
   put:
@@ -1244,7 +1258,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       404:
         description: Not the caller's, or deleted
   delete:
-    summary: Delete the project
+    summary: Delete the project and its photos
     security:
       - entraId: [access_as_user]
     responses:
@@ -1252,6 +1266,62 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
         description: Deleted
       404:
         description: Not the caller's, or already deleted
+
+/api/v1/projects/{id}/photos:
+  post:
+    summary: Add a photo to the project
+    description: "multipart/form-data with one `file`: JPEG, PNG or WebP, 1 KB to 8 MB, each side at least 64 pixels, 25 megapixels in all. Stored as WebP in two sizes, without what the phone wrote in the file. See docs/workflows/projects.md."
+    security:
+      - entraId: [access_as_user]
+    responses:
+      201:
+        description: The project, as GET /api/v1/projects/{id}
+      400:
+        description: Not a usable photo
+      404:
+        description: Not the caller's project, or deleted
+      409:
+        description: The project already has 6 photos
+      429:
+        description: More than 12 a minute
+      503:
+        description: No storage account is configured
+
+/api/v1/projects/{id}/photos/{photoId}/{size}:
+  get:
+    summary: One of the project's photos, sm (480 pixels on its longest side) or lg (1600)
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: image/webp, with Cache-Control private, no-store
+      404:
+        description: Not the caller's, or deleted
+
+/api/v1/projects/{id}/photos/{photoId}:
+  delete:
+    summary: Delete a photo and the colors picked on it
+    security:
+      - entraId: [access_as_user]
+    responses:
+      204:
+        description: Deleted
+      404:
+        description: Not the caller's, or already deleted
+
+/api/v1/projects/{id}/photos/{photoId}/colors:
+  put:
+    summary: Replace the colors picked on a photo
+    description: "Body { colors: [{ x, y, hexCode, paintId }] }, at most 12, kept in the order sent. x and y are parts of the width and the height, 0 to 1; paintId may be left out."
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: The project
+      400:
+        description: A value is wrong, or a color names a paint that does not exist
+      404:
+        description: Not the caller's, or deleted
 
 /api/v1/users/me/favorite-paints:
   get:

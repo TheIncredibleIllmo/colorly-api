@@ -40,11 +40,11 @@ public static class GetPaintHarmoniesHandler
         if (paint is not { RgbR: { } r, RgbG: { } g, RgbB: { } b })
             return Result<IReadOnlyList<HarmonyDto>>.Success([]); // a varnish or a medium has no color
 
-        var harmonies = ColorHarmony.For(ColorMath.ToLab(r, g, b));
+        var harmonies = ColorHarmony.For(r, g, b);
         var matches = await colors.NearestAsync([.. harmonies.Select(harmony => harmony.Target)], MatchesPerColor, ct,
             query.UserId, query.OwnedOnly, other => other.Id != paint.Id);
         return Result<IReadOnlyList<HarmonyDto>>.Success(
-            [.. harmonies.Zip(matches, (harmony, found) => new HarmonyDto(harmony.Kind, ColorMath.ToHex(harmony.Target), found))]);
+            [.. harmonies.Zip(matches, (harmony, found) => new HarmonyDto(harmony.Kind, harmony.Hex, found))]);
     }
 }
 

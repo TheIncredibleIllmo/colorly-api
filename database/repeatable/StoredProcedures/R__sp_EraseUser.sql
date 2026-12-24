@@ -17,7 +17,7 @@ BEGIN
         WHERE [Id] = @UserId;
 
         -- Removed for good, not hidden: a name or a note a person wrote can itself be personal. Projects first, because
-        -- their steps point at recipes; steps and ingredients go with their parent.
+        -- their steps point at recipes; steps, photos and ingredients go with their parent.
         DELETE FROM [dbo].[Projects] WHERE [UserId] = @UserId;
         DELETE FROM [dbo].[PaintRecipes] WHERE [UserId] = @UserId;
         DELETE FROM [dbo].[UserFavorites] WHERE [UserId] = @UserId;

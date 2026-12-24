@@ -21,6 +21,9 @@ erDiagram
     PAINTS ||--o{ SHOPPING_LIST_ITEMS : "to buy"
     USERS ||--o{ PROJECTS : paints
     PROJECTS ||--o{ PROJECT_STEPS : has
+    PROJECTS ||--o{ PROJECT_PHOTOS : has
+    PROJECT_PHOTOS ||--o{ PROJECT_PHOTO_COLORS : "colors picked on"
+    PAINTS |o--o{ PROJECT_PHOTO_COLORS : "chosen for"
     PAINTS ||--o{ PROJECT_STEPS : "used in"
     PAINT_RECIPES ||--o{ PROJECT_STEPS : "used in"
 
@@ -154,6 +157,24 @@ erDiagram
         int RecipeId FK
         string Note
         bit IsDone
+    }
+
+    PROJECT_PHOTOS {
+        int Id PK
+        int ProjectId FK
+        string BlobName "the picture is in private Blob Storage"
+        int Width
+        int Height
+        datetime CreatedAt
+    }
+
+    PROJECT_PHOTO_COLORS {
+        int PhotoId PK
+        int Order PK
+        decimal X "0 to 1 of the width"
+        decimal Y "0 to 1 of the height"
+        string HexCode
+        int PaintId FK "optional"
     }
 
     CATALOG_IMPORT_ROWS {

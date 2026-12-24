@@ -23,6 +23,8 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
             DELETE FROM CatalogImports;
             DELETE FROM PaintEquivalencies;
             DELETE FROM ProjectStepPaints;
+            DELETE FROM ProjectPhotoColors;
+            DELETE FROM ProjectPhotos;
             DELETE FROM ProjectSteps;
             DELETE FROM Projects;
             DELETE FROM ShoppingListItems;
@@ -33,7 +35,7 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
             DELETE FROM PaintPackages;
             DELETE FROM Paints;
             DELETE FROM Users;
-            DELETE FROM Brands WHERE Id > 5; -- V4 seeds ids 1 to 5 in a new database
+            DELETE FROM Brands WHERE Id > 5; -- V4 seeds ids 1 to 5 in a new database, V21 the next
             UPDATE b SET Name = seed.Name, Slug = seed.Slug, LogoUrl = NULL, IsActive = 1, IsDeleted = 0
             FROM Brands b
             JOIN (VALUES (1, N'Vallejo', N'vallejo'), (2, N'AK', N'ak'), (3, N'Monument', N'monument'),

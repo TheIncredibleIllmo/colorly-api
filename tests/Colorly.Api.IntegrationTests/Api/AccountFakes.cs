@@ -1,5 +1,6 @@
 using Colorly.Api.Common.Avatars;
 using Colorly.Api.Common.Identity;
+using Colorly.Api.Common.ProjectPhotos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -35,6 +36,34 @@ internal sealed class FakeAvatarStore : IAvatarStore
     }
 
     public string? Url(string? avatarPath, string size) => avatarPath is null ? null : $"https://photos.test/{avatarPath}-{size}.webp";
+}
+
+/// <summary>Project photos kept in memory, by "{userId}/{projectId}/{name}".</summary>
+internal sealed class FakeProjectPhotoStore : IProjectPhotoStore
+{
+    public bool IsConfigured => true;
+
+    public Dictionary<string, ProjectPhotoVariants> Photos { get; } = [];
+
+    public Task<string> SaveAsync(string userId, int projectId, ProjectPhotoVariants photo, CancellationToken ct)
+    {
+        var name = Guid.NewGuid().ToString("N");
+        Photos[$"{userId}/{projectId}/{name}"] = photo;
+        return Task.FromResult(name);
+    }
+
+    public Task<Stream?> OpenAsync(string userId, int projectId, string name, string size, CancellationToken ct) =>
+        Task.FromResult<Stream?>(Photos.TryGetValue($"{userId}/{projectId}/{name}", out var photo)
+            ? new MemoryStream(size == ProjectPhotoSizes.Small ? photo.Small : photo.Large)
+            : null);
+
+    public Task DeleteAsync(string userId, int? projectId, string? name, CancellationToken ct)
+    {
+        var prefix = projectId is null ? $"{userId}/" : $"{userId}/{projectId}/{name}";
+        foreach (var key in Photos.Keys.Where(key => key.StartsWith(prefix, StringComparison.Ordinal)).ToList())
+            Photos.Remove(key);
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Microsoft Graph in memory: who is an Admin, and which accounts were deleted.</summary>

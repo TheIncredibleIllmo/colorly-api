@@ -36,3 +36,9 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+variable "allowed_ip_ranges" {
+  type        = list(string)
+  default     = []
+  description = "The only address ranges that may call the app. Empty lets everyone in."
+}

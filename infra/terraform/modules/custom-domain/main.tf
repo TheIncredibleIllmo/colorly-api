@@ -1,5 +1,5 @@
-# One hostname on one App Service app: the DNS records Azure checks, the hostname binding, and the free managed
-# certificate, bound with SNI. HTTPS only and TLS 1.2 are already set on the apps themselves.
+# One hostname on one App Service app: the DNS records Azure checks, the hostname binding, and its certificate, bound with
+# SNI: the free managed one, or the one given (behind Cloudflare, where Azure cannot renew its own). HTTPS only and TLS 1.2 are already set on the apps themselves.
 #
 # The records and the binding are in one run because the zone is in Azure DNS. (With DNS at another provider the
 # records have to exist first, so the binding runs in a second pass.)
@@ -41,12 +41,19 @@ resource "azurerm_app_service_custom_hostname_binding" "this" {
 }
 
 resource "azurerm_app_service_managed_certificate" "this" {
+  count = var.certificate_id == null ? 1 : 0
+
   custom_hostname_binding_id = azurerm_app_service_custom_hostname_binding.this.id
   tags                       = var.tags
 }
 
 resource "azurerm_app_service_certificate_binding" "this" {
   hostname_binding_id = azurerm_app_service_custom_hostname_binding.this.id
-  certificate_id      = azurerm_app_service_managed_certificate.this.id
+  certificate_id      = var.certificate_id == null ? azurerm_app_service_managed_certificate.this[0].id : var.certificate_id
   ssl_state           = "SniEnabled"
+}
+
+moved {
+  from = azurerm_app_service_managed_certificate.this
+  to   = azurerm_app_service_managed_certificate.this[0]
 }

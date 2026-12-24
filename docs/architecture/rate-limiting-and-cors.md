@@ -12,18 +12,20 @@ Code: `Common/RateLimiting/RateLimitSetup.cs`. Every limit is a sliding window. 
 | General, signed out | 120 a minute | Address | Every route together |
 | `match-color` | 20 a minute | User, or address when signed out | `POST /paints/match-color`, `/paints/suggest-mixes`, `GET /paints/{id}/harmonies` (each compares with the whole catalog) |
 | `identify-paint` | 10 a minute | User | `POST /paints/identify` (one billed text reading per call) |
+| `match-colors` | 60 a minute | User | `POST /paints/match-colors` (the color wheel and photo colors ask after every change; compared in memory) |
+| `project-photo` | 12 a minute | User | `POST /projects/{id}/photos` |
 | `avatar-upload` | 5 a minute | User | `POST /users/me/avatar` |
 | `reindex` | 1 every 5 minutes | User | `POST /admin/search/reindex` |
 
 - `/health` has no limit: Azure's own probes call it.
 - The general limits do not run in Development: a laptop and the browser tests send everything from one address. Change them with `RateLimits:UserPerMinute` and `RateLimits:VisitorPerMinute`.
-- **The visitor's address.** On App Service every connection comes from Azure's front end. The front end adds the real address as the last entry of `X-Forwarded-For`, and `AzureHosting.UseVisitorAddress` reads only that one, because a visitor can write the earlier ones. A firewall in front (Front Door, Cloudflare) adds one more hop: raise `ForwardLimit` then. An IPv6 visitor counts as their whole /64 network.
+- **The visitor's address.** On App Service every connection comes from Azure's front end. The front end adds the real address as the last entry of `X-Forwarded-For`, and `AzureHosting.UseVisitorAddress` reads only that one, because a visitor can write the earlier ones. With Cloudflare in front that entry is one of Cloudflare's own addresses, and the visitor's is in `CF-Connecting-IP`. Anyone can send that header, so `CloudflareNetwork` believes it only when the request came from [Cloudflare's published ranges](https://www.cloudflare.com/ips/). An IPv6 visitor counts as their whole /64 network.
 - The limiter runs before the permission check, so refused calls count too.
 - The counters live in the API's memory. With more than one server, each would count on its own.
 
 ## Maximums per person
 
-A script with a valid account could still fill the database slowly, so each list has a maximum (`Common/Limits/PersonalLimits.cs`): 5,000 favorites, 5,000 Existences and 500 recipes. The stored procedures count and refuse; the API answers `409`. The whole catalog is about 2,000 paints, so nobody reaches them by using the app.
+A script with a valid account could still fill the database slowly, so each list has a maximum (`Common/Limits/PersonalLimits.cs`): 5,000 favorites, 5,000 Existences, 500 recipes, 500 shopping list lines, 100 projects and 6 photos for each project. The stored procedures count and refuse; the API answers `409`. The whole catalog is about 2,000 paints, so nobody reaches them by using the app.
 
 ## CORS
 
