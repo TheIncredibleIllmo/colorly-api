@@ -554,6 +554,7 @@ RETURN
 - **Match quality** (enum keys, never display text): `Imperceptible` up to 1, `ExcellentMatch` up to 2, `GoodMatch` up to 5, else `PoorMatch`. Equal distances are ordered by paint id.
 - **Thresholds**: about 1 = barely noticeable, 2 = very close, 5 = a visible but acceptable substitute. There is no cut-off: the closest paints are always returned, and `MatchQuality` is `PoorMatch` above 5 so the app can say there is no close match. Re-check the buckets against real captures in the setup spike.
 - **Equivalents**: worked out when asked for, so a formula change needs no recalculation of stored data.
+- **Lists are spread over brands**: a list of closest paints takes every brand's closest before any brand's second ([camera color match](../workflows/camera-color-match.md)). The distance itself does not change.
 - **Tests**: `ColorMathTests` checks all 34 published reference pairs from Sharma et al. (2005) to 4 decimal places.
 
 ## Recipe visibility: owner only

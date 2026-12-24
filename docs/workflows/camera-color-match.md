@@ -54,7 +54,7 @@ sequenceDiagram
         Cache->>DB: EXEC sp_ListPaintColors
         DB-->>Cache: Every paint that has a color
     end
-    Pipeline->>Pipeline: Convert RGB→LAB, calculate ΔE2000 for all paints,<br/>keep the 10 closest
+    Pipeline->>Pipeline: Convert RGB→LAB, calculate ΔE2000 for all paints,<br/>keep 10 of the closest (spread over brands)
 
     Pipeline-->>API: PaintMatchDto[]
     API-->>App: [{ PaintId, Brand, Name, DeltaE, Confidence, MatchQuality }]
@@ -73,6 +73,8 @@ sequenceDiagram
 ```
 
 Matching and saving a recipe both need a signed-in user (see [recipes.md](recipes.md)).
+
+**One brand never fills the list.** Every brand's closest paint is taken first, then every brand's second closest, until the list is full; the result is shown nearest first. With six brands, a list of 10 holds one or two of each. A brand's closest paint can therefore be a poor match: it says so, and it sits at the end. The same rule is used for similar paints, harmonies, the color wheel, project photos and mixes (`CatalogColors.Nearest`). Looking in one brand, the list is simply its closest paints.
 
 **When nothing is very close**, the closest paints are still returned. If the first one is a `PoorMatch` (ΔE above 5), the app shows a "no close match" note.
 

@@ -49,8 +49,8 @@ public sealed class CatalogColors(IDbConnection db, ICatalogCache cache)
             loaded => loaded.Paints.Count > 0)).Paints;
 
     /// <summary>
-    /// For each target its closest paints, nearest first, with the user's marks when there is a user. There is no distance
-    /// cut-off: when nothing is close the nearest paints still come back, marked PoorMatch.
+    /// For each target its closest paints (see <see cref="Nearest"/>), with the user's marks when there is a user. There is no
+    /// distance cut-off: when nothing is close the nearest paints still come back, marked PoorMatch.
     /// </summary>
     public async Task<IReadOnlyList<IReadOnlyList<PaintMatchDto>>> NearestAsync(
         IReadOnlyList<Lab> targets, int take, CancellationToken ct,
@@ -80,10 +80,18 @@ public sealed class CatalogColors(IDbConnection db, ICatalogCache cache)
         }).ToList())];
     }
 
+    /// <summary>
+    /// The closest paints to a color, nearest first, without one brand filling the list: every brand's closest paint is taken
+    /// first, then every brand's second closest, and so on until there are enough. With one brand, those are simply its closest.
+    /// </summary>
     public static IReadOnlyList<PaintMatchDto> Nearest(IEnumerable<CatalogColor> paints, Lab target, int take) =>
         [.. paints.Select(paint => (Paint: paint, DeltaE: ColorMath.DeltaE2000(target, new(paint.L, paint.A, paint.B))))
-            .OrderBy(match => match.DeltaE).ThenBy(match => match.Paint.Id)
+            .GroupBy(match => match.Paint.BrandId)
+            .SelectMany(brand => brand.OrderBy(match => match.DeltaE).ThenBy(match => match.Paint.Id)
+                .Select((match, turn) => (match.Paint, match.DeltaE, Turn: turn)))
+            .OrderBy(match => match.Turn).ThenBy(match => match.DeltaE).ThenBy(match => match.Paint.Id)
             .Take(take)
+            .OrderBy(match => match.DeltaE).ThenBy(match => match.Paint.Id)
             .Select(match => new PaintMatchDto
             {
                 PaintId = match.Paint.Id,
