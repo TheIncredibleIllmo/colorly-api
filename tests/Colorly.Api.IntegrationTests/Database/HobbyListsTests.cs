@@ -42,7 +42,7 @@ public class HobbyListsTests(DatabaseFixture database) : DatabaseTest(database)
         Admin.Execute("""
             INSERT INTO PaintRecipes (UserId, Name) VALUES (@Me, 'Mix');
             INSERT INTO RecipeIngredients (RecipeId, PaintId, Ratio, [Order])
-            SELECT SCOPE_IDENTITY(), Id, 0.33, Id FROM Paints;
+            SELECT SCOPE_IDENTITY(), Id, 0.33, ROW_NUMBER() OVER (ORDER BY Id) FROM Paints;
             """, new { Me });
 
         var first = One("sp_AddRecipePaintsToShoppingList", new { UserId = Me, MaxRows = 2 });
