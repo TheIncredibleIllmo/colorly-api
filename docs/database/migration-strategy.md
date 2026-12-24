@@ -31,6 +31,7 @@ Rules:
 - A view written as `SELECT *` doesn't pick up a new column until its own file changes. A versioned migration that alters a table must also run `sp_refreshview` on the views over it.
 - A successful `migrate` doesn't prove a procedure works: a missing function is only reported when the procedure is called. Integration tests call every procedure.
 - Still gets code review and an xUnit/integration test — "not versioned in Flyway" doesn't mean "untested."
+- **Deleting a repeatable file that dev has already applied breaks the next deploy.** Flyway then reports the history row as "not resolved locally" and `validate` fails. To remove one: add a versioned `DROP PROCEDURE IF EXISTS` (or `DROP VIEW`) migration in the same change, and mark the file's history row as deleted before the deploy. Flyway's `repair` does that, but it also realigns checksums of outdated repeatables, so it can stop a changed procedure from being re-applied. Prefer the narrow fix: insert one `DELETE` row for that description into `flyway_schema_history`, the way `repair` does. Check with `flyway info` afterwards. Done for `sp_PurgeE2EData` on 2026-12-23.
 - Must not assume schema objects that don't exist yet at that point in the versioned chain (e.g. `sp_FindEquivalentPaints` reads `Paints.LabL`, so the versioned migration adding that column must already have run). Flyway's ordering — all pending versioned migrations before any repeatable ones — makes this a non-issue in practice.
 
 ## Execution order per deploy
