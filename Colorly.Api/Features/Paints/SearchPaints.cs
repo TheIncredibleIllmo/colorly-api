@@ -90,7 +90,7 @@ public static class SearchPaintsHandler
         // category cannot add keys); the signed-in caller's marks are added on top.
         var page = query.IsCacheable
             ? await cache.GetOrCreateAsync(query.CacheKey, async innerCt => await LoadAsync(db, search, query, withUser: false, innerCt),
-                loaded => loaded.Items.Count > 0, ct)
+                loaded => loaded.Items.Count > 0)
             : await LoadAsync(db, search, query, withUser: false, ct);
         if (query.UserId is null)
             return Result<PaintListPage>.Success(page);

@@ -82,7 +82,7 @@ If clearing fails the error is logged and entries expire on their own. If the ca
 
 ## Measured, and the limits of the numbers
 
-The table at the top comes from throwaway tests (not committed) that call the stored procedures directly, warm (five calls discarded, then 30 to 50 timed), on SQL Server in a Docker container on a Mac, which makes absolute milliseconds higher than a real server. A cached read through the in-process test server averaged 0.1 to 0.5 ms. These are single-user timings, not a load test, and they leave out the network and TLS. Revisit if the catalog grows toward 30,000 paints: at that size the unfiltered list and text search are the slow reads, and the plan notes in [schema.md](../database/schema.md#explore-one-filter-function-three-lists) apply.
+The table at the top comes from throwaway tests (not committed) that call the stored procedures directly, warm (five calls discarded, then 30 to 50 timed), on SQL Server in a Docker container on a Mac, which is **much faster than the smallest Azure database** dev runs on (18 ms there was 11 seconds on dev). Use them to compare two versions, not to predict what a person waits. A cached read through the in-process test server averaged 0.1 to 0.5 ms. These are single-user timings, not a load test, and they leave out the network and TLS. Revisit if the catalog grows toward 30,000 paints: at that size the unfiltered list and text search are the slow reads, and the plan notes in [schema.md](../database/schema.md#explore-one-filter-function-three-lists) apply.
 
 ## Later: Redis
 
@@ -90,7 +90,11 @@ Add `Aspire.Hosting.Redis` to the AppHost and `Aspire.StackExchange.Redis.Distri
 
 ## Color match
 
-The color-match cache described in earlier versions of this doc (`paints:match:r={r}&g={g}&b={b}`, 1 hour) is **not built**: `POST /paints/match-color` reads the database each time. If it shows up in measurements, it goes through `ICatalogCache` with the same key convention: `{domain}:{operation}:{param}={value}&...`, lowercase.
+The answers are not cached, the **catalog's colors** are: one entry with every paint's color (`CatalogColors`), read by color match, equivalents, harmonies, recipe conversion and mixes, which then compare in memory. It is cleared with the rest of the catalog when a paint changes.
+
+## A load always finishes
+
+`GetOrCreateAsync` does not pass the caller's cancellation to the load. On 2026-12-23 a list took longer than the app waits; each time the app gave up, the query was cancelled, nothing was cached and the next try started from zero. Now the first slow read is kept for whoever asks next.
 
 ## Not backend concerns
 

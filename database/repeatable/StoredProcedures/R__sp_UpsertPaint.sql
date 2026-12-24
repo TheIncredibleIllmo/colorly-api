@@ -4,6 +4,9 @@
 -- barcode, else with that size, else the one of unknown size, and adds one when none fits; the paint's other bottles
 -- stay. @BarcodeDerived = 1 marks a barcode the import computed: it only fills a bottle that has none, and is dropped
 -- when another paint already has it. A blank value never erases a stored one.
+-- A bottle that already has a confirmed barcode keeps it, and a different one is added to PaintOtherBarcodes: brands change
+-- the barcode of the same paint over the years, and both kinds of pot are still on shelves. To replace a wrong one, edit the paint.
+-- Error 50409: the barcode belongs to another paint.
 -- With @ImportId (a catalog import) it also records what it changed, for sp_CancelCatalogImport, and does nothing once
 -- the import is cancelled: it then returns a NULL PaintId. The shared lock on the import row is held to the end of the
 -- transaction, so a cancel waits for the rows in flight and none starts after it.
@@ -80,9 +83,17 @@ BEGIN
             WHERE [Id] = @Id;
         END
 
-        IF @Barcode IS NOT NULL AND @BarcodeDerived = 1
-           AND EXISTS (SELECT 1 FROM [dbo].[PaintPackages] WHERE [Barcode] = @Barcode AND [PaintId] <> @Id)
+        IF @Barcode IS NOT NULL AND (
+               EXISTS (SELECT 1 FROM [dbo].[PaintPackages] WHERE [Barcode] = @Barcode AND [PaintId] <> @Id)
+            OR EXISTS (SELECT 1 FROM [dbo].[PaintOtherBarcodes] WHERE [Barcode] = @Barcode AND [PaintId] <> @Id))
+        BEGIN
+            IF @BarcodeDerived = 0
+                THROW 50409, 'Another paint already has this barcode.', 1;
             SET @Barcode = NULL;
+        END
+
+        IF EXISTS (SELECT 1 FROM [dbo].[PaintOtherBarcodes] WHERE [Barcode] = @Barcode)
+            SET @Barcode = NULL; -- already known as another barcode of this paint
 
         IF @VolumeMl IS NOT NULL OR @PackageCode IS NOT NULL OR @Barcode IS NOT NULL
         BEGIN
@@ -105,6 +116,14 @@ BEGIN
             BEGIN
                 SET @PackageBefore = (SELECT [VolumeMl], [PackageCode], [Barcode], [BarcodeDerived]
                                       FROM [dbo].[PaintPackages] WHERE [Id] = @PackageId FOR JSON PATH, WITHOUT_ARRAY_WRAPPER, INCLUDE_NULL_VALUES);
+                IF @BarcodeDerived = 0 AND EXISTS (SELECT 1 FROM [dbo].[PaintPackages]
+                        WHERE [Id] = @PackageId AND [BarcodeDerived] = 0 AND [Barcode] <> @Barcode)
+                BEGIN
+                    INSERT INTO [dbo].[PaintOtherBarcodes] ([Barcode], [PaintId], [VolumeMl], [ImportId])
+                    SELECT @Barcode, @Id, COALESCE(@VolumeMl, [VolumeMl]), @ImportId FROM [dbo].[PaintPackages] WHERE [Id] = @PackageId;
+                    SET @Barcode = NULL;
+                END
+
                 UPDATE [dbo].[PaintPackages]
                 SET [VolumeMl] = COALESCE(@VolumeMl, [VolumeMl]),
                     [PackageCode] = COALESCE(@PackageCode, [PackageCode]),

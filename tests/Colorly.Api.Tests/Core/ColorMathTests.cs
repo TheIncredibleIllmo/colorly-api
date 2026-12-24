@@ -1,3 +1,4 @@
+using System.Globalization;
 using Colorly.Core;
 
 namespace Colorly.Api.Tests.Core;
@@ -19,14 +20,18 @@ public class ColorMathTests
         Assert.Equal(bb, lab.B, 0.02);
     }
 
-    [Theory] // published CIEDE2000 pairs (Sharma, Wu & Dalal, 2005); the integration tests check all 34 against both copies
-    [InlineData(50, 2.6772, -79.7751, 50, 0, -82.7485, 2.0425)]
-    [InlineData(50, 0, 0, 50, -1, 2, 2.3669)]
-    [InlineData(50, 2.49, -0.001, 50, -2.49, 0.0011, 7.2195)]
-    [InlineData(50, 2.5, 0, 73, 25, -18, 27.1492)]
-    [InlineData(2.0776, 0.0795, -1.135, 0.9033, -0.0636, -0.5514, 0.9082)]
-    public void DeltaE_matches_the_published_values(double l1, double a1, double b1, double l2, double a2, double b2, double expected) =>
-        Assert.Equal(expected, ColorMath.DeltaE2000(new(l1, a1, b1), new(l2, a2, b2)), 0.00005);
+    [Fact]
+    public void DeltaE_matches_all_34_published_pairs()
+    {
+        // Sharma, Wu & Dalal, 2005: L1 a1 b1 L2 a2 b2 expected.
+        var pairs = File.ReadLines(Path.Combine(AppContext.BaseDirectory, "TestData", "ciede2000testdata.txt"))
+            .Where(line => !string.IsNullOrWhiteSpace(line))
+            .Select(line => line.Split('\t', StringSplitOptions.RemoveEmptyEntries).Select(value => double.Parse(value, CultureInfo.InvariantCulture)).ToArray())
+            .ToList();
+
+        Assert.Equal(34, pairs.Count);
+        Assert.All(pairs, p => Assert.Equal(p[6], ColorMath.DeltaE2000(new(p[0], p[1], p[2]), new(p[3], p[4], p[5])), 0.00005));
+    }
 
     [Theory]
     [InlineData(154, 17, 21)]

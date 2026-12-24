@@ -28,8 +28,7 @@ sequenceDiagram
     API->>Pipeline: ConvertRecipeHandler.Handle(query)
 
     loop For each ingredient paint
-        Pipeline->>DB: EXEC sp_FindEquivalentPaints<br/>ingredient's RGB, @TargetBrandId=2
-        DB-->>Pipeline: Equivalent paint + DeltaE
+        Pipeline->>Pipeline: Closest paint of the target brand<br/>(the catalog's colors are kept in memory)
     end
 
     Pipeline->>Pipeline: Build ConvertedRecipeDto<br/>with confidence scores per ingredient
@@ -48,7 +47,7 @@ sequenceDiagram
     API-->>App: Success
 ```
 
-**When nothing is very close**, `sp_FindEquivalentPaints` still returns the target brand's nearest paint, marked `PoorMatch`. The app should flag that ingredient before the user saves. A target brand with no paints returns nothing, and saving must not produce ratios that no longer add up to 1.0.
+**When nothing is very close**, the conversion still returns the target brand's nearest paint, marked `PoorMatch`. The app should flag that ingredient before the user saves. A target brand with no paints returns nothing, and saving must not produce ratios that no longer add up to 1.0.
 
 ## How the API handles it
 

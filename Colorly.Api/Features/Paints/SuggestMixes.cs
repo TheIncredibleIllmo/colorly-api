@@ -1,6 +1,7 @@
 using System.Data;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
+using Colorly.Api.Common.Colors;
 using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
@@ -71,13 +72,11 @@ public static class SuggestMixesHandler
 
     private sealed record Mix(Candidate First, Candidate Second, (int First, int Second, decimal Ratio) Proportion, string Hex, double DeltaE);
 
-    public static async Task<Result<MixSuggestionsDto>> Handle(SuggestMixesQuery query, IDbConnection db, CancellationToken ct)
+    public static async Task<Result<MixSuggestionsDto>> Handle(SuggestMixesQuery query, IDbConnection db, CatalogColors colors, CancellationToken ct)
     {
         var target = ColorMath.ToLab(query.R, query.G, query.B);
-        var single = await db.QueryFirstOrDefaultAsync<PaintMatchDto>(new CommandDefinition(
-            "sp_FindPaintsNearLab", new { target.L, target.A, target.B, query.UserId, OwnedOnly = true, Take = 1 },
-            commandType: CommandType.StoredProcedure, cancellationToken: ct));
-        if (single is null)
+        var closest = await colors.NearestAsync([target], take: 1, ct, query.UserId, ownedOnly: true);
+        if (closest[0] is not [var single])
             return Result<MixSuggestionsDto>.Success(new(null, []));
 
         var candidates = (await db.QueryAsync<Candidate>(new CommandDefinition(
@@ -116,11 +115,11 @@ public static class SuggestMixesHandler
 public sealed class SuggestMixesEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/paints/suggest-mixes", async (SuggestMixesQuery query, ClaimsPrincipal user, IValidator<SuggestMixesQuery> validator, IDbConnection db, CancellationToken ct) =>
+        app.MapPost("/paints/suggest-mixes", async (SuggestMixesQuery query, ClaimsPrincipal user, IValidator<SuggestMixesQuery> validator, IDbConnection db, CatalogColors colors, CancellationToken ct) =>
             {
                 query = query with { UserId = user.UserId() };
                 return await validator.ProblemIfInvalidAsync(query, ct)
-                    ?? (await SuggestMixesHandler.Handle(query, db, ct)).ToHttpResult();
+                    ?? (await SuggestMixesHandler.Handle(query, db, colors, ct)).ToHttpResult();
             })
             .RequireRateLimiting(RateLimitSetup.MatchColor)
             .WithName("SuggestMixes")

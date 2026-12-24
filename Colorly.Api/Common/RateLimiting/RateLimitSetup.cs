@@ -53,7 +53,7 @@ public static class RateLimitSetup
             // One billed OCR call per request.
             options.AddPolicy(IdentifyPaint, context => PerMinute(Caller(context), 10));
 
-            // Open to anyone, and each call runs a ΔE2000 scan of the catalog: one script must not hold the database.
+            // Each call compares a color with the whole catalog (harmonies are open to anyone): one script must not hold the server.
             options.AddPolicy(MatchColor, context => PerMinute(Caller(context), 20));
 
             // Each upload resizes a photo and writes two blobs.

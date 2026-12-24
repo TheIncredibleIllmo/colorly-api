@@ -45,6 +45,12 @@ public abstract record PaintFields
     /// <summary>The bottles; on an edit this is the whole set. Leave out for a paint whose bottles are not known.</summary>
     public IReadOnlyList<PackageFields>? Packages { get; init; }
 
+    /// <summary>
+    /// Other barcodes the same bottles have carried: brands change them over the years, and a scan should find the paint by
+    /// any of them. On an edit this is the whole set; leave it out to keep what is stored.
+    /// </summary>
+    public IReadOnlyList<string>? OtherBarcodes { get; init; }
+
     /// <summary>The paint's own values as stored: trimmed, blanks as null. Call after validation. The bottles go separately, see <see cref="PackagesTable"/>.</summary>
     public object ToParameters()
     {
@@ -90,6 +96,9 @@ public abstract record PaintFields
         return table.AsTableValuedParameter("dbo.PaintPackageTableType");
     }
 
+    /// <summary>The other barcodes as sp_CreatePaint and sp_UpdatePaint take them: normalized, comma-separated, null for "not given".</summary>
+    public string? OtherBarcodesList() => OtherBarcodes is null ? null : string.Join(',', OtherBarcodes.Select(NormalizedBarcode));
+
     internal static string? Blank(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     internal static string? NormalizedBarcode(string? barcode) => Blank(barcode) is { } code ? Gtin.Normalize(code) : null;
@@ -114,7 +123,7 @@ public sealed class PackageFieldsValidator : AbstractValidator<PackageFields>
 
 public abstract class PaintFieldsValidator<T> : AbstractValidator<T> where T : PaintFields
 {
-    private const int MaxPackages = 10;
+    private const int MaxPackages = 10, MaxOtherBarcodes = 20;
 
     // Null (unknown) values are not duplicates of each other.
     private static bool Distinct<TValue>(IEnumerable<TValue?> values) =>
@@ -148,6 +157,11 @@ public abstract class PaintFieldsValidator<T> : AbstractValidator<T> where T : P
             .WithMessage("Two packages cannot have the same VolumeMl.")
             .Must(packages => packages is null || Distinct(packages.Select(package => PaintFields.NormalizedBarcode(package.Barcode))))
             .WithMessage("Two packages cannot have the same Barcode.");
+        RuleFor(paint => paint.OtherBarcodes)
+            .Must(barcodes => barcodes is null || barcodes.Count <= MaxOtherBarcodes)
+            .WithMessage($"A paint has at most {MaxOtherBarcodes} other barcodes.")
+            .Must(barcodes => barcodes is null || barcodes.All(barcode => PaintFields.NormalizedBarcode(barcode) is not null))
+            .WithMessage("Every other barcode must be a valid EAN-13, EAN-8, UPC-A or UPC-E code.");
         RuleFor(paint => paint.Category).MaximumLength(64);
         RuleFor(paint => paint.Finish).MaximumLength(64);
         RuleFor(paint => paint.ReleasedYear)

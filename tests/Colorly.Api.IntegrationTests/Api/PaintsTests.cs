@@ -140,8 +140,7 @@ public sealed class PaintsTests(DatabaseFixture database) : DatabaseTest(databas
         Assert.Equal(1, Count($"Paints WHERE Id = {created.Id} AND LabL IS NULL AND ColorFamily IS NULL"));
         var detail = await _client.GetFromJsonAsync<Colorly.Api.Features.Paints.PaintDetailDto>($"/api/v1/paints/{created.Id}", Ct);
         Assert.Empty(detail!.TopEquivalencies);
-        Assert.DoesNotContain(Query("sp_FindEquivalentPaints", new { RgbR = 154, RgbG = 17, RgbB = 21, Take = 10 }), match => (int)match.PaintId == created.Id);
-        Assert.Contains(Query("sp_FindEquivalentPaints", new { RgbR = 154, RgbG = 17, RgbB = 21, Take = 10 }), match => (int)match.PaintId == red.Id);
+        Assert.Equal([red.Id], Query("sp_ListPaintColors").Select(paint => (int)paint.Id));
     }
 
     [Fact]

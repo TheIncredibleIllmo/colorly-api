@@ -147,6 +147,8 @@ stages:
                   displayName: 'Health gate (dev) — retries /health/ready, see docs/observability/health-checks.md'
                 - script: ./scripts/version-check.sh https://api-dev.<domain>/version $(Build.BuildNumber)
                   displayName: 'Confirm the deployed version equals this build'
+                - script: ./scripts/read-speed-check.sh https://api-dev.<domain> 3
+                  displayName: 'Catalog reads answer within 3 seconds'   # the lists, a paint, its harmonies
 
   - stage: DeployProd
     dependsOn: DeployDev

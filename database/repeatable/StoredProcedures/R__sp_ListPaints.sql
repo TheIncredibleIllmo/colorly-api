@@ -7,8 +7,9 @@
 -- @UseMatches = 1: only the paints in @Matches (the text search's answer, see sp_ListPaintSearchDocuments), and with @Sort = 0
 -- the best match comes first. The caller then leaves @Q NULL; @Q is the plain LIKE the API falls back to when the
 -- search engine is down or finds nothing.
--- No OPTION (RECOMPILE): at catalog size it cost about 10 ms per call in compiling and bought nothing; see
--- docs/database/schema.md ("Explore: one filter function, three lists") for the measurements and when to revisit.
+-- Three small steps, not one big query: find and count the paints with only what the order needs, put one page in order,
+-- then read the details of that page. As one query it looked up a barcode for every paint in the catalog and took 5 to 11
+-- seconds on the smallest Azure database; CatalogCostTests keeps it cheap.
 CREATE OR ALTER PROCEDURE [dbo].[sp_ListPaints] @Skip INT = 0, @Take INT = 500, @Brand NVARCHAR(200) = NULL,
     @Category NVARCHAR(64) = NULL, @BrandId INT = NULL, @Q NVARCHAR(64) = NULL, @Finish NVARCHAR(64) = NULL,
     @ColorFamily NVARCHAR(16) = NULL, @Discontinued BIT = NULL, @Sort TINYINT = 0,
@@ -17,55 +18,66 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_ListPaints] @Skip INT = 0, @Take INT = 500, 
 AS
 BEGIN
     SET NOCOUNT ON;
+    IF @Sort = 0 SET @Reverse = 0;
 
-    SELECT x.[Id], x.[BrandId], x.[Brand], x.[Name], x.[NameEs], x.[BrandCode], x.[Category], x.[Finish], x.[ColorFamily],
-           x.[HexCode], x.[RgbR], x.[RgbG], x.[RgbB], x.[ReleasedYear], x.[IsDiscontinued],
-           TODATETIMEOFFSET(x.[CreatedAt], 0) AS [CreatedAt], -- stored as UTC
-           bc.[Barcode],
-           CASE WHEN @UserId IS NULL THEN NULL WHEN f.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [IsFavorite],
-           CASE WHEN @UserId IS NULL THEN NULL WHEN i.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [InExistences]
+    -- Text1, Text2, Num1 and Num2 hold what the chosen order compares, smallest first; the other columns break ties.
+    CREATE TABLE #Found (
+        [Id] INT NOT NULL PRIMARY KEY,
+        [Text1] NVARCHAR(200) COLLATE DATABASE_DEFAULT NULL, [Text2] NVARCHAR(64) COLLATE DATABASE_DEFAULT NULL,
+        [Num1] FLOAT NULL, [Num2] FLOAT NULL,
+        [Brand] NVARCHAR(200) COLLATE DATABASE_DEFAULT NULL, [Position] INT NOT NULL,
+        [Code] NVARCHAR(64) COLLATE DATABASE_DEFAULT NULL, [Name] NVARCHAR(64) COLLATE DATABASE_DEFAULT NULL);
+
+    INSERT INTO #Found ([Id], [Text1], [Text2], [Num1], [Num2], [Brand], [Position], [Code], [Name])
+    SELECT x.[Id],
+           CASE @Sort WHEN 1 THEN x.[Name] WHEN 2 THEN x.[Brand] WHEN 5 THEN k.[Barcode] WHEN 6 THEN x.[Brand] END,
+           CASE @Sort WHEN 2 THEN x.[BrandCodeNormalized] END,
+           CASE @Sort
+               WHEN 0 THEN m.[Rank]
+               WHEN 3 THEN CASE x.[ColorFamily]
+                   WHEN N'Red' THEN 1 WHEN N'Orange' THEN 2 WHEN N'Yellow' THEN 3 WHEN N'Green' THEN 4 WHEN N'Blue' THEN 5
+                   WHEN N'Purple' THEN 6 WHEN N'Pink' THEN 7 WHEN N'Brown' THEN 8 WHEN N'White' THEN 9 WHEN N'Grey' THEN 10
+                   ELSE 11 END
+               WHEN 4 THEN -CAST(CAST(x.[CreatedAt] AS DATETIME) AS FLOAT) END,
+           CASE @Sort WHEN 3 THEN -x.[LabL] END,
+           x.[Brand], ISNULL(x.[Position], 2147483647), x.[BrandCodeNormalized], x.[Name]
     FROM [dbo].[fn_FilteredPaints](@BrandId, @Brand, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x
-    LEFT JOIN [dbo].[UserFavorites] f ON f.[UserId] = @UserId AND f.[PaintId] = x.[Id]
-    LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = @UserId AND i.[PaintId] = x.[Id]
     LEFT JOIN @Matches m ON m.[PaintId] = x.[Id]
-    OUTER APPLY (SELECT TOP (1) pk.[Barcode] FROM [dbo].[PaintPackages] pk
-                 WHERE pk.[PaintId] = x.[Id] AND pk.[Barcode] IS NOT NULL ORDER BY pk.[Id]) bc
+    LEFT JOIN ( -- every paint's first barcode, only for the order that needs it
+        SELECT pk.[PaintId], pk.[Barcode], ROW_NUMBER() OVER (PARTITION BY pk.[PaintId] ORDER BY pk.[Id]) AS [Nth]
+        FROM [dbo].[PaintPackages] pk WHERE pk.[Barcode] IS NOT NULL
+    ) k ON k.[PaintId] = x.[Id] AND k.[Nth] = 1 AND @Sort = 5
+    LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = @UserId AND i.[PaintId] = x.[Id] AND @Owned IS NOT NULL
+    LEFT JOIN [dbo].[UserFavorites] f ON f.[UserId] = @UserId AND f.[PaintId] = x.[Id] AND @Favorite IS NOT NULL
     WHERE (@UseMatches = 0 OR m.[PaintId] IS NOT NULL)
-      AND (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL))
-      AND (@Favorite IS NULL OR (@Favorite = 1 AND f.[PaintId] IS NOT NULL) OR (@Favorite = 0 AND f.[PaintId] IS NULL))
+      AND (@Owned IS NULL OR @Owned = CASE WHEN i.[PaintId] IS NULL THEN 0 ELSE 1 END)
+      AND (@Favorite IS NULL OR @Favorite = CASE WHEN f.[PaintId] IS NULL THEN 0 ELSE 1 END);
+    DECLARE @Total INT = @@ROWCOUNT;
+
+    CREATE TABLE #Page ([Row] INT IDENTITY(1,1) NOT NULL PRIMARY KEY, [Id] INT NOT NULL);
+    INSERT INTO #Page ([Id])
+    SELECT s.[Id] FROM #Found s
     ORDER BY
-        CASE WHEN @UseMatches = 1 AND @Sort = 0 THEN m.[Rank] END,
-        CASE WHEN @Sort = 1 AND @Reverse = 0 THEN x.[Name] END,
-        CASE WHEN @Sort = 1 AND @Reverse = 1 THEN x.[Name] END DESC,
-        CASE WHEN @Sort = 2 AND @Reverse = 0 THEN x.[Brand] END,
-        CASE WHEN @Sort = 2 AND @Reverse = 0 THEN x.[BrandCodeNormalized] END,
-        CASE WHEN @Sort = 2 AND @Reverse = 1 THEN x.[Brand] END DESC,
-        CASE WHEN @Sort = 2 AND @Reverse = 1 THEN x.[BrandCodeNormalized] END DESC,
-        CASE WHEN @Sort = 3 AND @Reverse = 0 THEN CASE x.[ColorFamily]
-            WHEN N'Red' THEN 1 WHEN N'Orange' THEN 2 WHEN N'Yellow' THEN 3 WHEN N'Green' THEN 4 WHEN N'Blue' THEN 5
-            WHEN N'Purple' THEN 6 WHEN N'Pink' THEN 7 WHEN N'Brown' THEN 8 WHEN N'White' THEN 9 WHEN N'Grey' THEN 10
-            ELSE 11 END END,
-        CASE WHEN @Sort = 3 AND @Reverse = 0 THEN x.[LabL] END DESC,
-        CASE WHEN @Sort = 3 AND @Reverse = 1 THEN CASE x.[ColorFamily]
-            WHEN N'Red' THEN 1 WHEN N'Orange' THEN 2 WHEN N'Yellow' THEN 3 WHEN N'Green' THEN 4 WHEN N'Blue' THEN 5
-            WHEN N'Purple' THEN 6 WHEN N'Pink' THEN 7 WHEN N'Brown' THEN 8 WHEN N'White' THEN 9 WHEN N'Grey' THEN 10
-            ELSE 11 END END DESC,
-        CASE WHEN @Sort = 3 AND @Reverse = 1 THEN x.[LabL] END,
-        CASE WHEN @Sort = 4 AND @Reverse = 0 THEN x.[CreatedAt] END DESC,
-        CASE WHEN @Sort = 4 AND @Reverse = 1 THEN x.[CreatedAt] END,
-        CASE WHEN @Sort = 5 AND @Reverse = 0 THEN bc.[Barcode] END,
-        CASE WHEN @Sort = 5 AND @Reverse = 1 THEN bc.[Barcode] END DESC,
-        CASE WHEN @Sort = 6 AND @Reverse = 0 THEN x.[Brand] END,
-        CASE WHEN @Sort = 6 AND @Reverse = 1 THEN x.[Brand] END DESC,
-        x.[Brand], ISNULL(x.[Position], 2147483647), x.[BrandCodeNormalized], x.[Name], x.[Id]
+        CASE WHEN @Reverse = 0 THEN s.[Text1] END, CASE WHEN @Reverse = 1 THEN s.[Text1] END DESC,
+        CASE WHEN @Reverse = 0 THEN s.[Text2] END, CASE WHEN @Reverse = 1 THEN s.[Text2] END DESC,
+        CASE WHEN @Reverse = 0 THEN s.[Num1] END, CASE WHEN @Reverse = 1 THEN s.[Num1] END DESC,
+        CASE WHEN @Reverse = 0 THEN s.[Num2] END, CASE WHEN @Reverse = 1 THEN s.[Num2] END DESC,
+        s.[Brand], s.[Position], s.[Code], s.[Name], s.[Id]
     OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;
 
-    SELECT COUNT(*) AS [Total]
-    FROM [dbo].[fn_FilteredPaints](@BrandId, @Brand, @Category, @Q, @Finish, @ColorFamily, @Discontinued) x
-    LEFT JOIN [dbo].[UserFavorites] f ON f.[UserId] = @UserId AND f.[PaintId] = x.[Id]
-    LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = @UserId AND i.[PaintId] = x.[Id]
-    LEFT JOIN @Matches m ON m.[PaintId] = x.[Id]
-    WHERE (@UseMatches = 0 OR m.[PaintId] IS NOT NULL)
-      AND (@Owned IS NULL OR (@Owned = 1 AND i.[PaintId] IS NOT NULL) OR (@Owned = 0 AND i.[PaintId] IS NULL))
-      AND (@Favorite IS NULL OR (@Favorite = 1 AND f.[PaintId] IS NOT NULL) OR (@Favorite = 0 AND f.[PaintId] IS NULL));
+    SELECT p.[Id], p.[BrandId], b.[Name] AS [Brand], p.[Name], p.[NameEs], p.[BrandCode], p.[Category], p.[Finish], p.[ColorFamily],
+           p.[HexCode], p.[RgbR], p.[RgbG], p.[RgbB], p.[ReleasedYear], p.[IsDiscontinued],
+           TODATETIMEOFFSET(p.[CreatedAt], 0) AS [CreatedAt], -- stored as UTC
+           (SELECT TOP (1) pk.[Barcode] FROM [dbo].[PaintPackages] pk
+            WHERE pk.[PaintId] = p.[Id] AND pk.[Barcode] IS NOT NULL ORDER BY pk.[Id]) AS [Barcode],
+           CASE WHEN @UserId IS NULL THEN NULL WHEN f.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [IsFavorite],
+           CASE WHEN @UserId IS NULL THEN NULL WHEN i.[PaintId] IS NULL THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END AS [InExistences]
+    FROM #Page g
+    JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = g.[Id]
+    JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
+    LEFT JOIN [dbo].[UserFavorites] f ON f.[UserId] = @UserId AND f.[PaintId] = p.[Id]
+    LEFT JOIN [dbo].[UserPaintInventory] i ON i.[UserId] = @UserId AND i.[PaintId] = p.[Id]
+    ORDER BY g.[Row];
+
+    SELECT @Total AS [Total];
 END

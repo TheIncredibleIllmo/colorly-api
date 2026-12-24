@@ -44,7 +44,7 @@ resource "azurerm_monitor_metric_alert" "api_slow" {
   name                = "alert-${var.name_prefix}-api-slow"
   resource_group_name = var.resource_group_name
   scopes              = [var.api_id]
-  description         = "The API's average response time was above 5 seconds for 15 minutes."
+  description         = "The API's average response time was above 2 seconds for 15 minutes."
   severity            = 3
   frequency           = "PT5M"
   window_size         = "PT15M"
@@ -55,7 +55,7 @@ resource "azurerm_monitor_metric_alert" "api_slow" {
     metric_name      = "HttpResponseTime"
     aggregation      = "Average"
     operator         = "GreaterThan"
-    threshold        = 5
+    threshold        = 2
   }
 
   action {

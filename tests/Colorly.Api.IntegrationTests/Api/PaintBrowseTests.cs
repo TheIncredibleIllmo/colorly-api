@@ -13,6 +13,7 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
     private readonly DatabaseFixture _database = database;
     private WebApplicationFactory<Program> _api = null!;
     private HttpClient _client = null!;
+    private HttpClient _alice = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -22,6 +23,7 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
         // Reading the catalog is not Admin-only, so it must work outside Development.
         _api = ApiFactory.Create(_database.AppConnectionString, "Production");
         _client = _api.CreateClient();
+        _alice = _api.CreateClient().SignInAs("alice"); // matching a color needs a sign-in
     }
 
     [Fact]
@@ -83,7 +85,7 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
         UpsertPaint(BrandId("vallejo"), "Red", (150, 20, 25), "70.947", category: "Model Color");
 
         var detail = await _client.GetFromJsonAsync<PaintDetailDto>($"/api/v1/paints/{red}", Ct);
-        using var response = await _client.PostAsJsonAsync("/api/v1/paints/match-color", new { r = 150, g = 20, b = 25 }, Ct);
+        using var response = await _alice.PostAsJsonAsync("/api/v1/paints/match-color", new { r = 150, g = 20, b = 25 }, Ct);
         var matches = await response.Content.ReadFromJsonAsync<List<PaintMatchDto>>(Ct);
 
         Assert.Equal("Model Color", Assert.Single(detail!.TopEquivalencies).Category);
@@ -144,7 +146,7 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
         for (var i = 0; i < 11; i++)
             UpsertPaint(BrandId("vallejo"), $"Shade {i}", (20, 30, 100 + i * 10));
 
-        using var response = await _client.PostAsJsonAsync("/api/v1/paints/match-color", new { r = 154, g = 17, b = 21 }, Ct);
+        using var response = await _alice.PostAsJsonAsync("/api/v1/paints/match-color", new { r = 154, g = 17, b = 21 }, Ct);
         var matches = await response.Content.ReadFromJsonAsync<List<PaintMatchDto>>(Ct);
 
         Assert.Equal(10, matches!.Count);
@@ -160,12 +162,12 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
 
         for (var i = 0; i < 20; i++)
         {
-            using var ok = await _client.PostAsJsonAsync("/api/v1/paints/match-color", color, Ct);
+            using var ok = await _alice.PostAsJsonAsync("/api/v1/paints/match-color", color, Ct);
             Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
         }
-        using var limited = await _client.PostAsJsonAsync("/api/v1/paints/match-color", color, Ct);
-        using var signedIn = _api.CreateClient().SignInAs("alice");
-        using var other = await signedIn.PostAsJsonAsync("/api/v1/paints/match-color", color, Ct);
+        using var limited = await _alice.PostAsJsonAsync("/api/v1/paints/match-color", color, Ct);
+        using var bob = _api.CreateClient().SignInAs("bob");
+        using var other = await bob.PostAsJsonAsync("/api/v1/paints/match-color", color, Ct);
 
         Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
         Assert.Equal(HttpStatusCode.OK, other.StatusCode);
@@ -178,7 +180,7 @@ public sealed class PaintBrowseTests(DatabaseFixture database) : DatabaseTest(da
     public async Task Rejects_a_color_that_is_out_of_range_or_incomplete(string body)
     {
         using var content = new StringContent(body, Encoding.UTF8, "application/json");
-        using var response = await _client.PostAsync("/api/v1/paints/match-color", content, Ct);
+        using var response = await _alice.PostAsync("/api/v1/paints/match-color", content, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }

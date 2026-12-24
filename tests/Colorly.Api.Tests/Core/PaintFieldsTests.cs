@@ -212,4 +212,17 @@ public class PaintFieldsTests
         Assert.Null(Value<int?>(p, "RgbR"));
         Assert.Null(Value<string>(p, "HexCode"));
     }
+
+    [Fact]
+    public void Other_barcodes_must_be_real_ones_and_are_stored_normalized()
+    {
+        var paint = Paint() with { OtherBarcodes = ["5011921187126", " 036000291452 "] };
+        Validator.TestValidate(paint).ShouldNotHaveAnyValidationErrors();
+        Assert.Equal("5011921187126,0036000291452", paint.OtherBarcodesList());
+        Assert.Null(Paint().OtherBarcodesList()); // left out: keep what is stored
+        Assert.Equal("", (Paint() with { OtherBarcodes = [] }).OtherBarcodesList());
+
+        foreach (string[] refused in (string[][])[["5011921187127"], [""], [.. Enumerable.Repeat("5011921187126", 21)]])
+            Validator.TestValidate(Paint() with { OtherBarcodes = refused }).ShouldHaveValidationErrorFor(p => p.OtherBarcodes);
+    }
 }

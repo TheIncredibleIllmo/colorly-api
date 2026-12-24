@@ -13,6 +13,7 @@ var flyway = builder.AddContainer("flyway", "flyway/flyway", "13.15.0")
     .WithBindMount("../database", "/flyway/sql", isReadOnly: true)
     .WithEnvironment("FLYWAY_URL", "jdbc:sqlserver://sql:1433;databaseName=ColorlyDb;encrypt=true;trustServerCertificate=true")
     .WithEnvironment("FLYWAY_USER", "sa")
+    .WithEnvironment("FLYWAY_IGNORE_MIGRATION_PATTERNS", "repeatable:missing") // a procedure's file may be removed
     .WithEnvironment("FLYWAY_PASSWORD", sql.Resource.PasswordParameter)
     .WithArgs("migrate")
     .WaitFor(db);

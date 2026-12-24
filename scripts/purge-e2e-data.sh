@@ -64,9 +64,10 @@ UNION ALL SELECT N'favorites/pots/recipe lines of real users on test paints',
 IF ${apply} = 1
 BEGIN
   BEGIN TRANSACTION;
-  DELETE FROM dbo.ProjectSteps
+  DELETE FROM dbo.ProjectStepPaints WHERE PaintId IN (SELECT Id FROM #Paints);
+  DELETE FROM dbo.ProjectSteps -- its paints go with it
    WHERE ProjectId IN (SELECT Id FROM dbo.Projects WHERE UserId IN (SELECT Id FROM #Users))
-      OR PaintId IN (SELECT Id FROM #Paints) OR RecipeId IN (SELECT Id FROM #Recipes);
+      OR RecipeId IN (SELECT Id FROM #Recipes);
   DELETE FROM dbo.Projects WHERE UserId IN (SELECT Id FROM #Users);
   DELETE FROM dbo.ShoppingListItems WHERE UserId IN (SELECT Id FROM #Users) OR PaintId IN (SELECT Id FROM #Paints);
   DELETE FROM dbo.RecipeIngredients WHERE RecipeId IN (SELECT Id FROM #Recipes) OR PaintId IN (SELECT Id FROM #Paints);
@@ -74,6 +75,7 @@ BEGIN
   DELETE FROM dbo.UserFavorites WHERE UserId IN (SELECT Id FROM #Users) OR PaintId IN (SELECT Id FROM #Paints);
   DELETE FROM dbo.UserPaintInventory WHERE UserId IN (SELECT Id FROM #Users) OR PaintId IN (SELECT Id FROM #Paints);
   DELETE FROM dbo.PaintEquivalencies WHERE SourcePaintId IN (SELECT Id FROM #Paints) OR EquivalentPaintId IN (SELECT Id FROM #Paints);
+  DELETE FROM dbo.PaintOtherBarcodes WHERE PaintId IN (SELECT Id FROM #Paints) OR ImportId IN (SELECT Id FROM #Imports);
   DELETE FROM dbo.CatalogImportChanges WHERE ImportId IN (SELECT Id FROM #Imports) OR PaintId IN (SELECT Id FROM #Paints);
   DELETE FROM dbo.CatalogImportRows WHERE ImportId IN (SELECT Id FROM #Imports);
   DELETE FROM dbo.CatalogImports WHERE Id IN (SELECT Id FROM #Imports);

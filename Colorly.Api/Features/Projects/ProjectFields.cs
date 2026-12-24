@@ -5,15 +5,18 @@ using FluentValidation;
 namespace Colorly.Api.Features.Projects;
 
 /// <summary>
-/// One step; steps are done in the order they are sent. Stage is one of ProjectFields.Stages. A step uses a paint, one of
-/// your recipes, or neither, never both.
+/// One step; steps are done in the order they are sent. Stage is one of ProjectFields.Stages. A step uses one to six different
+/// paints, in the order given, or one of your recipes; never both. One with neither is accepted, because a step's only paint
+/// can leave the catalog; the app asks for one when a person writes the step.
 /// </summary>
-public sealed record ProjectStepInput(string Stage, int? PaintId = null, int? RecipeId = null, string? Note = null, bool IsDone = false);
+public sealed record ProjectStepInput(
+    string Stage, IReadOnlyList<int>? PaintIds = null, int? RecipeId = null, string? Note = null, bool IsDone = false);
 
 /// <summary>What an owner enters for a project; shared by create and edit.</summary>
 public abstract record ProjectFields
 {
     public const int MaxSteps = 50;
+    public const int MaxStepPaints = 6;
 
     public static readonly IReadOnlyList<string> Stages =
         ["Primer", "Basecoat", "Shade", "Layer", "Highlight", "Detail", "Varnish", "Other"];
@@ -28,17 +31,28 @@ public abstract record ProjectFields
         var steps = new DataTable();
         steps.Columns.Add("Order", typeof(short));
         steps.Columns.Add("Stage", typeof(string));
-        steps.Columns.Add("PaintId", typeof(int));
         steps.Columns.Add("RecipeId", typeof(int));
         steps.Columns.Add("Note", typeof(string));
         steps.Columns.Add("IsDone", typeof(bool));
+
+        var paints = new DataTable();
+        paints.Columns.Add("StepOrder", typeof(short));
+        paints.Columns.Add("Order", typeof(byte));
+        paints.Columns.Add("PaintId", typeof(int));
+
         foreach (var (index, step) in Steps.Index())
-            steps.Rows.Add((short)(index + 1), step.Stage, step.PaintId, step.RecipeId, Clean(step.Note), step.IsDone);
+        {
+            var order = (short)(index + 1);
+            steps.Rows.Add(order, step.Stage, step.RecipeId, Clean(step.Note), step.IsDone);
+            foreach (var (paintIndex, paintId) in (step.PaintIds ?? []).Index())
+                paints.Rows.Add(order, (byte)(paintIndex + 1), paintId);
+        }
 
         var parameters = new DynamicParameters();
         parameters.Add("Name", Name.Trim());
         parameters.Add("Notes", Clean(Notes));
         parameters.Add("Steps", steps.AsTableValuedParameter("dbo.ProjectStepTableType"));
+        parameters.Add("StepPaints", paints.AsTableValuedParameter("dbo.ProjectStepPaintTableType"));
         return parameters;
     }
 
@@ -61,10 +75,14 @@ public abstract class ProjectFieldsValidator<T> : AbstractValidator<T> where T :
         {
             step.RuleFor(s => s.Stage).Must(stage => ProjectFields.Stages.Contains(stage))
                 .WithMessage($"The stage must be one of: {string.Join(", ", ProjectFields.Stages)}.");
-            step.RuleFor(s => s.PaintId).GreaterThan(0);
-            step.RuleFor(s => s.RecipeId).GreaterThan(0)
-                .Null().When(s => s.PaintId is not null, ApplyConditionTo.CurrentValidator)
-                .WithMessage("A step uses a paint or a recipe, not both.");
+            step.RuleFor(s => s.PaintIds)
+                .Must((s, ids) => ids is not { Count: > 0 } || s.RecipeId is null)
+                .WithMessage("A step uses paints or a recipe, not both.")
+                .Must(ids => ids is not { Count: > ProjectFields.MaxStepPaints })
+                .WithMessage($"A step can have at most {ProjectFields.MaxStepPaints} paints.")
+                .Must(ids => ids is null || (ids.All(id => id > 0) && ids.Distinct().Count() == ids.Count))
+                .WithMessage("Each paint of a step must be a different one.");
+            step.RuleFor(s => s.RecipeId).GreaterThan(0);
             step.RuleFor(s => s.Note).MaximumLength(512);
         });
     }

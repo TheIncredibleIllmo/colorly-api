@@ -1,6 +1,6 @@
-using System.Data;
 using System.Security.Claims;
 using System.Text.Json.Serialization;
+using Colorly.Api.Common.Colors;
 using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
@@ -8,7 +8,7 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.RateLimiting;
 using Colorly.Api.Common.Results;
-using Dapper;
+using Colorly.Core;
 using FluentValidation;
 
 namespace Colorly.Api.Features.Paints;
@@ -21,7 +21,7 @@ public sealed record MatchColorQuery : IQuery
     public required int B { get; init; }
 
     [JsonIgnore] // from the token, never from the request body
-    public string? UserId { get; init; }
+    public string UserId { get; init; } = "";
 }
 
 public sealed class MatchColorValidator : AbstractValidator<MatchColorQuery>
@@ -38,30 +38,24 @@ public static class MatchColorHandler
 {
     private const int Matches = 10;
 
-    public static async Task<Result<IReadOnlyList<PaintMatchDto>>> Handle(MatchColorQuery query, IDbConnection db, CancellationToken ct)
-    {
-        var matches = await db.QueryAsync<PaintMatchDto>(new CommandDefinition(
-            "sp_FindEquivalentPaints",
-            new { RgbR = query.R, RgbG = query.G, RgbB = query.B, Take = Matches, query.UserId },
-            commandType: CommandType.StoredProcedure, cancellationToken: ct));
-
-        return Result<IReadOnlyList<PaintMatchDto>>.Success([.. matches]);
-    }
+    public static async Task<Result<IReadOnlyList<PaintMatchDto>>> Handle(MatchColorQuery query, CatalogColors colors, CancellationToken ct) =>
+        Result<IReadOnlyList<PaintMatchDto>>.Success(
+            (await colors.NearestAsync([ColorMath.ToLab(query.R, query.G, query.B)], Matches, ct, query.UserId))[0]);
 }
 
-public sealed class MatchColorEndpoint : IEndpoint
+public sealed class MatchColorEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/paints/match-color", async (MatchColorQuery query, ClaimsPrincipal user, IValidator<MatchColorQuery> validator, IDbConnection db, CancellationToken ct) =>
+        app.MapPost("/paints/match-color", async (MatchColorQuery query, ClaimsPrincipal user, IValidator<MatchColorQuery> validator, CatalogColors colors, CancellationToken ct) =>
             {
-                query = query with { UserId = user.UserIdOrNull() };
+                query = query with { UserId = user.UserId() };
                 return await validator.ProblemIfInvalidAsync(query, ct)
-                    ?? (await MatchColorHandler.Handle(query, db, ct)).ToHttpResult();
+                    ?? (await MatchColorHandler.Handle(query, colors, ct)).ToHttpResult();
             })
             .RequireRateLimiting(RateLimitSetup.MatchColor)
             .WithName("MatchColor")
             .WithTags("Paints")
-            .WithSummary("The closest paints to a color, across all brands; signed in, each says whether it is a favorite or in your Existences")
+            .WithSummary("The closest paints to a color, across all brands, each with whether it is a favorite or in your Existences")
             .Produces<IReadOnlyList<PaintMatchDto>>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status429TooManyRequests);

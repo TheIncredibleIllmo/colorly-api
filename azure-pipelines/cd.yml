@@ -138,6 +138,7 @@ stages:
                         -v "$(Build.SourcesDirectory)/database:/flyway/sql:ro" \
                         -e FLYWAY_URL="jdbc:sqlserver://$(sqlServerDev).database.windows.net:1433;databaseName=$(sqlDatabaseDev);encrypt=true;trustServerCertificate=false" \
                         -e FLYWAY_JDBC_PROPERTIES_accessToken="$SQL_TOKEN" \
+                        -e FLYWAY_IGNORE_MIGRATION_PATTERNS="repeatable:missing" \
                         flyway/flyway:13.15.0 migrate
 
                 - task: AzureWebApp@1
@@ -165,3 +166,6 @@ stages:
                     ./scripts/health-gate.sh "$(apiUrlDev)/health/ready"
                     ./scripts/version-check.sh "$(apiUrlDev)/version" "$(Build.BuildNumber)"
                   displayName: Health gate and version check (dev)
+
+                - script: ./scripts/read-speed-check.sh "$(apiUrlDev)" 3
+                  displayName: Catalog reads answer within 3 seconds (dev)

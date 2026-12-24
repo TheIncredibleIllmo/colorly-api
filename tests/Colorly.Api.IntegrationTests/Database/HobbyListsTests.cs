@@ -6,7 +6,7 @@ namespace Colorly.Api.IntegrationTests.Database;
 public class HobbyListsTests(DatabaseFixture database) : DatabaseTest(database)
 {
     private const string Me = "user-1";
-    private int _red, _blue, _green;
+    private int _red, _blue;
 
     public override async ValueTask InitializeAsync()
     {
@@ -14,7 +14,7 @@ public class HobbyListsTests(DatabaseFixture database) : DatabaseTest(database)
         AddUser(Me);
         _red = UpsertPaint(BrandId("vallejo"), "Red", (200, 20, 20), "70.951");
         _blue = UpsertPaint(BrandId("citadel"), "Blue", (20, 30, 200));
-        _green = UpsertPaint(BrandId("citadel"), "Green", (20, 200, 30));
+        UpsertPaint(BrandId("citadel"), "Green", (20, 200, 30));
     }
 
     private dynamic One(string procedure, object args) => Query(procedure, args).Single();
@@ -94,14 +94,30 @@ public class HobbyListsTests(DatabaseFixture database) : DatabaseTest(database)
         Assert.Equal(1, Count("ShoppingListItems"));
     }
 
-    private (int Outcome, int? Id) SaveProject(int? id = null, int? maxRows = null, int? paintId = null)
+    private (int Outcome, int? Id) SaveProject(int? id = null, int? maxRows = null, params int[] paintIds)
     {
-        var steps = new DataTable();
-        foreach (var (name, type) in new[] { ("Order", typeof(short)), ("Stage", typeof(string)), ("PaintId", typeof(int)), ("RecipeId", typeof(int)), ("Note", typeof(string)), ("IsDone", typeof(bool)) })
-            steps.Columns.Add(name, type);
-        steps.Rows.Add((short)1, "Layer", paintId, null, null, false);
+        static DataTable Table(params (string Name, Type Type)[] columns)
+        {
+            var table = new DataTable();
+            foreach (var (name, type) in columns)
+                table.Columns.Add(name, type);
+            return table;
+        }
 
-        var parameters = new DynamicParameters(new { UserId = Me, Name = "Army", Steps = steps.AsTableValuedParameter("dbo.ProjectStepTableType"), MaxRows = maxRows });
+        var steps = Table(("Order", typeof(short)), ("Stage", typeof(string)), ("RecipeId", typeof(int)), ("Note", typeof(string)), ("IsDone", typeof(bool)));
+        steps.Rows.Add((short)1, "Layer", null, null, false);
+        var paints = Table(("StepOrder", typeof(short)), ("Order", typeof(byte)), ("PaintId", typeof(int)));
+        foreach (var (index, paint) in paintIds.Index())
+            paints.Rows.Add((short)1, (byte)(index + 1), paint);
+
+        var parameters = new DynamicParameters(new
+        {
+            UserId = Me,
+            Name = "Army",
+            Steps = steps.AsTableValuedParameter("dbo.ProjectStepTableType"),
+            StepPaints = paints.AsTableValuedParameter("dbo.ProjectStepPaintTableType"),
+            MaxRows = maxRows
+        });
         parameters.Add("ProjectId", id, DbType.Int32, ParameterDirection.InputOutput);
         parameters.Add("Outcome", dbType: DbType.Int32, direction: ParameterDirection.Output);
         Execute("sp_SaveProject", parameters);
@@ -127,13 +143,24 @@ public class HobbyListsTests(DatabaseFixture database) : DatabaseTest(database)
     [Fact]
     public void A_refused_change_leaves_the_project_and_its_steps_as_they_were()
     {
-        var (_, id) = SaveProject(paintId: _red);
+        var (_, id) = SaveProject(paintIds: [_blue, _red]);
 
-        Assert.Equal(3, SaveProject(id, paintId: int.MaxValue).Outcome);
+        Assert.Equal(3, SaveProject(id, paintIds: [_red, int.MaxValue]).Outcome);
 
         using var project = QueryMultiple("sp_GetProject", new { ProjectId = id, UserId = Me });
         Assert.Equal("Army", (string)project.Read().Single().Name);
-        Assert.Equal(_red, (int)project.Read().Single().PaintId);
+        Assert.Single(project.Read());
+        Assert.Equal([_blue, _red], project.Read().Select(paint => (int)paint.PaintId));
+    }
+
+    [Fact]
+    public void A_step_holds_at_most_six_paints_and_none_twice()
+    {
+        var (_, id) = SaveProject(paintIds: [_red]);
+        var step = Admin.ExecuteScalar<int>("SELECT Id FROM ProjectSteps WHERE ProjectId = @id", new { id });
+
+        Assert.Equal(547, SqlError(() => Admin.Execute("INSERT INTO ProjectStepPaints VALUES (@step, 7, @_blue)", new { step, _blue })));
+        Assert.Equal(2627, SqlError(() => Admin.Execute("INSERT INTO ProjectStepPaints VALUES (@step, 2, @_red)", new { step, _red })));
     }
 
     [Fact]
@@ -152,20 +179,5 @@ public class HobbyListsTests(DatabaseFixture database) : DatabaseTest(database)
         var ids = Query("sp_ListMixCandidates", target).Select(row => (int)row.Id).ToList();
         Assert.Equal(100, ids.Count);
         Assert.Contains(_red, ids); // far from grey, but the strongest color there is
-    }
-
-    [Fact]
-    public void Paints_near_a_lab_color_come_nearest_first_with_the_users_marks()
-    {
-        Execute("sp_AddToInventory", new { UserId = Me, PaintId = _green });
-        var red = Admin.QuerySingle("SELECT * FROM dbo.fn_RGBtoLAB(200, 20, 20)");
-        object Near(string? user, bool owned) => new { L = (double)red.L, A = (double)red.A, B = (double)red.B, UserId = user, OwnedOnly = owned };
-
-        var anyone = Query("sp_FindPaintsNearLab", Near(null, false));
-        Assert.Equal(_red, (int)anyone[0].PaintId);
-        Assert.Null(anyone[0].InExistences);
-
-        var mine = Query("sp_FindPaintsNearLab", Near(Me, true)).Single();
-        Assert.Equal((_green, true, false), ((int)mine.PaintId, (bool)mine.InExistences, (bool)mine.IsFavorite));
     }
 }

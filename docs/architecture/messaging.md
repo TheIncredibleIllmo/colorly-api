@@ -38,7 +38,7 @@ GET /admin/paints/imports/{id} — the web app polls it
   await sender.SendAsync(CatalogCsv.Batches(command.Rows).Select(rows => new ImportCatalogBatch(importId, rows)), ct);
   ```
 
-  Equivalent paints are not calculated on a queue. They are worked out when a user asks, by `sp_FindEquivalentPaints`, so adding, editing or importing a paint publishes nothing for them.
+  Equivalent paints are not calculated on a queue. They are worked out when a user asks, by the API (`CatalogColors`), so adding, editing or importing a paint publishes nothing for them.
 
   **Sending.** A slice that queues work takes a small sender class around one `ServiceBusSender` (registered as a singleton with one `ServiceBusClient`). `CatalogImportSender` packs the batches into `ServiceBusMessageBatch`es, so an import of 3,000 rows is a few round trips, not one per batch. The body is the message record as JSON (`JsonSerializerOptions.Web`), and the Function reads it with the same options. The queue itself is declared by the AppHost (and later by Terraform), never by the API. Wolverine did this until 2026-12-18; see [backend-architecture.md](backend-architecture.md) for why it was removed.
 

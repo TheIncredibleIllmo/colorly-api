@@ -21,12 +21,19 @@ public class ProjectValidatorTests
     }
 
     [Fact]
-    public void A_step_uses_a_paint_or_a_recipe_not_both()
+    public void A_step_uses_paints_or_a_recipe_not_both()
     {
-        Assert.True(Validator.TestValidate(Project(new("Layer", PaintId: 1), new("Layer", RecipeId: 1), new("Layer"))).IsValid);
-        Validator.TestValidate(Project(new ProjectStepInput("Layer", 1, 1))).ShouldHaveValidationErrorFor("Steps[0].RecipeId");
+        Assert.True(Validator.TestValidate(Project(new("Layer", [1]), new("Layer", RecipeId: 1), new("Layer"), new("Layer", [], 1))).IsValid);
+        Validator.TestValidate(Project(new ProjectStepInput("Layer", [1], 1))).ShouldHaveValidationErrorFor("Steps[0].PaintIds");
         Validator.TestValidate(Project(new ProjectStepInput("Layer", RecipeId: 0))).ShouldHaveValidationErrorFor("Steps[0].RecipeId");
-        Validator.TestValidate(Project(new ProjectStepInput("Layer", PaintId: 0))).ShouldHaveValidationErrorFor("Steps[0].PaintId");
+    }
+
+    [Fact]
+    public void A_step_uses_up_to_six_different_paints()
+    {
+        Assert.True(Validator.TestValidate(Project(new ProjectStepInput("Layer", [1, 2, 3, 4, 5, 6]))).IsValid);
+        foreach (int[] refused in (int[][])[[1, 2, 3, 4, 5, 6, 7], [1, 1], [0]])
+            Validator.TestValidate(Project(new ProjectStepInput("Layer", refused))).ShouldHaveValidationErrorFor("Steps[0].PaintIds");
     }
 
     [Fact]

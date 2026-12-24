@@ -34,6 +34,7 @@ public static class UpdatePaintHandler
     {
         var parameters = new DynamicParameters(command.ToParameters());
         parameters.Add("Packages", command.PackagesTable());
+        parameters.Add("OtherBarcodes", command.OtherBarcodesList());
         parameters.Add("PaintId", command.Id);
         parameters.Add("IsDiscontinued", command.IsDiscontinued);
         return PaintWrites.SaveAsync(db, cache, search, "sp_UpdatePaint", parameters, ct);

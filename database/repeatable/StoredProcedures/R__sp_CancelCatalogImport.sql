@@ -33,7 +33,8 @@ BEGIN
     SELECT DISTINCT [PaintId] INTO #Affected FROM #Changes;
     SELECT DISTINCT [PaintId] INTO #Created FROM #Changes WHERE [PaintCreated] = 1;
 
-    -- Bottles the import added
+    -- Barcodes and bottles the import added
+    DELETE FROM [dbo].[PaintOtherBarcodes] WHERE [ImportId] = @ImportId;
     DELETE FROM [dbo].[PaintPackages] WHERE [Id] IN (SELECT [PackageId] FROM #Changes WHERE [PackageCreated] = 1);
 
     -- Bottles it changed: the first row to touch one holds the original values
@@ -53,9 +54,10 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM [dbo].[UserPaintInventory] WHERE [PaintId] = c.[PaintId])
       AND NOT EXISTS (SELECT 1 FROM [dbo].[RecipeIngredients] WHERE [PaintId] = c.[PaintId])
       AND NOT EXISTS (SELECT 1 FROM [dbo].[ShoppingListItems] WHERE [PaintId] = c.[PaintId])
-      AND NOT EXISTS (SELECT 1 FROM [dbo].[ProjectSteps] WHERE [PaintId] = c.[PaintId])
+      AND NOT EXISTS (SELECT 1 FROM [dbo].[ProjectStepPaints] WHERE [PaintId] = c.[PaintId])
       AND NOT EXISTS (SELECT 1 FROM [dbo].[PaintEquivalencies] WHERE [SourcePaintId] = c.[PaintId] OR [EquivalentPaintId] = c.[PaintId]);
 
+    DELETE FROM [dbo].[PaintOtherBarcodes] WHERE [PaintId] IN (SELECT [PaintId] FROM #Unused);
     DELETE FROM [dbo].[PaintPackages] WHERE [PaintId] IN (SELECT [PaintId] FROM #Unused);
     DELETE FROM [dbo].[Paints] WHERE [Id] IN (SELECT [PaintId] FROM #Unused);
     UPDATE [dbo].[Paints] SET [IsDeleted] = 1, [UpdatedAt] = GETUTCDATE()

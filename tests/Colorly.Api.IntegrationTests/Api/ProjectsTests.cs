@@ -68,30 +68,33 @@ public sealed class ProjectsTests(DatabaseFixture database) : DatabaseTest(datab
         await _alice.PutAsync($"/api/v1/users/me/inventory/{_red}", null, Ct);
 
         var created = await CreateAsync(_alice, Body(" Marines ",
-            new { stage = "Primer" }, new { stage = "Basecoat", paintId = _red, note = "Two thin coats", isDone = true }, new { stage = "Layer", recipeId = recipe }));
+            new { stage = "Primer" }, new { stage = "Basecoat", paintIds = new[] { _red, _blue }, note = "Two thin coats", isDone = true }, new { stage = "Layer", recipeId = recipe }));
         var read = (await _alice.GetFromJsonAsync<ProjectDto>($"{Route}/{created.Id}", Ct))!;
 
         Assert.Equal(("Marines", "Third company"), (read.Name, read.Notes));
         Assert.Equal(DateTimeKind.Utc, read.CreatedAt.Kind);
         Assert.Equal(["Primer", "Basecoat", "Layer"], read.Steps.Select(step => step.Stage));
-        Assert.Equal(("Red", "Citadel", "#C81414", true, true), (read.Steps[1].PaintName, read.Steps[1].PaintBrand, read.Steps[1].PaintHex, read.Steps[1].InExistences, read.Steps[1].IsDone));
+        Assert.True(read.Steps[1].IsDone);
+        Assert.Equal([(_red, "Red", "Citadel", "#C81414", true), (_blue, "Blue", "Vallejo", "#141EC8", false)],
+            read.Steps[1].Paints.Select(paint => (paint.PaintId, paint.Name, paint.Brand, paint.HexCode, paint.InExistences)));
+        Assert.All([read.Steps[0], read.Steps[2]], step => Assert.Empty(step.Paints));
         Assert.Equal((recipe, "Mix"), (read.Steps[2].RecipeId, read.Steps[2].RecipeName));
     }
 
     [Fact]
     public async Task Saving_replaces_the_steps_and_the_list_shows_the_progress()
     {
-        var project = await CreateAsync(_alice, Body("Marines", new { stage = "Basecoat", paintId = _red }));
+        var project = await CreateAsync(_alice, Body("Marines", new { stage = "Basecoat", paintIds = new[] { _red } }));
         await CreateAsync(_alice, Body("Empty"));
 
         Assert.Equal(HttpStatusCode.OK, await SendAsync(_alice, HttpMethod.Put, $"{Route}/{project.Id}",
-            Body("Marines II", new { stage = "Basecoat", paintId = _blue, isDone = true }, new { stage = "Layer", paintId = _red })));
+            Body("Marines II", new { stage = "Basecoat", paintIds = new[] { _blue, _red }, isDone = true }, new { stage = "Layer", paintIds = new[] { _red } })));
 
         var list = (await _alice.GetFromJsonAsync<PaginatedProjects>(Route, Ct))!;
         Assert.Equal(2, list.Total);
         Assert.Equal(["Empty", "Marines II"], list.Items.Select(item => item.Name));
         Assert.Equal((2, 1), (list.Items[1].StepCount, list.Items[1].DoneCount));
-        Assert.Equal(["#141EC8", "#C81414"], list.Items[1].Swatches);
+        Assert.Equal(["#141EC8", "#C81414", "#C81414"], list.Items[1].Swatches);
         Assert.Empty(list.Items[0].Swatches);
     }
 
@@ -115,7 +118,7 @@ public sealed class ProjectsTests(DatabaseFixture database) : DatabaseTest(datab
     {
         var bobs = await CreateRecipeAsync(_bob);
 
-        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(_alice, HttpMethod.Post, Route, Body("X", new { stage = "Layer", paintId = 999999 })));
+        Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(_alice, HttpMethod.Post, Route, Body("X", new { stage = "Layer", paintIds = new[] { _red, 999999 } })));
         Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(_alice, HttpMethod.Post, Route, Body("X", new { stage = "Layer", recipeId = bobs })));
         Assert.Equal(HttpStatusCode.BadRequest, await SendAsync(_alice, HttpMethod.Post, Route, Body("X", new { stage = "Glue" })));
         Assert.Equal(0, Count("Projects"));

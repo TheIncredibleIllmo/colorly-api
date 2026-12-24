@@ -25,6 +25,7 @@ public static class CreatePaintHandler
     {
         var parameters = new DynamicParameters(command.ToParameters());
         parameters.Add("Packages", command.PackagesTable());
+        parameters.Add("OtherBarcodes", command.OtherBarcodesList());
         return parameters;
     }
 }

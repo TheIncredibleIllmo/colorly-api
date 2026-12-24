@@ -47,41 +47,69 @@ public class SuggestMixesValidatorTests
     }
 }
 
+public class MixPaintsValidatorTests
+{
+    private static readonly MixPaintsValidator Validator = new();
+
+    private static MixPaintsQuery Mix(params (int PaintId, int Parts)[] paints) =>
+        new() { Paints = [.. paints.Select(part => new MixPartInput(part.PaintId, part.Parts))] };
+
+    [Fact]
+    public void Two_to_six_different_paints_make_a_mix()
+    {
+        Validator.TestValidate(Mix((1, 1), (2, 20))).ShouldNotHaveAnyValidationErrors();
+        Validator.TestValidate(Mix((1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (6, 1))).ShouldNotHaveAnyValidationErrors();
+
+        Validator.TestValidate(Mix((1, 1))).ShouldHaveValidationErrorFor(query => query.Paints);
+        Validator.TestValidate(Mix((1, 1), (1, 2))).ShouldHaveValidationErrorFor(query => query.Paints);
+        Validator.TestValidate(Mix([.. Enumerable.Range(1, 7).Select(id => (id, 1))])).ShouldHaveValidationErrorFor(query => query.Paints);
+    }
+
+    [Fact]
+    public void Every_part_is_counted_from_1_to_20_and_a_missing_one_is_an_error_not_a_crash()
+    {
+        Validator.TestValidate(Mix((1, 0), (2, 21))).ShouldHaveValidationErrorFor("Paints[0].Parts");
+        Validator.TestValidate(Mix((0, 1), (2, 1))).ShouldHaveValidationErrorFor("Paints[0].PaintId");
+        Assert.False(Validator.TestValidate(new MixPaintsQuery { Paints = null! }).IsValid);
+        Assert.False(Validator.TestValidate(new MixPaintsQuery { Paints = [null!, null!] }).IsValid);
+    }
+}
+
 public class LookupPaintValidatorTests
 {
     private static readonly LookupPaintValidator Validator = new();
 
     [Fact]
     public void A_valid_barcode_is_a_lookup() =>
-        Validator.TestValidate(new LookupPaintQuery("8429551709514", null, null, null)).ShouldNotHaveAnyValidationErrors();
+        Validator.TestValidate(new LookupPaintQuery("8429551709514", null, null, "alice")).ShouldNotHaveAnyValidationErrors();
 
     [Fact]
     public void A_brand_and_a_code_is_a_lookup() =>
-        Validator.TestValidate(new LookupPaintQuery(null, 3, "70.951", null)).ShouldNotHaveAnyValidationErrors();
+        Validator.TestValidate(new LookupPaintQuery(null, 3, "70.951", "alice")).ShouldNotHaveAnyValidationErrors();
 
     [Fact]
     public void Nothing_at_all_is_not_a_lookup() =>
-        Assert.False(Validator.TestValidate(new LookupPaintQuery(null, null, null, null)).IsValid);
+        Assert.False(Validator.TestValidate(new LookupPaintQuery(null, null, null, "alice")).IsValid);
 
     [Fact]
     public void A_barcode_together_with_a_brand_and_code_is_not_a_lookup() =>
-        Assert.False(Validator.TestValidate(new LookupPaintQuery("8429551709514", 3, "70.951", null)).IsValid);
+        Assert.False(Validator.TestValidate(new LookupPaintQuery("8429551709514", 3, "70.951", "alice")).IsValid);
 
     [Fact]
     public void A_barcode_must_be_a_valid_GTIN() =>
-        Validator.TestValidate(new LookupPaintQuery("8429551709515", null, null, null)).ShouldHaveValidationErrorFor(q => q.Barcode);
+        Validator.TestValidate(new LookupPaintQuery("8429551709515", null, null, "alice")).ShouldHaveValidationErrorFor(q => q.Barcode);
 
     [Fact]
     public void A_code_needs_a_brand() =>
-        Validator.TestValidate(new LookupPaintQuery(null, null, "70.951", null)).ShouldHaveValidationErrorFor(q => q.BrandId);
+        Validator.TestValidate(new LookupPaintQuery(null, null, "70.951", "alice")).ShouldHaveValidationErrorFor(q => q.BrandId);
 
     [Fact]
     public void A_brand_needs_a_code() =>
-        Validator.TestValidate(new LookupPaintQuery(null, 3, null, null)).ShouldHaveValidationErrorFor(q => q.Code);
+        Validator.TestValidate(new LookupPaintQuery(null, 3, null, "alice")).ShouldHaveValidationErrorFor(q => q.Code);
 
     [Fact]
     public void A_code_of_only_separators_is_refused() =>
-        Validator.TestValidate(new LookupPaintQuery(null, 3, "...", null)).ShouldHaveValidationErrorFor(q => q.Code);
+        Validator.TestValidate(new LookupPaintQuery(null, 3, "...", "alice")).ShouldHaveValidationErrorFor(q => q.Code);
 }
 
 public class PaintFilterValidatorTests

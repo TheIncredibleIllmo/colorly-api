@@ -5,22 +5,28 @@ using Dapper;
 
 namespace Colorly.Api.Features.Projects;
 
-/// <summary>One step as it is shown. The names are null when the paint left the catalog or you deleted the recipe.</summary>
+/// <summary>A paint of a step. The names are null when the paint left the catalog.</summary>
+public sealed record ProjectStepPaintDto
+{
+    public required int PaintId { get; init; }
+    public string? Name { get; init; }
+    public string? NameEs { get; init; }
+    public string? Brand { get; init; }
+    public string? BrandCode { get; init; }
+    public string? HexCode { get; init; }
+
+    /// <summary>In your Existences.</summary>
+    public required bool InExistences { get; init; }
+}
+
+/// <summary>One step as it is shown: its paints in order, or its recipe. The recipe's name is null when you deleted it.</summary>
 public sealed record ProjectStepDto
 {
     public required string Stage { get; init; }
     public string? Note { get; init; }
     public required bool IsDone { get; init; }
 
-    public int? PaintId { get; init; }
-    public string? PaintName { get; init; }
-    public string? PaintNameEs { get; init; }
-    public string? PaintBrand { get; init; }
-    public string? PaintCode { get; init; }
-    public string? PaintHex { get; init; }
-
-    /// <summary>The step's paint is in your Existences.</summary>
-    public required bool InExistences { get; init; }
+    public IReadOnlyList<ProjectStepPaintDto> Paints { get; init; } = [];
 
     public int? RecipeId { get; init; }
     public string? RecipeName { get; init; }
@@ -36,6 +42,11 @@ internal static class ProjectData
 
     private sealed record Header(int Id, string Name, string? Notes, DateTime CreatedAt, DateTime? UpdatedAt);
 
+    private sealed record StepRow(short Order, string Stage, string? Note, bool IsDone, int? RecipeId, string? RecipeName);
+
+    private sealed record StepPaintRow(
+        short StepOrder, int PaintId, string? Name, string? NameEs, string? Brand, string? BrandCode, string? HexCode, bool InExistences);
+
     /// <summary>What sp_SaveProject answers in @Outcome.</summary>
     private enum Outcome { Saved = 0, NotFound = 1, LimitReached = 2, UnknownSource = 3 }
 
@@ -49,8 +60,32 @@ internal static class ProjectData
         if (await results.ReadSingleOrDefaultAsync<Header>() is not { } header)
             return null;
 
-        return new(header.Id, header.Name, header.Notes, Utc(header.CreatedAt),
-            header.UpdatedAt is { } updated ? Utc(updated) : null, (await results.ReadAsync<ProjectStepDto>()).ToList());
+        var steps = (await results.ReadAsync<StepRow>()).ToList();
+        var paints = (await results.ReadAsync<StepPaintRow>()).ToLookup(paint => paint.StepOrder);
+        return new(header.Id, header.Name, header.Notes, Utc(header.CreatedAt), header.UpdatedAt is { } updated ? Utc(updated) : null,
+        [
+            .. steps.Select(step => new ProjectStepDto
+            {
+                Stage = step.Stage,
+                Note = step.Note,
+                IsDone = step.IsDone,
+                RecipeId = step.RecipeId,
+                RecipeName = step.RecipeName,
+                Paints =
+                [
+                    .. paints[step.Order].Select(paint => new ProjectStepPaintDto
+                    {
+                        PaintId = paint.PaintId,
+                        Name = paint.Name,
+                        NameEs = paint.NameEs,
+                        Brand = paint.Brand,
+                        BrandCode = paint.BrandCode,
+                        HexCode = paint.HexCode,
+                        InExistences = paint.InExistences
+                    })
+                ]
+            })
+        ]);
     }
 
     /// <summary>Creates the project when <paramref name="id"/> is null, otherwise replaces it, and reads it back.</summary>
