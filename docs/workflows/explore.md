@@ -89,6 +89,6 @@ An invalid filter (a color family that is not on the list, an unknown `sort`, `t
 
 - Removed paints and paints of removed brands never appear. Discontinued paints do, with a tag, unless `discontinued=false`.
 - The counts on a brand tile and a category tile are the active paints, and follow an edit within a minute (how long a browser may reuse the response).
-- "Similar in other brands" is worked out when the detail opens, like [camera match](camera-color-match.md) but starting from the paint's own color, and showing the 3 closest from other brands. If the first is a `PoorMatch`, the app shows a "no close match" note. The section is hidden only when no other brand has paints.
+- "Similar in other brands" is worked out when the detail opens, like [camera match](camera-color-match.md) but starting from the paint's own color, and showing the 5 closest from other brands, one of each before a second of any. If the first is a `PoorMatch`, the app shows a "no close match" note. The section is hidden only when no other brand has paints.
 - Signed-in users can [favorite a paint](favorites.md) or [add it to Existences](scan-to-existences.md#managing-the-list) from the row or from the detail panel; the toggles update the cached page in place.
 - The paint form's category suggestions come from `GET /api/v1/brands/{id}/categories` (names only), not from the Explore tiles.

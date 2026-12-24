@@ -321,7 +321,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
     summary: The closest paints to a color, across all brands
     security:
       - entraId: [access_as_user]
-    description: Returns the 10 nearest paints, closest first, however far they are. matchQuality is PoorMatch above ΔE 5. See docs/workflows/camera-color-match.md.
+    description: Returns 10 of the nearest paints, closest first, however far they are, each brand's nearest before any brand's second. matchQuality is PoorMatch above ΔE 5. See docs/workflows/camera-color-match.md.
     requestBody:
       required: true
       content:
