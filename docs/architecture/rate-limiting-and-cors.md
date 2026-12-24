@@ -10,7 +10,7 @@ Code: `Common/RateLimiting/RateLimitSetup.cs`. Every limit is a sliding window. 
 |---|---|---|---|
 | General, signed in | 200 a minute | User | Every route together |
 | General, signed out | 120 a minute | Address | Every route together |
-| `match-color` | 20 a minute | User, or address when signed out | `POST /paints/match-color` (scans the catalog) |
+| `match-color` | 20 a minute | User, or address when signed out | `POST /paints/match-color`, `/paints/suggest-mixes`, `GET /paints/{id}/harmonies` (each compares with the whole catalog) |
 | `identify-paint` | 10 a minute | User | `POST /paints/identify` (one billed text reading per call) |
 | `avatar-upload` | 5 a minute | User | `POST /users/me/avatar` |
 | `reindex` | 1 every 5 minutes | User | `POST /admin/search/reindex` |

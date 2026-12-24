@@ -17,10 +17,12 @@ public abstract class DatabaseTest(DatabaseFixture database) : IAsyncLifetime
         // test added are removed.
         await Admin.ExecuteAsync("""
             DELETE FROM AdminAuditLog;
+            DELETE FROM PaintOtherBarcodes;
             DELETE FROM CatalogImportChanges;
             DELETE FROM CatalogImportRows;
             DELETE FROM CatalogImports;
             DELETE FROM PaintEquivalencies;
+            DELETE FROM ProjectStepPaints;
             DELETE FROM ProjectSteps;
             DELETE FROM Projects;
             DELETE FROM ShoppingListItems;

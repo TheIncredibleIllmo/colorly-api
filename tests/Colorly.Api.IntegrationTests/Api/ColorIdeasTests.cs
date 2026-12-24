@@ -107,13 +107,49 @@ public sealed class ColorIdeasTests(DatabaseFixture database) : DatabaseTest(dat
         }
 
         var mine = await MatchAsync(_alice);
-        var visitors = await MatchAsync(_visitor);
         Assert.Equal((_green, true, true), (mine.PaintId, mine.IsFavorite, mine.InExistences));
-        Assert.Equal((_green, null, null), (visitors.PaintId, visitors.IsFavorite, visitors.InExistences));
 
         var detail = await _alice.GetFromJsonAsync<PaintDetailDto>($"/api/v1/paints/{_blue}", Ct);
         Assert.True(detail!.TopEquivalencies.Single(match => match.PaintId == _green).InExistences);
         Assert.False(detail.TopEquivalencies.Single(match => match.PaintId == _yellow).InExistences);
+        var visitors = await _visitor.GetFromJsonAsync<PaintDetailDto>($"/api/v1/paints/{_blue}", Ct);
+        Assert.All(visitors!.TopEquivalencies, match => Assert.Equal((null, null), (match.IsFavorite, match.InExistences)));
+    }
+
+    [Fact]
+    public async Task Matching_a_color_and_mixing_paints_need_a_sign_in()
+    {
+        using var match = await _visitor.PostAsJsonAsync("/api/v1/paints/match-color", new { r = 1, g = 1, b = 1 }, Ct);
+        using var mix = await _visitor.PostAsJsonAsync("/api/v1/paints/mix", MixOf((_blue, 1), (_yellow, 1)), Ct);
+
+        Assert.Equal([HttpStatusCode.Unauthorized, HttpStatusCode.Unauthorized], [match.StatusCode, mix.StatusCode]);
+    }
+
+    private static object MixOf(params (int PaintId, int Parts)[] paints) =>
+        new { paints = paints.Select(part => new { paintId = part.PaintId, parts = part.Parts }) };
+
+    [Fact]
+    public async Task Paints_combined_give_an_estimated_color_and_the_paints_closest_to_it()
+    {
+        using var response = await _alice.PostAsJsonAsync("/api/v1/paints/mix", MixOf((_blue, 2), (_yellow, 1)), Ct);
+        var mix = (await response.Content.ReadFromJsonAsync<MixResultDto>(Ct))!;
+
+        Assert.Matches("^#[0-9A-F]{6}$", mix.HexCode);
+        Assert.Equal(_green, mix.Closest[0].PaintId); // blue and yellow give green
+        Assert.Equal(3, mix.Closest.Count);
+    }
+
+    [Fact]
+    public async Task A_paint_that_is_unknown_or_has_no_color_cannot_be_mixed()
+    {
+        var varnish = UpsertPaint(BrandId("vallejo"), "Varnish", (0, 0, 0));
+        Admin.Execute("UPDATE Paints SET RgbR = NULL, RgbG = NULL, RgbB = NULL, LabL = NULL, LabA = NULL, LabB = NULL, HexCode = NULL WHERE Id = @varnish", new { varnish });
+
+        foreach (var other in new[] { varnish, 999999 })
+        {
+            using var response = await _alice.PostAsJsonAsync("/api/v1/paints/mix", MixOf((_blue, 1), (other, 1)), Ct);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        }
     }
 
     [Fact]

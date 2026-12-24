@@ -1,6 +1,6 @@
 # Workflow: Harmonies and mixes
 
-Two helpers that start from a color. Both are guides to try on a palette, not promises.
+Helpers that start from a color. All are guides to try on a palette, not promises.
 
 ## Harmonies
 
@@ -14,6 +14,10 @@ Two helpers that start from a color. Both are guides to try on a palette, not pr
 | Triadic (two) | A third of the color wheel to each side |
 
 A grey has no hue, so it gets only a shadow and a highlight. The rules are in `Colorly.Core/ColorHarmony.cs`.
+
+## Combining paints you choose
+
+`POST /paints/mix` (signed in) takes two to six different paints with their parts (1 to 20) and answers with the estimated color and the catalog paints closest to it. A paint with no color, such as a varnish, is refused. In the app: Recipes > Mix.
 
 ## Mixes from your own paints
 

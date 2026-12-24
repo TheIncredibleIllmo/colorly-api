@@ -22,7 +22,7 @@ Rules:
 ### 2. Repeatable migrations — stored procedures, views, functions
 
 Path: `database/repeatable/StoredProcedures/`, `database/repeatable/Views/`, `database/repeatable/Functions/`
-Naming: `R__{name}.sql` (e.g. `R__sp_FindEquivalentPaints.sql`, `R__vw_ActiveRecipes.sql`)
+Naming: `R__{name}.sql` (e.g. `R__sp_ListPaints.sql`, `R__vw_ActiveRecipes.sql`)
 
 Rules:
 - Written as `CREATE OR ALTER PROCEDURE` / `CREATE OR ALTER VIEW` — **not versioned**. Flyway re-runs a repeatable migration whenever its file checksum changes, in filename order, after all pending versioned migrations on that deploy.
@@ -31,12 +31,12 @@ Rules:
 - A view written as `SELECT *` doesn't pick up a new column until its own file changes. A versioned migration that alters a table must also run `sp_refreshview` on the views over it.
 - A successful `migrate` doesn't prove a procedure works: a missing function is only reported when the procedure is called. Integration tests call every procedure.
 - Still gets code review and an xUnit/integration test — "not versioned in Flyway" doesn't mean "untested."
-- **Deleting a repeatable file that dev has already applied breaks the next deploy.** Flyway then reports the history row as "not resolved locally" and `validate` fails. To remove one: add a versioned `DROP PROCEDURE IF EXISTS` (or `DROP VIEW`) migration in the same change, and mark the file's history row as deleted before the deploy. Flyway's `repair` does that, but it also realigns checksums of outdated repeatables, so it can stop a changed procedure from being re-applied. Prefer the narrow fix: insert one `DELETE` row for that description into `flyway_schema_history`, the way `repair` does. Check with `flyway info` afterwards. Done for `sp_PurgeE2EData` on 2026-12-23.
-- Must not assume schema objects that don't exist yet at that point in the versioned chain (e.g. `sp_FindEquivalentPaints` reads `Paints.LabL`, so the versioned migration adding that column must already have run). Flyway's ordering — all pending versioned migrations before any repeatable ones — makes this a non-issue in practice.
+- **Removing a procedure, view or function:** delete its `R__` file and add a versioned `DROP ... IF EXISTS` migration in the same change. Flyway still has the old file in its history; the pipeline, `scripts/migrate.sh` and the AppHost pass the ignore pattern `repeatable:missing`, so `validate` accepts that. A missing **versioned** file still fails, as it should.
+- Must not assume schema objects that don't exist yet at that point in the versioned chain (e.g. `sp_ListPaintColors` reads `Paints.LabL`, so the versioned migration adding that column must already have run). Flyway's ordering — all pending versioned migrations before any repeatable ones — makes this a non-issue in practice.
 
 ## Execution order per deploy
 
-1. `flyway validate -ignoreMigrationPatterns='*:pending'` — fails the build loudly if a checksum mismatch is detected on a versioned file, instead of drifting silently. Without the pattern, `validate` also fails on every migration not yet applied.
+1. `flyway validate -ignoreMigrationPatterns='*:pending,repeatable:missing'` — fails the build loudly if a checksum mismatch is detected on a versioned file, instead of drifting silently. Without the pattern, `validate` also fails on every migration not yet applied.
 2. `flyway migrate` — applies pending versioned migrations in order, then re-runs any changed repeatable migrations.
 3. CI (Azure Pipelines) runs this against a disposable test database first as a gate; only a green run promotes the same migration set through `dev`, then (after manual approval) production. There is no `staging`; see [../devops/environments.md](../devops/environments.md) for the mitigations that replace it. See [../devops/ci-cd-strategy.md](../devops/ci-cd-strategy.md).
 4. Locally, the same two steps run automatically once the .NET Aspire AppHost is wired up, against the AppHost's SQL Server container — no manual step for developers.
@@ -72,7 +72,7 @@ database/
       R__sp_CreatePaintRecipe.sql
       R__sp_DeleteRecipe.sql
       R__sp_EraseUser.sql
-      R__sp_FindEquivalentPaints.sql
+      R__sp_ListPaintColors.sql
       R__sp_FindPaintByBarcode.sql
       R__sp_FindPaintsByBrandCode.sql
       R__sp_GetCatalogImport.sql
@@ -100,7 +100,7 @@ database/
       R__vw_TopPaintEquivalencies.sql
     Functions/
       R__fn_RGBtoLAB.sql
-      R__fn_DeltaE2000.sql
+      R__fn_FilteredPaints.sql
 ```
 
 Note: text search is Meilisearch's job ([../architecture/search-strategy.md](../architecture/search-strategy.md)). The database's part is small: `sp_ListPaintSearchDocuments` (what to index), the `dbo.PaintMatchTableType` type (`V11`) and the `@UseMatches` / `@Matches` parameters of the three list procedures.

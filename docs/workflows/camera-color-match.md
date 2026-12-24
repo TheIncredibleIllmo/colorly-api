@@ -49,15 +49,12 @@ sequenceDiagram
     API->>Pipeline: MatchColorHandler.Handle(query)
     Pipeline->>Pipeline: Validation → SQL retry policy (traced)
 
-    Pipeline->>Cache: Check if RGB cached
-    alt Cache Hit
-        Cache-->>Pipeline: Return cached matches
-    else Cache Miss
-        Pipeline->>DB: EXEC sp_FindEquivalentPaints @RgbR, @RgbG, @RgbB
-        DB->>DB: Convert RGB→LAB<br/>Calculate ΔE2000 for all paints<br/>Return the 10 closest paints
-        DB-->>Pipeline: PaintMatchDto[]
-        Pipeline->>Cache: Cache results (TTL: 1 hour)
+    Pipeline->>Cache: The colors of every paint
+    alt Not in memory
+        Cache->>DB: EXEC sp_ListPaintColors
+        DB-->>Cache: Every paint that has a color
     end
+    Pipeline->>Pipeline: Convert RGB→LAB, calculate ΔE2000 for all paints,<br/>keep the 10 closest
 
     Pipeline-->>API: PaintMatchDto[]
     API-->>App: [{ PaintId, Brand, Name, DeltaE, Confidence, MatchQuality }]
@@ -75,7 +72,7 @@ sequenceDiagram
     App->>App: Show confirmation toast
 ```
 
-Saving a recipe needs a signed-in user (see [recipes.md](recipes.md)). Matching does not.
+Matching and saving a recipe both need a signed-in user (see [recipes.md](recipes.md)).
 
 **When nothing is very close**, the closest paints are still returned. If the first one is a `PoorMatch` (ΔE above 5), the app shows a "no close match" note.
 

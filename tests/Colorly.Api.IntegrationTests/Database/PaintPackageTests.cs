@@ -142,4 +142,32 @@ public sealed class PaintPackageTests(DatabaseFixture database) : DatabaseTest(d
 
         Assert.Empty(Query("sp_FindPaintByBarcode", new { Barcode = "8429551709514" }));
     }
+
+    [Fact]
+    public void A_second_real_barcode_for_a_bottle_is_kept_next_to_the_first()
+    {
+        var paint = UpsertPaint(_vallejo, "White", (255, 255, 255), "70.951", "8429551709514", volumeMl: 17);
+        for (var again = 0; again < 2; again++) // importing the same line twice changes nothing
+            UpsertPaint(_vallejo, "White", (255, 255, 255), "70.951", "4006381333931", volumeMl: 17);
+
+        using var bottles = QueryMultiple("sp_ListPaintPackages", new { PaintId = paint });
+        Assert.Equal("8429551709514", (string)bottles.Read().Single().Barcode);
+        Assert.Equal(["4006381333931"], bottles.Read<string>());
+
+        var found = Query("sp_FindPaintByBarcode", new { Barcode = "4006381333931" }).Single();
+        Assert.Equal((paint, 17m), ((int)found.Id, (decimal)found.MatchedVolumeMl));
+    }
+
+    [Fact]
+    public void A_barcode_belongs_to_one_paint_even_as_an_older_one()
+    {
+        UpsertPaint(_vallejo, "White", (255, 255, 255), "70.951", "8429551709514", volumeMl: 17);
+        UpsertPaint(_vallejo, "White", (255, 255, 255), "70.951", "4006381333931", volumeMl: 17);
+
+        Assert.Equal(50409, SqlError(() => UpsertPaint(_vallejo, "Black", (0, 0, 0), "70.950", "4006381333931", volumeMl: 17)));
+        UpsertPaint(_vallejo, "Black", (0, 0, 0), "70.950", "4006381333931", volumeMl: 17, barcodeDerived: true); // a computed one is dropped
+
+        Assert.Equal(1, Count("PaintPackages WHERE Barcode IS NULL"));
+        Assert.Equal(1, Count("PaintOtherBarcodes"));
+    }
 }

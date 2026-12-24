@@ -56,7 +56,9 @@ public sealed class OpenApiTests
         AssertOperation(paths, "/api/v1/recipes/{id}", "UpdateRecipe", ["200", "400", "401", "403", "404"], method: "put");
         AssertOperation(paths, "/api/v1/recipes/{id}/convert", "ConvertRecipe", ["200", "400", "401", "403", "404", "503"]);
         AssertOperation(paths, "/api/v1/recipes/{id}", "DeleteRecipe", ["204", "400", "401", "403", "404"], method: "delete");
-        AssertOperation(paths, "/api/v1/paints/lookup", "LookupPaint", ["200", "400", "404"]);
+        AssertOperation(paths, "/api/v1/paints/lookup", "LookupPaint", ["200", "400", "401", "403", "404"]);
+        AssertOperation(paths, "/api/v1/paints/match-color", "MatchColor", ["200", "400", "401", "403", "429"], method: "post");
+        AssertOperation(paths, "/api/v1/paints/mix", "MixPaints", ["200", "400", "401", "403"], method: "post");
         AssertOperation(paths, "/api/v1/paints/identify", "IdentifyPaint", ["200", "400", "401", "403", "429", "503"], method: "post");
         AssertOperation(paths, "/api/v1/paints/{id}/harmonies", "GetPaintHarmonies", ["200", "400", "401", "404", "429"]);
         AssertOperation(paths, "/api/v1/paints/suggest-mixes", "SuggestMixes", ["200", "400", "401", "403", "429"], method: "post");

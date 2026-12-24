@@ -28,12 +28,20 @@ internal static class PaintWrites
 
         var paint = await db.QuerySingleAsync<PaintWithPackagesDto>(new CommandDefinition(
             "sp_GetPaintById", new { written.PaintId }, commandType: CommandType.StoredProcedure, cancellationToken: ct));
-        return Result<PaintWithPackagesDto>.Success(paint with { Packages = await ListPackagesAsync(db, paint.Id, ct) });
+        return Result<PaintWithPackagesDto>.Success(await WithPackagesAsync(paint, db, ct));
     }
 
-    public static async Task<IReadOnlyList<PaintPackageDto>> ListPackagesAsync(IDbConnection db, int paintId, CancellationToken ct) =>
-        [.. await db.QueryAsync<PaintPackageDto>(new CommandDefinition(
-            "sp_ListPaintPackages", new { PaintId = paintId }, commandType: CommandType.StoredProcedure, cancellationToken: ct))];
+    /// <summary>The paint with its bottles and the other barcodes they have carried.</summary>
+    public static async Task<T> WithPackagesAsync<T>(T paint, IDbConnection db, CancellationToken ct) where T : PaintWithPackagesDto
+    {
+        await using var results = await db.QueryMultipleAsync(new CommandDefinition(
+            "sp_ListPaintPackages", new { PaintId = paint.Id }, commandType: CommandType.StoredProcedure, cancellationToken: ct));
+        return (T)(paint with
+        {
+            Packages = [.. await results.ReadAsync<PaintPackageDto>()],
+            OtherBarcodes = [.. await results.ReadAsync<string>()]
+        });
+    }
 
     private static Error ToError(string outcome) => outcome switch
     {

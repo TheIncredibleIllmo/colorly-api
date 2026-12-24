@@ -105,7 +105,7 @@ public class CatalogTests(DatabaseFixture database) : DatabaseTest(database)
     {
         UpsertPaint(BrandId("vallejo"), "Red", (200, 20, 20), "1", "0000000000017");
 
-        Assert.Equal(2601, SqlError(() => UpsertPaint(BrandId("ak"), "Other", (1, 2, 3), "2", "0000000000017")));
+        Assert.Equal(50409, SqlError(() => UpsertPaint(BrandId("ak"), "Other", (1, 2, 3), "2", "0000000000017")));
         Assert.Equal(1, Count("Paints"));
         Assert.Equal(1, Count("PaintPackages"));
     }

@@ -1,29 +1,7 @@
-using System.Globalization;
-
 namespace Colorly.Api.IntegrationTests.Database;
 
 public class ColorMathTests(DatabaseFixture database) : DatabaseTest(database)
 {
-    // Published CIEDE2000 test data (Sharma, Wu & Dalal, 2005): L1 a1 b1 L2 a2 b2 expected.
-    private static IEnumerable<double[]> ReferencePairs() =>
-        File.ReadLines(Path.Combine(AppContext.BaseDirectory, "TestData", "ciede2000testdata.txt"))
-            .Where(line => !string.IsNullOrWhiteSpace(line))
-            .Select(line => line.Split('\t', StringSplitOptions.RemoveEmptyEntries)
-                .Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray());
-
-    [Fact]
-    public void DeltaE2000_matches_all_34_reference_pairs()
-    {
-        var pairs = ReferencePairs().ToList();
-        Assert.Equal(34, pairs.Count);
-        Assert.All(pairs, p =>
-        {
-            var actual = Admin.ExecuteScalar<double>("SELECT dbo.fn_DeltaE2000(@L1, @a1, @b1, @L2, @a2, @b2)",
-                new { L1 = p[0], a1 = p[1], b1 = p[2], L2 = p[3], a2 = p[4], b2 = p[5] });
-            Assert.Equal(p[6], actual, 0.00005);
-        });
-    }
-
     [Theory]
     [InlineData(255, 255, 255, 100.0, 0.0, 0.0)]
     [InlineData(0, 0, 0, 0.0, 0.0, 0.0)]

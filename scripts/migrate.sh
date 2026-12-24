@@ -15,9 +15,10 @@ flyway() {
     -v "$PWD/database:/flyway/sql:ro" \
     -e FLYWAY_URL="jdbc:sqlserver://host.docker.internal:14333;databaseName=ColorlyDb;encrypt=true;trustServerCertificate=true" \
     -e FLYWAY_USER=sa -e FLYWAY_PASSWORD \
+    -e FLYWAY_IGNORE_MIGRATION_PATTERNS='*:pending,repeatable:missing' \
     flyway/flyway:13.15.0 "$@"
 }
 
 # Migrations that are not applied yet are expected here; without the pattern, validate fails on them.
-flyway validate -ignoreMigrationPatterns='*:pending'
+flyway validate
 flyway migrate

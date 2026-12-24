@@ -40,8 +40,7 @@ sequenceDiagram
     App->>API: GET /api/v1/paints/{id}
     API->>DB: EXEC sp_GetPaintById
     alt Paint exists
-        API->>DB: EXEC sp_FindEquivalentPaints (other brands, take 3)
-        DB-->>API: Up to 5 equivalents
+        API->>API: Compares with the catalog's colors, kept in memory: up to 5 in other brands
         API-->>App: PaintDetailDto (with topEquivalencies)
         App->>User: Detail panel
     else Removed or unknown

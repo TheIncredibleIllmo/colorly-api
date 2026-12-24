@@ -1,5 +1,6 @@
 using System.Data;
 using System.Security.Claims;
+using Colorly.Api.Common.Colors;
 using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
@@ -7,6 +8,7 @@ using Colorly.Api.Common.Extensions;
 using Colorly.Api.Common.FeatureFlags;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Results;
+using Colorly.Core;
 using Dapper;
 using FluentValidation;
 using Microsoft.FeatureManagement;
@@ -44,7 +46,7 @@ public static class ConvertRecipeHandler
     }
 
     public static async Task<Result<ConvertedRecipeDto>> Handle(
-        ConvertRecipeQuery query, IDbConnection db, IFeatureManager features, CancellationToken ct)
+        ConvertRecipeQuery query, IDbConnection db, CatalogColors colors, IFeatureManager features, CancellationToken ct)
     {
         if (!await features.IsEnabledAsync(Flags.RecipeConversionEnabled, ct))
             return Result<ConvertedRecipeDto>.Failure(
@@ -62,18 +64,18 @@ public static class ConvertRecipeHandler
         if (recipe is null)
             return Result<ConvertedRecipeDto>.Failure(RecipeData.NotFound);
 
-        var ingredients = new List<ConvertedIngredientDto>();
-        foreach (var ingredient in recipe.Ingredients)
+        // The nearest paint of the target brand, however far (a distant one is marked PoorMatch). A paint with no color, such as
+        // a varnish, has none.
+        var withColor = recipe.Ingredients.Where(ingredient => ingredient.Paint.RgbR is not null).ToList();
+        var nearest = await colors.NearestAsync(
+            [.. withColor.Select(i => ColorMath.ToLab(i.Paint.RgbR!.Value, i.Paint.RgbG!.Value, i.Paint.RgbB!.Value))],
+            take: 1, ct, where: paint => paint.BrandId == target.Id);
+        var equivalents = withColor.Zip(nearest).ToDictionary(pair => pair.First.Order, pair => pair.Second.FirstOrDefault());
+        var ingredients = recipe.Ingredients.Select(ingredient =>
         {
-            var paint = ingredient.Paint;
-            // The nearest paint of the target brand, however far; the procedure marks a distant one PoorMatch.
-            var equivalent = await db.QueryFirstOrDefaultAsync<PaintMatchDto>(new CommandDefinition(
-                "sp_FindEquivalentPaints",
-                new { paint.RgbR, paint.RgbG, paint.RgbB, TargetBrandId = target.Id, Take = 1 },
-                commandType: CommandType.StoredProcedure, cancellationToken: ct));
-
-            ingredients.Add(new(ingredient.Order, ingredient.Ratio, paint, equivalent, equivalent?.Confidence));
-        }
+            var equivalent = equivalents.GetValueOrDefault(ingredient.Order);
+            return new ConvertedIngredientDto(ingredient.Order, ingredient.Ratio, ingredient.Paint, equivalent, equivalent?.Confidence);
+        }).ToList();
 
         return Result<ConvertedRecipeDto>.Success(new(
             recipe.Id, recipe.Name, target.Id, target.Name,
@@ -87,12 +89,12 @@ public sealed class ConvertRecipeEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapGet("/recipes/{id:int}/convert", async (
-                int id, ClaimsPrincipal user, IValidator<ConvertRecipeQuery> validator, IDbConnection db, IFeatureManager features,
+                int id, ClaimsPrincipal user, IValidator<ConvertRecipeQuery> validator, IDbConnection db, CatalogColors colors, IFeatureManager features,
                 CancellationToken ct, int? targetBrandId) =>
             {
                 var query = new ConvertRecipeQuery(id, targetBrandId ?? 0, user.UserId());
                 return await validator.ProblemIfInvalidAsync(query, ct)
-                    ?? (await ConvertRecipeHandler.Handle(query, db, features, ct)).ToHttpResult();
+                    ?? (await ConvertRecipeHandler.Handle(query, db, colors, features, ct)).ToHttpResult();
             })
             .WithName("ConvertRecipe")
             .WithTags("Recipes")

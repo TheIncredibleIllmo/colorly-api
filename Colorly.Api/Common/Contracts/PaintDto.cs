@@ -47,6 +47,9 @@ public sealed record PaintPackageDto
 public record PaintWithPackagesDto : PaintDto
 {
     public IReadOnlyList<PaintPackageDto> Packages { get; init; } = [];
+
+    /// <summary>Other barcodes its bottles have carried over the years; a scan finds the paint by any of them.</summary>
+    public IReadOnlyList<string> OtherBarcodes { get; init; } = [];
 }
 
 /// <summary>A paint in a list, with the signed-in caller's marks on it.</summary>

@@ -253,7 +253,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/paints/lookup:
   get:
     summary: Find a paint by barcode, or paints by brand code (Existences scanner and manual entry)
-    description: 'Exactly one mode per call — barcode, or brandId + code. Anonymous calls work (catalog data only); with a token, each result also says whether it''s already in the caller''s Existences. An unknown barcode returns 404 and logs an UnknownBarcodeScanned event (the code only). See docs/architecture/existences.md.'
+    description: 'Exactly one mode per call — barcode, or brandId + code. Each result says whether it''s already in the caller''s Existences. Any of a paint''s barcodes finds it, older ones too. An unknown barcode returns 404 and logs an UnknownBarcodeScanned event (the code only). See docs/architecture/existences.md.'
     parameters:
       - name: barcode
         in: query
@@ -319,6 +319,8 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
 /api/v1/paints/match-color:
   post:
     summary: The closest paints to a color, across all brands
+    security:
+      - entraId: [access_as_user]
     description: Returns the 10 nearest paints, closest first, however far they are. matchQuality is PoorMatch above ΔE 5. See docs/workflows/camera-color-match.md.
     requestBody:
       required: true
@@ -353,7 +355,19 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       400:
         description: A channel is missing or outside 0-255
       429:
-        description: Rate limit reached (20 a minute per user, or per IP address when signed out)
+        description: Rate limit reached (20 a minute per user)
+
+/api/v1/paints/mix:
+  post:
+    summary: The color two to six paints give together
+    description: "Body { paints: [{ paintId, parts }] }: 2 to 6 different paints, 1 to 20 parts each. An estimate, see docs/workflows/color-ideas.md."
+    security:
+      - entraId: [access_as_user]
+    responses:
+      200:
+        description: "{ hexCode, closest: PaintMatchDto[] }"
+      400:
+        description: A paint does not exist or has no color, or the number of paints or parts is out of range
 
 /api/v1/paints/suggest-mixes:
   post:
@@ -1199,7 +1213,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
         description: "{ items: [{ id, name, notes, createdAt, updatedAt, stepCount, doneCount, swatches }], total }"
   post:
     summary: Create a project
-    description: "Body { name, notes, steps: [{ stage, paintId, recipeId, note, isDone }] }, at most 50 steps, kept in the order sent."
+    description: "Body { name, notes, steps: [{ stage, paintIds, recipeId, note, isDone }] }, at most 50 steps, kept in the order sent. A step has up to 6 different paints, in order, or a recipe."
     security:
       - entraId: [access_as_user]
     responses:
@@ -1217,7 +1231,7 @@ Every `format: date-time` field below (`createdAt`, `deletedAt`, `savedAt`, etc.
       - entraId: [access_as_user]
     responses:
       200:
-        description: "{ id, name, notes, createdAt, updatedAt, steps: [{ stage, note, isDone, paintId, paintName, paintNameEs, paintBrand, paintCode, paintHex, inExistences, recipeId, recipeName }] }"
+        description: "{ id, name, notes, createdAt, updatedAt, steps: [{ stage, note, isDone, paints: [{ paintId, name, nameEs, brand, brandCode, hexCode, inExistences }], recipeId, recipeName }] }"
       404:
         description: Not the caller's, or deleted
   put:

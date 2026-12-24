@@ -349,24 +349,18 @@ public record MatchColorQuery : IQuery { public required int R { get; init; } pu
 
 public static class MatchColorHandler
 {
-    public static async Task<Result<IReadOnlyList<PaintMatchDto>>> Handle(MatchColorQuery query, IDbConnection db, CancellationToken ct)
+    public static async Task<Result<IReadOnlyList<PaintMatchDto>>> Handle(MatchColorQuery query, CatalogColors colors, CancellationToken ct)
     {
-        var matches = await db.QueryAsync<PaintMatchDto>(
-            new CommandDefinition(
-                "sp_FindEquivalentPaints",
-                new { RgbR = query.R, RgbG = query.G, RgbB = query.B, Take = 10 },
-                commandType: CommandType.StoredProcedure,
-                cancellationToken: ct));
-
         // An empty match list is a valid outcome, not a failure — MatchColor has no "not found" case to report
-        return Result<IReadOnlyList<PaintMatchDto>>.Success(matches.ToList());
+        var matches = await colors.NearestAsync([ColorMath.ToLab(query.R, query.G, query.B)], take: 10, ct);
+        return Result<IReadOnlyList<PaintMatchDto>>.Success(matches[0]);
     }
 }
 
 public class MatchColorEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
-        app.MapPost("/paints/match-color", async (MatchColorQuery query, IDbConnection db, CancellationToken ct) => // relative — see "API versioning" above
+        app.MapPost("/paints/match-color", async (MatchColorQuery query, CatalogColors colors, CancellationToken ct) => // relative — see "API versioning" above
                 (await MatchColorHandler.Handle(query, db, ct)).ToHttpResult())
             .WithName("MatchColor")
             .WithTags("Paints")

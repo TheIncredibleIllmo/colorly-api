@@ -153,6 +153,7 @@ colorly-api/
     migrate.sh                 # flyway validate + migrate against local Aspire SQL container
     health-gate.sh             # retries /health/ready after a deploy
     version-check.sh           # confirms /version equals the deployed build number
+    read-speed-check.sh        # fails a deploy when a catalog read errors or takes over 3 s
 ```
 
 ```

@@ -17,8 +17,8 @@ public readonly record struct Lab(double L, double A, double B)
 }
 
 /// <summary>
-/// The color formulas of fn_RGBtoLAB and fn_DeltaE2000, for work that needs many colors at once and so cannot ask the
-/// database for each. Tests hold both copies to the same published values.
+/// The color formulas: sRGB to CIELAB (fn_RGBtoLAB does the same in SQL when a paint is stored; tests hold both to the same
+/// published values) and the CIEDE2000 difference, which only exists here.
 /// </summary>
 public static class ColorMath
 {

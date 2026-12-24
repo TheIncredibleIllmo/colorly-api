@@ -17,6 +17,9 @@ public sealed class CatalogPaintValidator(TimeProvider time) : PaintFieldsValida
 /// </summary>
 public static class CatalogImporter
 {
+    /// <summary>What sp_UpsertPaint raises when another paint has the barcode, as its own or as an older one.</summary>
+    private const int BarcodeTaken = 50409;
+
     public static async Task ImportAsync(
         ImportCatalogBatch batch, bool lastAttempt, IDbConnection db, IPaintSearch search, TimeProvider time, ILogger logger, CancellationToken ct)
     {
@@ -37,7 +40,7 @@ public static class CatalogImporter
                 if (paintId is { } id)
                     imported.Add(id);
             }
-            catch (SqlException exception) when (exception.Number is 2601 or 2627)
+            catch (SqlException exception) when (exception.Number is 2601 or 2627 or BarcodeTaken)
             {
                 error = "Barcode, brand code or volume already used by another paint or package.";
             }

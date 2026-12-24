@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Azure.Identity;
 using Colorly.Api.Common.Avatars;
 using Colorly.Api.Common.Caching;
+using Colorly.Api.Common.Colors;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Cors;
 using Colorly.Api.Common.Endpoints;
@@ -96,6 +97,7 @@ builder.AddColorlyCors();
 builder.AddColorlyAuthentication();
 builder.AddColorlyRateLimiting();
 builder.Services.AddCatalogCache(builder.Configuration); // see docs/architecture/caching-strategy.md
+builder.Services.AddScoped<CatalogColors>();
 var blobs = BlobStorage.CreateClient(builder.Configuration);
 builder.Services.AddAvatarStore(blobs);                  // profile photos, see docs/architecture/user-avatar-storage.md
 builder.Services.AddBrandLogoStore(blobs);               // brand logos, in their own container of the same account

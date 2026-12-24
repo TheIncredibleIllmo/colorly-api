@@ -110,7 +110,7 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 | Advantage | Why It Matters |
 |-----------|---|
 | **Performance** | Direct SQL execution, no ORM translation layer. Color matching queries (ΔE calculations) run 40-60% faster. Critical for real-time paint matching. |
-| **Complex Logic in Database** | Color space conversions (RGB→LAB), perceptual distance calculations (ΔE2000, `fn_DeltaE2000`) are complex. SQL is better suited for mathematical operations on bulk data. |
+| **Complex Logic in Database** | Color space conversions (RGB→LAB, `fn_RGBtoLAB`) happen where paints are stored. The perceptual distance (ΔE2000) moved to the API in December 2026: comparing one color with the whole catalog took most of a second in the smallest Azure database. |
 | **Stored Procedure Reusability** | Procedures can be called from multiple handlers without code duplication. Centralized business logic. |
 | **Easier Debugging** | Write/test SQL in Azure Data Studio, then call via Dapper. Direct SQL visibility. |
 | **Lower Memory Footprint** | No entity tracking, lazy loading, or change detection. Stateless operations are fast. |
@@ -142,7 +142,7 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 - **Fast**: server cache, `ETag` and `Cache-Control` on the catalog reads — see docs/architecture/caching-strategy.md
 - Display paint details: RGB hex, the brand's category (range, such as Model Color or Base), finish type, release year, discontinued status, and its **top 5 equivalencies in other brands** (a button in the details opens them) with a confidence % (see docs/database/schema.md#top-paint-equivalencies-a-view-capped-at-3)
 - Paginated, DB/index-level (not app-level slicing) — see docs/database/schema.md#pagination
-- **Tech:** GET `/api/explore/brands`, GET `/api/explore/brands/{id}` and GET `/api/paints` → `Features/Explore/` and `Features/Paints/SearchPaints.cs` → `ICatalogCache` → `sp_ListExploreBrands`, `sp_ListExploreCategories`, `sp_ListPaints`; GET `/api/paints/{id}` → `GetPaintDetailQueryHandler` → `sp_FindEquivalentPaints`
+- **Tech:** GET `/api/explore/brands`, GET `/api/explore/brands/{id}` and GET `/api/paints` → `Features/Explore/` and `Features/Paints/SearchPaints.cs` → `ICatalogCache` → `sp_ListExploreBrands`, `sp_ListExploreCategories`, `sp_ListPaints`; GET `/api/paints/{id}` → `GetPaintDetailHandler` → `CatalogColors`
 
 #### 2. **Color Matching (Camera)**
 - User points phone at paint pot or color swatch
@@ -151,7 +151,7 @@ Details: [docs/database/migration-strategy.md](../database/migration-strategy.md
 - Returns top 10 closest matches with confidence scores
 - **Optional white-reference calibration**: point at white paper first to correct the camera's white balance and exposure (on the device, no new service)
 - **Scan pot mode**: with the pot in hand, scan its barcode or code instead and get the paint's exact catalog color and equivalents — see colorly-web/docs/camera-color-extraction.md
-- **Tech:** POST `/api/paints/match-color` → `MatchColorQueryHandler` → `sp_FindEquivalentPaints`
+- **Tech:** POST `/api/paints/match-color` → `MatchColorHandler` → `CatalogColors`
 - Full flow: [workflows/camera-color-match.md](../workflows/camera-color-match.md)
 
 #### 3. **Recipe Creation & Management**

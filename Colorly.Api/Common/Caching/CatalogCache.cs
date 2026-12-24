@@ -24,8 +24,10 @@ public interface ICatalogCache
     /// The cached value for the key, or what <paramref name="load"/> returns. A loaded value that
     /// <paramref name="shouldCache"/> rejects is returned but not kept, so keys that lead nowhere (an empty page for a
     /// made-up category) cannot fill the cache.
+    /// A load always runs to its end, even when the caller has given up: otherwise a slow first read is thrown away each time
+    /// the app stops waiting, and "try again" starts from nothing. The database's command timeout still limits it.
     /// </summary>
-    ValueTask<T> GetOrCreateAsync<T>(string key, Func<CancellationToken, ValueTask<T>> load, Func<T, bool> shouldCache, CancellationToken ct);
+    ValueTask<T> GetOrCreateAsync<T>(string key, Func<CancellationToken, ValueTask<T>> load, Func<T, bool> shouldCache);
 
     /// <summary>Drops every cached catalog read; called after the catalog is edited.</summary>
     ValueTask InvalidateAsync(CancellationToken ct);
@@ -40,7 +42,7 @@ internal sealed class HybridCatalogCache(HybridCache cache, IOptions<CatalogCach
     private sealed class NotCached : Exception;
 
     public async ValueTask<T> GetOrCreateAsync<T>(
-        string key, Func<CancellationToken, ValueTask<T>> load, Func<T, bool> shouldCache, CancellationToken ct)
+        string key, Func<CancellationToken, ValueTask<T>> load, Func<T, bool> shouldCache)
     {
         var ttl = TimeSpan.FromSeconds(options.Value.CatalogTtlSeconds);
         var entry = new HybridCacheEntryOptions { Expiration = ttl, LocalCacheExpiration = ttl };
@@ -49,11 +51,11 @@ internal sealed class HybridCatalogCache(HybridCache cache, IOptions<CatalogCach
         var wasRejected = false;
         try
         {
-            return await cache.GetOrCreateAsync(key, async innerCt =>
+            return await cache.GetOrCreateAsync(key, async _ =>
             {
                 try
                 {
-                    var value = await load(innerCt);
+                    var value = await load(CancellationToken.None);
                     if (shouldCache(value))
                         return value;
 
@@ -66,17 +68,17 @@ internal sealed class HybridCatalogCache(HybridCache cache, IOptions<CatalogCach
                     loadFailed = e;
                     throw;
                 }
-            }, entry, Tags, cancellationToken: ct);
+            }, entry, Tags, cancellationToken: CancellationToken.None);
         }
         catch (NotCached) when (wasRejected)
         {
             return rejected!;
         }
-        catch (Exception e) when (loadFailed is null && !ct.IsCancellationRequested)
+        catch (Exception e) when (loadFailed is null)
         {
             // The cache itself failed (say Redis is down), not the database: read the database directly.
             log.LogWarning(e, "The catalog cache failed for {Key}; reading the database instead", key);
-            return await load(ct);
+            return await load(CancellationToken.None);
         }
     }
 
@@ -96,7 +98,7 @@ public static class CatalogCacheSetup
     {
         services.Configure<CatalogCacheOptions>(configuration.GetSection(CatalogCacheOptions.Section));
         // In memory per instance. HybridCache also uses an IDistributedCache (Redis) if one is registered.
-        services.AddHybridCache();
+        services.AddHybridCache(options => options.MaximumPayloadBytes = 16 * 1024 * 1024); // the catalog's colors are one entry
         services.AddSingleton<ICatalogCache, HybridCatalogCache>();
         return services;
     }

@@ -1,5 +1,6 @@
 using System.Data;
 using System.Security.Claims;
+using Colorly.Api.Common.Colors;
 using Colorly.Api.Common.Contracts;
 using Colorly.Api.Common.Cqrs;
 using Colorly.Api.Common.Endpoints;
@@ -30,7 +31,7 @@ public static class GetPaintHarmoniesHandler
 {
     private const int MatchesPerColor = 3;
 
-    public static async Task<Result<IReadOnlyList<HarmonyDto>>> Handle(GetPaintHarmoniesQuery query, IDbConnection db, CancellationToken ct)
+    public static async Task<Result<IReadOnlyList<HarmonyDto>>> Handle(GetPaintHarmoniesQuery query, IDbConnection db, CatalogColors colors, CancellationToken ct)
     {
         var paint = await db.QuerySingleOrDefaultAsync<PaintDto>(new CommandDefinition(
             "sp_GetPaintById", new { PaintId = query.Id }, commandType: CommandType.StoredProcedure, cancellationToken: ct));
@@ -39,17 +40,11 @@ public static class GetPaintHarmoniesHandler
         if (paint is not { RgbR: { } r, RgbG: { } g, RgbB: { } b })
             return Result<IReadOnlyList<HarmonyDto>>.Success([]); // a varnish or a medium has no color
 
-        List<HarmonyDto> harmonies = [];
-        foreach (var (kind, target) in ColorHarmony.For(ColorMath.ToLab(r, g, b)))
-        {
-            var matches = await db.QueryAsync<PaintMatchDto>(new CommandDefinition(
-                "sp_FindPaintsNearLab",
-                new { target.L, target.A, target.B, ExcludePaintId = paint.Id, query.UserId, query.OwnedOnly, Take = MatchesPerColor },
-                commandType: CommandType.StoredProcedure, cancellationToken: ct));
-            harmonies.Add(new(kind, ColorMath.ToHex(target), [.. matches]));
-        }
-
-        return Result<IReadOnlyList<HarmonyDto>>.Success(harmonies);
+        var harmonies = ColorHarmony.For(ColorMath.ToLab(r, g, b));
+        var matches = await colors.NearestAsync([.. harmonies.Select(harmony => harmony.Target)], MatchesPerColor, ct,
+            query.UserId, query.OwnedOnly, other => other.Id != paint.Id);
+        return Result<IReadOnlyList<HarmonyDto>>.Success(
+            [.. harmonies.Zip(matches, (harmony, found) => new HarmonyDto(harmony.Kind, ColorMath.ToHex(harmony.Target), found))]);
     }
 }
 
@@ -57,7 +52,7 @@ public sealed class GetPaintHarmoniesEndpoint : IEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapGet("/paints/{id:int}/harmonies", async Task<IResult> (
-                int id, ClaimsPrincipal user, IValidator<GetPaintHarmoniesQuery> validator, IDbConnection db, CancellationToken ct, bool owned = false) =>
+                int id, ClaimsPrincipal user, IValidator<GetPaintHarmoniesQuery> validator, IDbConnection db, CatalogColors colors, CancellationToken ct, bool owned = false) =>
             {
                 var userId = user.UserIdOrNull();
                 if (owned && userId is null)
@@ -65,7 +60,7 @@ public sealed class GetPaintHarmoniesEndpoint : IEndpoint
 
                 var query = new GetPaintHarmoniesQuery(id, owned, userId);
                 return await validator.ProblemIfInvalidAsync(query, ct)
-                    ?? (await GetPaintHarmoniesHandler.Handle(query, db, ct)).ToHttpResult();
+                    ?? (await GetPaintHarmoniesHandler.Handle(query, db, colors, ct)).ToHttpResult();
             })
             .RequireRateLimiting(RateLimitSetup.MatchColor)
             .WithName("GetPaintHarmonies")

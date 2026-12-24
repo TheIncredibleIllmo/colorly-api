@@ -1,6 +1,6 @@
 namespace Colorly.Api.Common.Contracts;
 
-/// <summary>A paint ranked against a color, as sp_FindEquivalentPaints returns it.</summary>
+/// <summary>A paint ranked against a color, as CatalogColors finds it.</summary>
 public sealed record PaintMatchDto
 {
     public required int PaintId { get; init; }

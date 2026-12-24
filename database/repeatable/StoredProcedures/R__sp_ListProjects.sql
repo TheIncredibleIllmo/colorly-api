@@ -4,14 +4,18 @@ CREATE OR ALTER PROCEDURE [dbo].[sp_ListProjects] @UserId NVARCHAR(450), @Skip I
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT pr.[Id], pr.[Name], pr.[Notes], pr.[CreatedAt], pr.[UpdatedAt], x.[StepCount], x.[DoneCount], x.[HexCodes]
+    SELECT pr.[Id], pr.[Name], pr.[Notes], pr.[CreatedAt], pr.[UpdatedAt], x.[StepCount], x.[DoneCount], c.[HexCodes]
     FROM [dbo].[vw_ActiveProjects] pr
     CROSS APPLY (
-        SELECT COUNT(*) AS [StepCount], COUNT(CASE WHEN s.[IsDone] = 1 THEN 1 END) AS [DoneCount],
-               STRING_AGG(p.[HexCode], ',') WITHIN GROUP (ORDER BY s.[Order]) AS [HexCodes]
+        SELECT COUNT(*) AS [StepCount], COUNT(CASE WHEN s.[IsDone] = 1 THEN 1 END) AS [DoneCount]
         FROM [dbo].[ProjectSteps] s
-        LEFT JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = s.[PaintId]
         WHERE s.[ProjectId] = pr.[Id]) x
+    CROSS APPLY (
+        SELECT STRING_AGG(CAST(p.[HexCode] AS NVARCHAR(MAX)), ',') WITHIN GROUP (ORDER BY s.[Order], sp.[Order]) AS [HexCodes]
+        FROM [dbo].[ProjectSteps] s
+        JOIN [dbo].[ProjectStepPaints] sp ON sp.[StepId] = s.[Id]
+        JOIN [dbo].[vw_ActivePaints] p ON p.[Id] = sp.[PaintId]
+        WHERE s.[ProjectId] = pr.[Id]) c
     WHERE pr.[UserId] = @UserId
     ORDER BY pr.[CreatedAt] DESC, pr.[Id] DESC
     OFFSET @Skip ROWS FETCH NEXT @Take ROWS ONLY;

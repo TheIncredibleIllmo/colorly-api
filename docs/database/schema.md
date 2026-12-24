@@ -180,7 +180,7 @@ CREATE TABLE [dbo].[Users] (
 
 -- Paints Table
 CREATE TABLE [dbo].[Paints] (
-    [Id] INT IDENTITY(1,1) PRIMARY KEY NONCLUSTERED,  -- the table's one clustered index is idx_lab_space, below
+    [Id] INT IDENTITY(1,1) PRIMARY KEY NONCLUSTERED,  -- the table is kept in this order by cx_paint_id, below (V19)
     [BrandId] INT NOT NULL,
     [BrandCode] NVARCHAR(32) NULL,       -- the manufacturer's own product code printed on the pot (e.g. a Vallejo-style '70.951'); shown in the UI
     [BrandCodeNormalized] AS CAST(UPPER(REPLACE(REPLACE(REPLACE([BrandCode], ' ', ''), '.', ''), '-', '')) AS NVARCHAR(32)) PERSISTED,  -- what lookups match on
@@ -207,8 +207,7 @@ CREATE TABLE [dbo].[Paints] (
     CONSTRAINT [FK_PaintCreatedBy] FOREIGN KEY ([CreatedBy]) REFERENCES [Users]([Id]),
     CONSTRAINT [FK_PaintUpdatedBy] FOREIGN KEY ([UpdatedBy]) REFERENCES [Users]([Id]),
     INDEX [idx_brand_code] ([BrandCodeNormalized], [BrandId]),
-    INDEX [idx_brand_name] ([BrandId], [Name]),
-    INDEX [idx_rgb] ([RgbR], [RgbG], [RgbB])
+    INDEX [idx_brand_name] ([BrandId], [Name])
     -- No FULLTEXT INDEX: typo-tolerant text search is Meilisearch's job (docs/architecture/search-strategy.md),
     -- and the plain LIKE in fn_FilteredPaints is the fallback when it is off, down or finds nothing.
 );
@@ -218,7 +217,7 @@ CREATE TABLE [dbo].[PaintEquivalencies] (
     [Id] INT PRIMARY KEY IDENTITY(1,1),
     [SourcePaintId] INT NOT NULL,
     [EquivalentPaintId] INT NOT NULL,
-    [DeltaE] DECIMAL(5,2) NOT NULL,         -- CIEDE2000 (ΔE2000), computed by dbo.fn_DeltaE2000 — see "Color difference" below
+    [DeltaE] DECIMAL(5,2) NOT NULL,         -- CIEDE2000 (ΔE2000), never filled today — see "Color difference" below
     [ConversionNotes] NVARCHAR(512) NULL,
     [CreatedAt] DATETIME DEFAULT GETUTCDATE(),
     CONSTRAINT [UK_SourceEquivalent] UNIQUE ([SourcePaintId], [EquivalentPaintId]),
@@ -296,9 +295,24 @@ CREATE TABLE [dbo].[UserPaintInventory] (
 -- Barcodes are not here: a barcode identifies a bottle, see PaintPackages and "Paint packages" below.
 CREATE UNIQUE INDEX [ux_paint_brand_code] ON [dbo].[Paints] ([BrandId], [BrandCodeNormalized]) WHERE [BrandCode] IS NOT NULL;
 
--- Spatial-locality index for ΔE nearest-neighbor lookups — see docs/observability/database-telemetry.md
-CREATE CLUSTERED INDEX [idx_lab_space]
-ON [dbo].[Paints] ([LabL], [LabA], [LabB]);
+-- The table in order of its id (V19); see "Indexes" below.
+CREATE UNIQUE CLUSTERED INDEX [cx_paint_id] ON [dbo].[Paints] ([Id]);
+
+-- Explore's brand and category pages read this index alone.
+CREATE INDEX [idx_brand_category] ON [dbo].[Paints] ([BrandId], [Category])
+    INCLUDE ([IsDeleted], [Position], [BrandCodeNormalized], [Name], [HexCode]);
+
+-- "This paint's bottles" (V19).
+CREATE INDEX [idx_package_paint] ON [dbo].[PaintPackages] ([PaintId]) INCLUDE ([Barcode]);
+
+-- Barcodes a paint was or is also sold with (V17) — see "Paint packages" below.
+CREATE TABLE [dbo].[PaintOtherBarcodes] (
+    [Barcode] NVARCHAR(14) NOT NULL PRIMARY KEY,
+    [PaintId] INT NOT NULL,              -- indexed
+    [VolumeMl] DECIMAL(6,1) NULL,
+    [ImportId] INT NULL,                 -- the import that added it, so undoing that import removes it
+    [AddedAt] DATETIME2 NOT NULL
+);
 
 -- Least-privilege role for the app's own Managed Identity connection — EXECUTE only,
 -- no table grants; see docs/infrastructure/terraform-strategy.md for how the App
@@ -389,10 +403,10 @@ A brand sells its paints in ranges: Vallejo has Model Color, Game Color, Xpress 
 Varnishes, mediums and thinners are clear: the brand's chart shows no swatch for them. `V10__colorless_paints_and_spanish_names.sql` makes the color columns (`RgbR/G/B`, `LabL/A/B`, `HexCode`) nullable, instead of storing a made-up color that would make a varnish look like a match for white. A paint with no color has all of them `NULL`, and:
 
 - it has no `ColorFamily` (the computed column returns `NULL`, so it is in no family filter and sorts last in a sort by color);
-- it never appears in a color match or as an equivalent (`sp_FindEquivalentPaints` skips it, and a `NULL` color finds nothing), and its detail has an empty `topEquivalencies`;
+- it never appears in a color match or as an equivalent (`sp_ListPaintColors` leaves it out), and its detail has an empty `topEquivalencies`;
 - everything else works as for any paint: code, barcode and bottles, lookups, favorites, Existences, recipes.
 
-The catalog import takes it from an empty `hex` and empty RGB cells; the Admin API from leaving the color out. SQL Server will not change a column an index or computed column uses, so `V10` drops `idx_lab_space`, `idx_rgb` and `ColorFamily`, changes the columns, and creates them again.
+The catalog import takes it from an empty `hex` and empty RGB cells; the Admin API from leaving the color out. SQL Server will not change a column an index or computed column uses, so `V10` drops `idx_lab_space`, `idx_rgb` and `ColorFamily`, changes the columns, and creates them again (`V19` later removed the two indexes for good).
 
 ## Color family: a computed guide for the Explore filter
 
@@ -427,29 +441,43 @@ JOIN [dbo].[fn_FilteredPaints](@BrandId, NULL, @Category, @Q, @Finish, @ColorFam
 ```
 
 - **It reads `Paints` and `Brands`, not the views.** Flyway creates functions before views (`fn_` sorts before `vw_`), and a function, unlike a procedure, cannot reference an object that does not exist yet. The two soft-delete rules (`IsDeleted = 0`) are repeated in it.
-- **`@Q` matching.** `LIKE '%q%'` over the name and the brand code, plus the normalized code (`BrandCodeNormalized`: upper case, no spaces, dots or dashes), so `70.951`, `70951` and `70 951` all find Vallejo's 70.951. `\`, `%`, `_` and `[` in the text are escaped, so they match themselves. It is a scan inside what the other filters leave, which is fast at a few thousand paints (10 ms warm at 3,000; 80 ms at 30,000); no typo tolerance.
+- **`@Q` matching.** `LIKE '%q%'` over the name and the brand code, plus the normalized code (`BrandCodeNormalized`: upper case, no spaces, dots or dashes), so `70.951`, `70951` and `70 951` all find Vallejo's 70.951. `\`, `%`, `_` and `[` in the text are escaped, so they match themselves. It is a scan inside what the other filters leave, which is fast at a few thousand paints (10 ms warm at 3,000 on a laptop, about 350 ms on the smallest Azure database); no typo tolerance.
 - **Typo-tolerant search comes in as a list of ids, not through `@Q`.** The three list procedures (`sp_ListPaints`, `sp_ListFavoritePaints`, `sp_ListInventory`) also take `@UseMatches BIT = 0` and `@Matches dbo.PaintMatchTableType READONLY` (`PaintId`, `Rank`; created by `V11`). The API asks Meilisearch which paints match the typed words and passes the answer: with `@UseMatches = 1` only those paints are listed and, with the default sort (`@Sort = 0`), the best match comes first; every other filter, the sort, the paging and the total are the same as ever, and the API leaves `@Q` NULL. When the engine is off, down or finds nothing, `@UseMatches` stays 0 and `@Q` is the plain `LIKE` above. A TVP left out of a call is an empty table, so callers that never search do not change.
 - **`sp_ListPaintSearchDocuments @PaintIds`** returns what the search index holds for each active paint (brand, names, codes, the codes printed on its bottles). `@PaintIds` is a comma-separated list, NULL for every paint; a removed paint, or one of a removed brand, is not returned, which is how the index learns to drop it.
-- **No `OPTION (RECOMPILE)`, and why.** The optional-filter pattern (`@X IS NULL OR col = @X`) is the case the hint is usually added for, so it was tried first, and then measured (SQL Server in a Docker container on a laptop, warm calls, milliseconds per call, 3,000 paints, which is more than the catalog's first few thousand):
+- **Three small steps, not one query.** `sp_ListPaints` first finds and counts the paints with only what the order needs (`#Found`), then puts one page in order (`#Page`), then reads the details of that page. Favorites and Existences do the same. As one query it looked up a barcode for every paint in the catalog and counted everything a second time.
 
-| `sp_ListPaints`, 20 rows | no filter | brand + category | brand only | text `q` | color + finish, sorted by color |
+| `sp_ListPaints`, 21 rows, on dev (Basic, 2,114 paints), warm | default | newest | by barcode | color, reversed | text |
 |---|---|---|---|---|---|
-| with `RECOMPILE`, joined back to `Paints` (first version) | 26 | 15 | 17 | 26 | 22 |
-| no hint, same query | 21 | 5 | 8 | 11 | 10 |
-| **no hint, rows read once (what is built)** | **18** | **3** | **6** | **10** | **8** |
+| One query (until 2026-12-23) | 10.8 s | 11.1 s | 11.3 s | 11.4 s | 0.9 s |
+| **Three steps (what is built)** | **0.5 s** | **0.5 s** | **0.6 s** | **0.7 s** | **0.35 s** |
 
-  The hint compiled a plan on every call, about 10 ms here, for a plan that was no better; and which filter shape ran first after a plan-cache clear made no difference at this size. The Existences and Favorites lists (a user with 300 owned and 100 favorite paints) went from 17 to 25 ms down to 5 to 10 ms the same way. A compile per call also fills the plan cache and gives Query Store a new plan each time. Dynamic SQL (compile only the filters in use) was tried too and rejected: `sp_executesql` runs outside the procedure's ownership chain, so it needs `SELECT` on the tables, which the app login deliberately does not have.
-- **When to revisit.** At **30,000** paints (ten times the expected catalog) the picture changes: the unfiltered default list took 117 ms without the hint and 47 ms with it, and a few shapes depend on which plan was compiled first. If the catalog ever grows near that, put `OPTION (RECOMPILE)` back on `sp_ListPaints` only (the lists that start from one user's rows were fine either way), or give the unfiltered browse its own simpler statement. The first page of the unfiltered list is also the one the server cache holds.
+- **Laptop timings hid it.** The old query took 18 ms in Docker on a Mac. The smallest Azure database gives a query a small slice of a processor, so a plan that does a lot of work looks fine locally and takes seconds there. Two checks now look at the work itself: `CatalogCostTests` counts the pages each read touches in a catalog of 3,000 paints, and the deploy times the real routes ([ci-cd-strategy.md](../devops/ci-cd-strategy.md)). **Measure a new list on dev, not on a laptop.**
+- **No `OPTION (RECOMPILE)`.** Tried again on dev: it added 100 to 300 ms to most calls for plans that were no better. Dynamic SQL was rejected too: `sp_executesql` runs outside the procedure's ownership chain, so it needs `SELECT` on the tables, which the app login deliberately does not have.
 - **`@Sort`** is 0 default, 1 name, 2 brand code, 3 color; `sp_ListPaints` also takes 4 newest, 5 barcode (the first bottle's, `Barcode` column of the list) and 6 brand, and `@Reverse BIT = 0`, which turns the chosen order round (every key ascending becomes descending, ties still end on the paint id). Default is each list's own order: the catalog by brand, `Position`, code and name; Existences newest added first; favorites newest saved first. Color order is rainbow (red, orange, yellow, green, blue, purple, pink, brown, white, grey, black), light to dark inside each family.
 - **Marks on the catalog list.** `sp_ListPaints` takes an optional `@UserId`: it then returns `IsFavorite` and `InExistences` for each paint, and `@Owned` and `@Favorite` (1 only those, 0 only the others) filter on them. The cached anonymous page is read with `@UserId = NULL` and marked afterwards by `sp_GetPaintFlags`, which takes the page's ids as a comma-separated list (`STRING_SPLIT`) and returns the marks of the user's rows only. See [caching-strategy.md](../architecture/caching-strategy.md).
 - **Existences also takes `@Favorite`, favorites also take `@Owned`**, so "the favorites I do not own yet" is a filter, not a second screen.
 - **The two Explore levels above the list** are `sp_ListExploreBrands` (every active brand with `PaintCount` and `CategoryCount`, a `LEFT JOIN` so a brand without paints is listed with 0) and `sp_ListExploreCategories` (the brand, then its categories with a count and up to five preview colors, from a `ROW_NUMBER` over the brand's own order and `STRING_AGG`; no brand row means the brand does not exist). Both cost about 2 ms at 3,000 paints and are not in the server cache. Paints without a category are in the brand's count and in the full list, not in a category tile.
 
+## Indexes
+
+Reviewed on 2026-12-23 with the usage counts of the dev database (`sys.dm_db_index_usage_stats`, the missing-index views and Query Store). `V19` has the result.
+
+| Finding | Change |
+|---|---|
+| `Paints` was stored in order of color. Every read by id took two steps, and every other index carried a copy of the color | Clustered on `Id` (`cx_paint_id`) |
+| Finding one paint's bottles read every bottle in the catalog | New `idx_package_paint (PaintId) INCLUDE (Barcode)` |
+| Explore's brand and category pages went back to the table for each paint | `idx_brand_category` now includes what they show |
+| `idx_rgb` was never used | Removed |
+
+**Left without an index on purpose:** the `PaintId` foreign keys of favorites, Existences, recipe ingredients, the shopping list and project steps. Each of those tables is read by its owner first, which its key covers. Only undoing an import looks for a paint across everyone's rows, which is rare and may take a second.
+
+A page (`OFFSET` / `FETCH`) makes the answer small, not the search: the paints still have to be found, counted and put in order. That part is kept narrow, and only the rows of the page read their details.
+
 ## Top paint equivalencies: a view, capped at 3
 
-The paint detail view (screen 1's `Sidebar`/`Dialog` in [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md#1-explore--localeexplore-public)) shows a paint's closest matches in *other* brands — "similar in other brands," not the full `PaintEquivalencies` table for that paint, which can have many rows. Capped at the **top 3 by confidence** (lowest `DeltaE`), with the equivalent paint's name and brand — exactly what the UI needs, computed once as a view rather than reimplemented per caller. (The paint detail route itself asks `sp_FindEquivalentPaints` live for the closest **5** in other brands, so it also works for a paint this view has not ranked yet.):
+The paint detail view (screen 1's `Sidebar`/`Dialog` in [mvp-mockup-spec.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/mvp-mockup-spec.md#1-explore--localeexplore-public)) shows a paint's closest matches in *other* brands — "similar in other brands," not the full `PaintEquivalencies` table for that paint, which can have many rows. Capped at the **top 3 by confidence** (lowest `DeltaE`), with the equivalent paint's name and brand — exactly what the UI needs, computed once as a view rather than reimplemented per caller. (The paint detail route itself works out the closest **5** in other brands when asked.):
 
-> **Superseded:** equivalents are now worked out when asked for, with `sp_FindEquivalentPaints`, not stored. The `PaintEquivalencies` table, this view and `sp_GetTopEquivalencies` still exist but nothing fills them.
+> **Superseded:** equivalents are now worked out when asked for, in the API (`CatalogColors`), not stored. The `PaintEquivalencies` table, this view and `sp_GetTopEquivalencies` still exist but nothing fills them.
 
 ```sql
 -- database/repeatable/Views/R__vw_TopPaintEquivalencies.sql
@@ -484,56 +512,13 @@ BEGIN
 END
 ```
 
-Confidence is `100 - ΔE × 10`, and `sp_FindEquivalentPaints` stops it at 0.
+Confidence is `100 - ΔE × 10`, never below 0.
 
 ## Color difference: ΔE2000
 
-Every color comparison in Colorly — camera matches and brand equivalents, both through `sp_FindEquivalentPaints`, — uses **CIEDE2000**, one function for both, so a "94% match" means the same thing everywhere. ΔE2000 replaced the earlier ΔE76 (straight-line Lab distance), which ranks blues, near-greys and saturated colors less like the eye does (see [camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md#how-closest-is-measured-δe2000)).
+Every color comparison in Colorly — camera matches, brand equivalents, harmonies and recipe conversion — uses **CIEDE2000**, one function for all (`ColorMath.DeltaE2000` in `Colorly.Core`), so a "94% match" means the same thing everywhere. ΔE2000 replaced the earlier ΔE76 (straight-line Lab distance), which ranks blues, near-greys and saturated colors less like the eye does (see [camera-color-extraction.md](https://github.com/TheIncredibleIllmo/colorly-web/blob/main/docs/camera-color-extraction.md#how-closest-is-measured-δe2000)).
 
-```sql
--- database/repeatable/Functions/R__fn_DeltaE2000.sql — CIEDE2000 (Sharma, Wu & Dalal 2005), kL = kC = kH = 1
-CREATE OR ALTER FUNCTION [dbo].[fn_DeltaE2000]
-    (@L1 FLOAT, @a1 FLOAT, @b1 FLOAT, @L2 FLOAT, @a2 FLOAT, @b2 FLOAT)
-RETURNS FLOAT
-WITH SCHEMABINDING
-AS
-BEGIN
-    DECLARE @p25 FLOAT = POWER(CAST(25 AS FLOAT), 7);
-    DECLARE @Cbar FLOAT = (SQRT(@a1 * @a1 + @b1 * @b1) + SQRT(@a2 * @a2 + @b2 * @b2)) / 2;
-    DECLARE @G FLOAT = 0.5 * (1 - SQRT(POWER(@Cbar, 7) / (POWER(@Cbar, 7) + @p25)));
-    DECLARE @a1p FLOAT = (1 + @G) * @a1, @a2p FLOAT = (1 + @G) * @a2;
-    DECLARE @C1p FLOAT = SQRT(@a1p * @a1p + @b1 * @b1), @C2p FLOAT = SQRT(@a2p * @a2p + @b2 * @b2);
-    DECLARE @h1p FLOAT = CASE WHEN @a1p = 0 AND @b1 = 0 THEN 0 ELSE DEGREES(ATN2(@b1, @a1p)) END;
-    DECLARE @h2p FLOAT = CASE WHEN @a2p = 0 AND @b2 = 0 THEN 0 ELSE DEGREES(ATN2(@b2, @a2p)) END;
-    IF @h1p < 0 SET @h1p += 360;
-    IF @h2p < 0 SET @h2p += 360;
-
-    DECLARE @dLp FLOAT = @L2 - @L1, @dCp FLOAT = @C2p - @C1p, @dhDeg FLOAT = 0;
-    IF @C1p * @C2p <> 0
-        SET @dhDeg = CASE WHEN ABS(@h2p - @h1p) <= 180 THEN @h2p - @h1p
-                        WHEN @h2p - @h1p > 180 THEN @h2p - @h1p - 360
-                        ELSE @h2p - @h1p + 360 END;
-    DECLARE @dHp FLOAT = 2 * SQRT(@C1p * @C2p) * SIN(RADIANS(@dhDeg / 2));
-
-    DECLARE @Lbp FLOAT = (@L1 + @L2) / 2, @Cbp FLOAT = (@C1p + @C2p) / 2, @hbp FLOAT;
-    SET @hbp = CASE WHEN @C1p * @C2p = 0 THEN @h1p + @h2p
-                    WHEN ABS(@h1p - @h2p) <= 180 THEN (@h1p + @h2p) / 2
-                    WHEN @h1p + @h2p < 360 THEN (@h1p + @h2p + 360) / 2
-                    ELSE (@h1p + @h2p - 360) / 2 END;
-
-    DECLARE @T FLOAT = 1 - 0.17 * COS(RADIANS(@hbp - 30)) + 0.24 * COS(RADIANS(2 * @hbp))
-                         + 0.32 * COS(RADIANS(3 * @hbp + 6)) - 0.20 * COS(RADIANS(4 * @hbp - 63));
-    DECLARE @dTheta FLOAT = 30 * EXP(-POWER((@hbp - 275) / 25, 2));
-    DECLARE @RC FLOAT = 2 * SQRT(POWER(@Cbp, 7) / (POWER(@Cbp, 7) + @p25));
-    DECLARE @SL FLOAT = 1 + (0.015 * POWER(@Lbp - 50, 2)) / SQRT(20 + POWER(@Lbp - 50, 2));
-    DECLARE @SC FLOAT = 1 + 0.045 * @Cbp;
-    DECLARE @SH FLOAT = 1 + 0.015 * @Cbp * @T;
-    DECLARE @RT FLOAT = -SIN(RADIANS(2 * @dTheta)) * @RC;
-
-    RETURN SQRT(POWER(@dLp / @SL, 2) + POWER(@dCp / @SC, 2) + POWER(@dHp / @SH, 2)
-                + @RT * (@dCp / @SC) * (@dHp / @SH));
-END
-```
+**It runs in the API, not in SQL.** `Common/Colors/CatalogColors.cs` keeps the color of every paint in the catalog cache (`sp_ListPaintColors`, one small read) and compares there. In SQL the same work read about 8,000 pages for each color and took 400 ms to 1.4 s on dev's database; one paint's harmonies need five. `V17` removed `sp_FindEquivalentPaints`, `sp_FindPaintsNearLab` and `fn_DeltaE2000`. The database still turns RGB into LAB when a paint is stored:
 
 ```sql
 -- database/repeatable/Functions/R__fn_RGBtoLAB.sql — sRGB (0-255) to CIELAB, D65 white point
@@ -566,42 +551,10 @@ RETURN
     FROM f;
 ```
 
-```sql
--- database/repeatable/StoredProcedures/R__sp_FindEquivalentPaints.sql — camera color match
-CREATE OR ALTER PROCEDURE [dbo].[sp_FindEquivalentPaints]
-    @RgbR INT, @RgbG INT, @RgbB INT,
-    @TargetBrandId INT = NULL,         -- recipe conversion: only paints of this brand
-    @ExcludeBrandId INT = NULL,        -- paint detail: the paint's own brand
-    @Take INT = 10
-AS
-BEGIN
-    SET NOCOUNT ON;
-    DECLARE @L FLOAT, @A FLOAT, @B FLOAT;
-    SELECT @L = [L], @A = [A], @B = [B] FROM [dbo].[fn_RGBtoLAB](@RgbR, @RgbG, @RgbB);  -- inline table-valued function, sRGB D65
-
-    SELECT TOP (@Take) m.[PaintId], m.[Brand], m.[Name], m.[HexCode], m.[IsDiscontinued], m.[DeltaE],
-           CAST(CASE WHEN m.[DeltaE] >= 10 THEN 0 ELSE ROUND(100 - (m.[DeltaE] * 10.0), 0) END AS INT) AS [Confidence],
-           CASE WHEN m.[DeltaE] <= 1 THEN 'Imperceptible'                         -- enum keys, never display text
-                WHEN m.[DeltaE] <= 2 THEN 'ExcellentMatch'                        -- (see localization-strategy.md)
-                WHEN m.[DeltaE] <= 5 THEN 'GoodMatch'
-                ELSE 'PoorMatch' END AS [MatchQuality]
-    FROM (
-        SELECT p.[Id] AS [PaintId], b.[Name] AS [Brand], p.[Name], p.[HexCode], p.[IsDiscontinued],
-               [dbo].[fn_DeltaE2000](@L, @A, @B, p.[LabL], p.[LabA], p.[LabB]) AS [DeltaE]
-        FROM [dbo].[vw_ActivePaints] p
-        JOIN [dbo].[vw_ActiveBrands] b ON b.[Id] = p.[BrandId]
-        WHERE p.[LabL] IS NOT NULL AND @RgbR IS NOT NULL          -- a paint with no color is never a match
-          AND (@TargetBrandId IS NULL OR p.[BrandId] = @TargetBrandId)
-          AND (@ExcludeBrandId IS NULL OR p.[BrandId] <> @ExcludeBrandId)
-    ) m
-    ORDER BY m.[DeltaE], m.[PaintId];
-END
-```
-
-- **Cost**: ΔE2000 is computed for every active paint on each call, about 21 ms for 2,000 paints on a laptop, well within the < 200 ms target. Caching ([caching-strategy.md](../architecture/caching-strategy.md)) is not built and not needed yet.
+- **Match quality** (enum keys, never display text): `Imperceptible` up to 1, `ExcellentMatch` up to 2, `GoodMatch` up to 5, else `PoorMatch`. Equal distances are ordered by paint id.
 - **Thresholds**: about 1 = barely noticeable, 2 = very close, 5 = a visible but acceptable substitute. There is no cut-off: the closest paints are always returned, and `MatchQuality` is `PoorMatch` above 5 so the app can say there is no close match. Re-check the buckets against real captures in the setup spike.
 - **Equivalents**: worked out when asked for, so a formula change needs no recalculation of stored data.
-- **Tests**: `fn_DeltaE2000` is checked in `Colorly.Api.IntegrationTests` against the 34 published reference pairs from Sharma et al. (2005), to 4 decimal places ([testing-strategy.md](../testing/testing-strategy.md)).
+- **Tests**: `ColorMathTests` checks all 34 published reference pairs from Sharma et al. (2005) to 4 decimal places.
 
 ## Recipe visibility: owner only
 
@@ -775,6 +728,8 @@ A **paint** is a color in a brand's range (Vallejo Model Color 70.951 White). A 
 | `Barcode` | Normalized EAN-13/EAN-8, unique across all bottles (`ux_package_barcode`): one barcode is one bottle |
 | `BarcodeDerived` | `1` when the catalog import worked the barcode out from the brand's code instead of reading it from a bottle (see below) |
 
+**A bottle can have had several barcodes.** Brands give a pot a new barcode when they repackage it or move production, while the code on it stays: Citadel's 21-18 has been sold as `5011921187126` and as `5011921196302`. `PaintPackages` holds one barcode for each bottle, and `PaintOtherBarcodes` (V17) every other real one. A scan finds the paint by any of them; a barcode belongs to one paint in the whole catalog, whichever table it is in. A second real barcode from an import or an Admin is **added**, never swapped in for the first, and derived barcodes never go in this table.
+
 **Why not a size on `Paints`, or only on the barcode.** A size column on `Paints` can't hold two sizes of one paint. A size that lives only next to a barcode can't be recorded for a bottle whose barcode isn't known. So the size, the printed code and the barcode live on the bottle.
 
 **Reading.** `sp_FindPaintByBarcode` returns the paint and the matched bottle (`MatchedVolumeMl`, `MatchedPackageCode`). `sp_FindPaintsByBrandCode` matches the paint's `BrandCode` *or* a bottle's `PackageCode`, so a photo or a typed `73.602` finds the 70.602 primer and says it is the 60 ml bottle. `sp_ListPaintPackages` lists a paint's bottles for the detail view and the Admin form. The lists (Explore, Favorites, Existences) carry no bottles.
@@ -784,7 +739,7 @@ A **paint** is a color in a brand's range (Vallejo Model Color 70.951 White). A 
 - Admin create and edit (`sp_CreatePaint`, `sp_UpdatePaint`) take the whole set as a `dbo.PaintPackageTableType` table-valued parameter; an edit **replaces** the paint's bottles. An Admin saving a barcode counts as confirming it, so it is no longer "derived".
 - The catalog import (`sp_UpsertPaint`) handles **one bottle per CSV line** and never touches the paint's other bottles. It updates the bottle with that barcode, else with that size, else the one of unknown size, and adds one when none fits. A blank cell never erases a stored value.
 
-**Derived barcodes (Vallejo).** Vallejo's EAN-13 follows its product code: `8429551` + the five digits of the code without the dot + the check digit (`70.951` becomes `8429551709514`). When a Vallejo line has no barcode, the import computes it (`Colorly.Core/VallejoBarcodes.cs`) from the line's `packageCode`, else its `brandCode`, and stores it with `BarcodeDerived = 1`. The formula is confirmed on the standard 17/18 ml Model Color, Model Air, Game Color, Xpress Color, Game Air and Surface Primer ranges; for 60 and 250 ml bottles it is a guess until a bottle has been scanned. Therefore a derived barcode only **fills** a bottle that has none, never replaces a real one, is dropped when another paint already has it, and is replaced by a real barcode from a later file. Monument's `MPA-001` to `MPA-075` are derived the same way (`Colorly.Core/MonumentBarcodes.cs`); its other ranges have no rule. AK's 3rd Generation codes are derived in blocks (`Colorly.Core/AkBarcodes.cs`), and so are Green Stuff World's 1656 to 2639 and 2985 to 4148 (`Colorly.Core/GreenStuffWorldBarcodes.cs`). Citadel's barcodes do not follow its codes, so only the ones in the file are stored. Nothing else in the catalog depends on the flag; it tells an Admin which barcodes still need a real bottle to confirm them.
+**Derived barcodes (Vallejo).** Vallejo's EAN-13 follows its product code: `8429551` + the five digits of the code without the dot + the check digit (`70.951` becomes `8429551709514`). When a Vallejo line has no barcode, the import computes it (`Colorly.Core/VallejoBarcodes.cs`) from the line's `packageCode`, else its `brandCode`, and stores it with `BarcodeDerived = 1`. The formula is confirmed on the standard 17/18 ml Model Color, Model Air, Game Color, Xpress Color, Game Air and Surface Primer ranges; for 60 and 250 ml bottles it is a guess until a bottle has been scanned. Therefore a derived barcode only **fills** a bottle that has none, never replaces a real one, is dropped when another paint already has it, and is replaced by a real barcode from a later file. Monument's `MPA-001` to `MPA-075` are derived the same way (`Colorly.Core/MonumentBarcodes.cs`); its other ranges have no rule. AK's 3rd Generation codes are derived in blocks (`Colorly.Core/AkBarcodes.cs`), and so are Green Stuff World's 1656 to 2639 and 2985 to 4148 (`Colorly.Core/GreenStuffWorldBarcodes.cs`). Citadel's barcodes do not follow its codes, so only ones read from a pot or a shop are stored. Nothing else in the catalog depends on the flag; it tells an Admin which barcodes still need a real bottle to confirm them.
 
 **Migration `V9`.** Creates the table, moves every stored `Paints.Barcode` to a bottle of unknown size (no scan stops working), drops the old column and its index and refreshes `vw_ActivePaints`. The API no longer sends `barcode` on a paint; it sends `packages` (see [api-contract.md](../api/api-contract.md)).
 
@@ -967,7 +922,8 @@ Added in V16. Private to one person, with a maximum in `PersonalLimits` that the
 | `ShoppingListItems` | `UserId`, `PaintId`, `Quantity`, `AddedAt` | One row per paint. `sp_BuyShoppingListItem` moves the pots to Existences in one transaction |
 | `UserPaintInventory.IsLow` | "Running low" | `sp_SetLowStock` also adds the paint to the shopping list; buying it clears the mark |
 | `Projects` | `Name`, `Notes`, dates, `IsDeleted` | Deleted rows count toward a second maximum, four times the first, as recipes do |
-| `ProjectSteps` | `Order`, `Stage`, `PaintId` or `RecipeId`, `Note`, `IsDone` | Saving a project replaces all its steps (`sp_SaveProject`). A step has a paint or a recipe, never both |
+| `ProjectSteps` | `Order`, `Stage`, `RecipeId`, `Note`, `IsDone` | Saving a project replaces all its steps (`sp_SaveProject`). A step has paints or a recipe, never both |
+| `ProjectStepPaints` | `StepId`, `Order` (1 to 6), `PaintId` | The paints of one step, in order, each once (V18). They go with their step |
 
 See [shopping-list.md](../workflows/shopping-list.md) and [projects.md](../workflows/projects.md).
 

@@ -12,8 +12,8 @@ using FluentValidation;
 
 namespace Colorly.Api.Features.Paints;
 
-/// <summary>Exactly one mode: a barcode, or a brand and the code printed on its pots. UserId is null for anonymous calls.</summary>
-public sealed record LookupPaintQuery(string? Barcode, int? BrandId, string? Code, string? UserId) : IQuery;
+/// <summary>Exactly one mode: a barcode, or a brand and the code printed on its pots.</summary>
+public sealed record LookupPaintQuery(string? Barcode, int? BrandId, string? Code, string UserId) : IQuery;
 
 public sealed class LookupPaintValidator : AbstractValidator<LookupPaintQuery>
 {
@@ -93,22 +93,20 @@ internal static class PaintsByBrandCode
     }
 }
 
-public sealed class LookupPaintEndpoint : IEndpoint
+public sealed class LookupPaintEndpoint : IUserEndpoint
 {
     public void MapEndpoint(IEndpointRouteBuilder app) =>
         app.MapGet("/paints/lookup", async (
                 ClaimsPrincipal user, IValidator<LookupPaintQuery> validator, IDbConnection db, ILogger<LookupPaintQuery> logger,
                 CancellationToken ct, string? barcode, int? brandId, string? code) =>
             {
-                // Anyone can look up catalog data; a signed-in caller also learns what they already own.
-                var userId = user.IsSignedInUser() ? user.UserId() : null;
-                var query = new LookupPaintQuery(barcode, brandId, code, userId);
+                var query = new LookupPaintQuery(barcode, brandId, code, user.UserId());
                 return await validator.ProblemIfInvalidAsync(query, ct)
                     ?? (await LookupPaintHandler.Handle(query, db, logger, ct)).ToHttpResult();
             })
             .WithName("LookupPaint")
             .WithTags("Paints")
-            .WithSummary("Find a paint by barcode, or paints by brand code")
+            .WithSummary("Find a paint by barcode, or paints by brand code, and whether you own it")
             .Produces<IReadOnlyList<PaintScanResultDto>>()
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status404NotFound);
