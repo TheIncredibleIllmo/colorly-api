@@ -55,6 +55,7 @@ BEGIN
       AND NOT EXISTS (SELECT 1 FROM [dbo].[RecipeIngredients] WHERE [PaintId] = c.[PaintId])
       AND NOT EXISTS (SELECT 1 FROM [dbo].[ShoppingListItems] WHERE [PaintId] = c.[PaintId])
       AND NOT EXISTS (SELECT 1 FROM [dbo].[ProjectStepPaints] WHERE [PaintId] = c.[PaintId])
+      AND NOT EXISTS (SELECT 1 FROM [dbo].[ProjectPhotoColors] WHERE [PaintId] = c.[PaintId])
       AND NOT EXISTS (SELECT 1 FROM [dbo].[PaintEquivalencies] WHERE [SourcePaintId] = c.[PaintId] OR [EquivalentPaintId] = c.[PaintId]);
 
     DELETE FROM [dbo].[PaintOtherBarcodes] WHERE [PaintId] IN (SELECT [PaintId] FROM #Unused);

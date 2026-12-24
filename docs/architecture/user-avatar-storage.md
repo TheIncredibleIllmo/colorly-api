@@ -4,6 +4,8 @@
 
 > **Brand logos share this storage account** (2026-12-18), in their own container `brand-logos` (blobs `{brandId}/{uploadId}.webp`), uploaded by an Admin through `PUT /api/v1/admin/brands/{id}/logo` and kept in `Brands.LogoUrl` as a full address. `Common/Storage/BlobStorage.cs` builds the one `BlobServiceClient` both use, from the same `avatars` connection string or `Avatars:ServiceUri`. When Terraform creates the account, it needs both containers (or lets the API create them on first upload, as it does locally) and the API's `Storage Blob Data Contributor` role on the account. See [../workflows/admin.md](../workflows/admin.md#brands-and-logos).
 
+> **Project photos share it too** (2026-12-24), in the container `project-photos` (blobs `{userId}/{projectId}/{name}-sm.webp` and `-lg.webp`). Unlike the other two they are private: `GET /media` refuses that container, and only `GET /projects/{id}/photos/{photoId}/{size}` reads it, for the owner. See [../workflows/projects.md](../workflows/projects.md#photos).
+
 New MVP feature: a user can upload a profile photo. Scoped deliberately narrow per the ask — "something that represents the user identity, nothing fancy" — this is not a photo-sharing feature, so the design below optimizes for small, cheap, and simple over flexible.
 
 ## Decision: Azure Blob Storage, a dedicated storage account — not the Functions storage account

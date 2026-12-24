@@ -10,10 +10,18 @@ Helpers that start from a color. All are guides to try on a palette, not promise
 |---|---|
 | Shadow | 15 darker, hue turned up to 10 degrees toward blue |
 | Highlight | 15 lighter, hue turned up to 10 degrees toward yellow |
-| Complementary | The opposite hue |
-| Triadic (two) | A third of the color wheel to each side |
+| Complementary | The opposite on the painter's wheel |
+| Triadic (two) | A third of the painter's wheel to each side |
 
 A grey has no hue, so it gets only a shadow and a highlight. The rules are in `Colorly.Core/ColorHarmony.cs`.
+
+### The painter's wheel
+
+Painters learn a wheel where red, yellow and blue are a third apart: red faces green, blue faces orange, yellow faces purple. A screen's own wheel puts cyan opposite red, which looks wrong to a painter. `Colorly.Core/PainterWheel.cs` holds a table that turns one into the other. The web app has the same table (`src/features/color-wheel/lib/painterWheel.ts` in [colorly-web](https://github.com/TheIncredibleIllmo/colorly-web)) to draw the wheel, and tests on both sides check the same values: change both together.
+
+## Color wheel
+
+The wheel, its palettes (complementary, split complementary, analogous, triadic, tetradic, shades) and the brightness are worked out in the browser. The paints come from `POST /paints/match-colors` (signed in): up to 12 colors in, and for each its closest paints (`take`, 1 to 5), from the whole catalog, one brand (`brandId`) or only your Existences (`ownedOnly`). The colors picked on a [project photo](projects.md#photos) use the same route.
 
 ## Combining paints you choose
 

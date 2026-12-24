@@ -14,6 +14,8 @@ public static class RateLimitSetup
     public const string ReindexSearch = "reindex";
     public const string AvatarUpload = "avatar-upload";
     public const string MatchColor = "match-color";
+    public const string MatchColors = "match-colors";
+    public const string ProjectPhoto = "project-photo";
 
     /// <summary>Requests a minute for each signed-in user, all routes together.</summary>
     public const string UserSetting = "RateLimits:UserPerMinute";
@@ -55,6 +57,12 @@ public static class RateLimitSetup
 
             // Each call compares a color with the whole catalog (harmonies are open to anyone): one script must not hold the server.
             options.AddPolicy(MatchColor, context => PerMinute(Caller(context), 20));
+
+            // The color wheel and a photo's colors ask again after every change, so it is higher; the colors are compared in memory.
+            options.AddPolicy(MatchColors, context => PerMinute(Caller(context), 60));
+
+            // A project can take several photos in one go; each is resized and written twice.
+            options.AddPolicy(ProjectPhoto, context => PerMinute(Caller(context), 12));
 
             // Each upload resizes a photo and writes two blobs.
             options.AddPolicy(AvatarUpload, context => PerMinute(Caller(context), 5));

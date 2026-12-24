@@ -12,6 +12,7 @@ using Colorly.Api.Common.Hosting;
 using Colorly.Api.Common.Identity;
 using Colorly.Api.Common.Messaging;
 using Colorly.Api.Common.Ocr;
+using Colorly.Api.Common.ProjectPhotos;
 using Colorly.Api.Common.RateLimiting;
 using Colorly.Api.Common.Search;
 using Colorly.Api.Common.Storage;
@@ -101,6 +102,7 @@ builder.Services.AddScoped<CatalogColors>();
 var blobs = BlobStorage.CreateClient(builder.Configuration);
 builder.Services.AddAvatarStore(blobs);                  // profile photos, see docs/architecture/user-avatar-storage.md
 builder.Services.AddBrandLogoStore(blobs);               // brand logos, in their own container of the same account
+builder.Services.AddProjectPhotoStore(blobs);            // photos of painting projects: private, never through GET /media
 builder.Services.AddMediaReader(blobs);                  // GET /media: how a phone reads the local emulator's pictures
 builder.Services.AddIdentityAdmin(builder.Configuration); // roles and account deletion through Microsoft Graph
 

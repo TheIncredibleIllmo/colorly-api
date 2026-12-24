@@ -74,6 +74,11 @@ public sealed class OpenApiTests
         AssertOperation(paths, "/api/v1/projects/{id}", "GetProject", ["200", "400", "401", "403", "404"]);
         AssertOperation(paths, "/api/v1/projects/{id}", "UpdateProject", ["200", "400", "401", "403", "404"], method: "put");
         AssertOperation(paths, "/api/v1/projects/{id}", "DeleteProject", ["204", "400", "401", "403", "404"], method: "delete");
+        AssertOperation(paths, "/api/v1/projects/{id}/photos", "AddProjectPhoto", ["201", "400", "401", "403", "404", "409", "429", "503"], method: "post");
+        AssertOperation(paths, "/api/v1/projects/{id}/photos/{photoId}/{size}", "GetProjectPhoto", ["200", "400", "401", "403", "404"]);
+        AssertOperation(paths, "/api/v1/projects/{id}/photos/{photoId}", "DeleteProjectPhoto", ["204", "400", "401", "403", "404"], method: "delete");
+        AssertOperation(paths, "/api/v1/projects/{id}/photos/{photoId}/colors", "SaveProjectPhotoColors", ["200", "400", "401", "403", "404"], method: "put");
+        AssertOperation(paths, "/api/v1/paints/match-colors", "MatchColors", ["200", "400", "401", "403", "429"], method: "post");
         AssertOperation(paths, "/health/live", "GetLiveness", ["200"]);
         AssertOperation(paths, "/health/ready", "GetReadiness", ["200", "503"]);
     }

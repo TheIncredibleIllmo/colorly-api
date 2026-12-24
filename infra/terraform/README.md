@@ -27,7 +27,7 @@ infra/terraform/
 | Azure SQL server and database `ColorlyDb` | Basic tier, Microsoft Entra sign-in only (no SQL password exists), 7-day restore window. Its firewall lets in only the apps' own outbound addresses |
 | Alerts (7) | Emails for server errors, slow answers, many refused requests, a busy server, and a busy or filling database |
 | Service Bus namespace (Basic) | Queues `catalog-import` and `recipe-conversion` |
-| Storage account | Private containers `avatars` and `brand-logos`; the API reads them through its media route |
+| Storage account | Private containers `avatars` and `brand-logos`, which the API serves through its media route, and `project-photos`, which only the owner of a project can read |
 | One Linux App Service plan (B2 in dev) | Hosts the apps below, so one plan pays for all |
 | API web app, web app, Functions app | System-assigned managed identities; HTTPS only, TLS 1.2 |
 | Role assignments (12) | Identities only, no keys: Key Vault Secrets User, Storage Blob Data Contributor, Service Bus Data Sender and Receiver, Cognitive Services User on the existing Document Intelligence |
@@ -60,6 +60,23 @@ environment only reads it and grants the API access), the Entra tenant and its a
 
 Costs (rough, verify against current prices): B2 plan about US$26 a month, SQL Basic about US$5, everything else cents
 at this volume. The azurerm provider cannot create SQL's free serverless offer, so the database is Basic.
+
+## Cloudflare
+
+Cloudflare's free plan can stand in front of `dev`, `api-dev` and `landing-dev`: it stops floods before they reach the apps and hides the apps' addresses. The zone's settings live in Cloudflare; what Azure needs is in `environments/dev/cloudflare.tf`, off until `behind_cloudflare = true`.
+
+Order matters. Turning it on before the nameservers change locks everyone out.
+
+1. **In Cloudflare** (its CLI, `cf`, or the dashboard): add the zone on the Free plan and copy the records: the three `CNAME`s, proxied, and the three `asuid.*` `TXT`s. Settings: SSL mode *Full (strict)*, always HTTPS, TLS 1.2 or newer, browser cache *respect existing headers*, and off: email obfuscation, Rocket Loader, Bot Fight Mode and Web Analytics' automatic script (they change pages or block the pipelines).
+2. **At the registrar**: replace the four Azure nameservers with Cloudflare's two. Cloudflare shows the zone as *active* when it sees them.
+3. **The certificate.** Azure renews its free one only when the name points straight at the app, so behind Cloudflare the apps need a Cloudflare origin certificate (`*.<domain>` and `<domain>`, 15 years, free). Make its key and request on your own computer, have Cloudflare sign it, and upload both together. The key goes in no repository and not in the state:
+   ```bash
+   az webapp config ssl upload -g colorly-dev -n <any app of the plan> --certificate-file origin.pfx \
+     --certificate-password "$PFX_PASSWORD" --certificate-name cloudflare-origin
+   ```
+4. **Here**: `behind_cloudflare = true` in `terraform.tfvars`, plan, apply. The apps then answer only Cloudflare's addresses and show the new certificate. Deployments are not affected: they use each app's `scm` site.
+
+The API needs nothing: it already reads the visitor's address from Cloudflare's header, and only when the request comes from Cloudflare ([rate-limiting-and-cors.md](../../docs/architecture/rate-limiting-and-cors.md)). To go back, set `behind_cloudflare = false`, apply, then restore the Azure nameservers (`terraform output`).
 
 ## To confirm on the first deployment
 

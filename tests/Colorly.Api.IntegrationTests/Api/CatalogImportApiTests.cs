@@ -296,6 +296,23 @@ public sealed class CatalogImportApiTests(DatabaseFixture database) : DatabaseTe
     }
 
     [Fact]
+    public async Task Ammo_imports_with_the_barcodes_its_codes_give()
+    {
+        Admin.Execute("INSERT INTO Brands (Name, Slug) VALUES (N'AMMO by Mig Jimenez', N'ammo-by-mig-jimenez')");
+
+        var import = await ImportAsync("\uFEFFbrand,category,brandCode,name,nameEs,hex,finish,volumeMl,barcode\n" + string.Join('\n',
+            "AMMO by Mig Jimenez,ATOM,ATOM-20061,Navy Blue,Azul Marino,#1D2A44,Matte,20,",
+            "AMMO by Mig Jimenez,Ionic,IONIC-0100,Medium Green,Verde Medio,#3E7A46,Satin,20,"));
+
+        Assert.Equal((2, 2, 0), (import.TotalRows, import.Succeeded, import.Failed));
+        foreach (var (barcode, name) in new[] { ("8432074200611", "Navy Blue"), ("8432074901006", "Medium Green") })
+        {
+            var found = await _client.GetFromJsonAsync<List<PaintScanResultDto>>($"/api/v1/paints/lookup?barcode={barcode}", Ct);
+            Assert.Equal(name, Assert.Single(found!).Name);
+        }
+    }
+
+    [Fact]
     public async Task A_color_that_is_half_given_or_disagrees_with_itself_fails_only_its_row()
     {
         var import = await ImportAsync("brand,name,hex,rgbR,rgbG,rgbB\n" + string.Join('\n',

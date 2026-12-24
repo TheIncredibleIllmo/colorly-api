@@ -41,7 +41,7 @@ UTF-8 (a leading byte order mark is fine), at most 5 MB, first line is the heade
 | `brandCode` | The brand's own product code (`70.951`). A paint with a code is matched on brand + code, so importing again updates it |
 | `category` | The brand's range (`Model Color`, `Game Air`, `Auxiliary Products`), up to 64 characters |
 | `hex` | The color as `#RRGGBB`. Or give `rgbR`, `rgbG` and `rgbB` (0 to 255), or both if they agree. **Leave the color empty for a clear product** (a varnish, a medium, a thinner): it is kept with no color and never appears as a color match or an equivalent |
-| `barcode` | EAN-13, EAN-8, UPC-A or UPC-E. For Vallejo, most AK and Green Stuff World paints and some Monument paints it may be left empty, see below |
+| `barcode` | EAN-13, EAN-8, UPC-A or UPC-E. For Vallejo, AMMO, most AK and Green Stuff World paints and some Monument paints it may be left empty, see below |
 | `finish` | Optional, up to 64 characters (Matt, Metallic). Explore's finish filter is empty without it |
 | `releasedYear` | Optional, 1900 to next year |
 | `volumeMl`, `packageCode` | The bottle, see below |
@@ -57,6 +57,8 @@ Brands are seeded by a migration; the import never creates one.
 **Green Stuff World** (`--brand gsw`) writes `gsw_all.csv` from the brand's paint brochure. The code is the four digits on the bottle, and the category is the type printed next to it (Acrylic Paints, Metal Paints, Colorshift, Wash Inks, Dipping Inks, …).
 
 **Citadel** (`--brand citadel`) writes `citadel_all.csv` from a compiled list, because the brand's chart is a picture. The code is the short one on the pot (`21-27`), and the category is the range (Base, Layer, Shade, Dry, Contrast, Technical, Air, Spray). Shades sold in 18 and 24 ml take two lines. A few paints, mostly discontinued, have no code: they are matched on name and category.
+
+**AMMO by Mig Jimenez** (`--brand ammo`) writes `ammo_all.csv` from the brand's ATOM guide and Ionic leaflet, Spanish names included. The code is the one on the bottle (`ATOM-20061`, `IONIC-0100`), and the category is the range (ATOM or Ionic). The brand's older A.MIG paints are not in it: the guide gives them no color.
 
 ### One line per bottle
 
@@ -74,6 +76,7 @@ Vallejo,Black Primer,70.602,,0,0,0,Matt,,Surface Primer,250,74.602
 - **Vallejo barcodes can be left blank.** For a Vallejo line without a `barcode`, the import computes Vallejo's EAN-13 from `packageCode` (else `brandCode`): `8429551` + the five digits of the code + the check digit, so `70.951` gives `8429551709514` and `74.602` gives `8429551746021`. These are stored as **derived** (`barcodeDerived: true`): a real barcode in the file always replaces one later, and a derived one never replaces a real one. Monument and AK have rules too, below. Other brands have no formula, so their barcodes come from the file.
 - **Monument barcodes** follow the code only for the first range, `MPA-001` to `MPA-075`: `628504411` + the last two digits of the code + the check digit (UPC-A), so `MPA-001` gives `628504411018`. The import derives a blank one the same way, marked derived. It matches the eight bottles it was checked on (2026-12-23). Later ranges have barcodes with no relation to the code: leave them blank until a bottle is read. Such a paint is still found by its printed code.
 - **AK barcodes** count up with the code, in blocks: `8435568` + (the last three digits of the code + the block's offset) + the check digit. The offset is 30233 for `AK11001` to `AK11236`, 30447 for `AK11237` to `AK11242`, 30663 for `AK11301` to `AK11375`, 30756 for `AK11381` to `AK11387`, 30666 for `AK11401` to `AK11440` and 30664 for `AK11801` to `AK11920`, so `AK11233` gives `8435568304666`. The import derives a blank one, marked derived. It matches the 26 barcodes it was checked on, near both ends of each block (2026-12-23). Other codes get none: the offset changes somewhere in `AK11376` to `AK11380`, and later products are unchecked.
+- **AMMO barcodes** follow the code: `8432074` + the five digits of an ATOM code (`20061`), or `9` and the four digits of an Ionic one (`90100`), + the check digit, so `ATOM-20061` gives `8432074200611`. The import derives a blank one, marked derived. It matches the ten bottles it was checked on (2026-12-24). Sets get none.
 - **Citadel barcodes** do not follow the code (`21-18`), and a pot may carry a different barcode than the one in a shop's list: Citadel has renumbered its pots over the years. Take them from a pot or a shop page that names the code, never from a formula. Importing a second real barcode for the same bottle **adds** it (`PaintOtherBarcodes`), and a scan finds the paint by either.
 - **How far the formula can be trusted.** It matches every Vallejo barcode that could be found on retailer listings (checked 2026-12-17): `70.790` Liquid Silver 35 ml (`8429551707909`), `70.510` and `70.520` varnishes, `77.724` Metal Color Silver 32 ml (`8429551777247`), the `73.602` 60 ml and `74.602` 200 ml primers and Mecha Color `73.660`, besides the examples in the barcode guide. It is still not a published rule: a product could break it, in which case its derived barcode matches no bottle (a scan of the real one finds nothing) until an Admin or a later file gives the real one, which replaces the derived one.
 
@@ -107,7 +110,7 @@ The Playwright tests ([colorly-e2e](https://github.com/TheIncredibleIllmo/colorl
 | Upload endpoint and batching | `Colorly.Api/Features/Admin/StartCatalogImport.cs`, `CatalogCsv.cs` |
 | Queue message and retry limit (10 deliveries) | `Colorly.Core/CatalogImportMessages.cs` |
 | Row rules and import | `Colorly.Core/CatalogImporter.cs`, `PaintFields.cs` |
-| Vallejo's barcode formula, the barcode rules of Monument, AK and Green Stuff World | `Colorly.Core/VallejoBarcodes.cs`, `MonumentBarcodes.cs`, `AkBarcodes.cs`, `GreenStuffWorldBarcodes.cs` |
+| Vallejo's barcode formula, the barcode rules of Monument, AK, Green Stuff World and AMMO | `Colorly.Core/VallejoBarcodes.cs`, `MonumentBarcodes.cs`, `AkBarcodes.cs`, `GreenStuffWorldBarcodes.cs`, `AmmoBarcodes.cs` |
 | Queue consumer | `Colorly.Functions/ImportCatalogBatchFunction.cs` |
 
 `sp_UpsertPaint` (SQL in [schema.md](../database/schema.md#catalog-brands-paint-reads-and-import)) matches an existing paint on **brand + normalized brand code** when the row has a code (else brand + category + name, and a row with no category only meets paints with none), updates it instead of duplicating it, restores it if it was soft-deleted, and fills `BrandCode`, and adds or updates the line's bottle in `PaintPackages` (size, printed code, barcode), which the [Existences scanner](../architecture/existences.md) needs.

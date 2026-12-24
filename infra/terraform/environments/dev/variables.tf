@@ -126,3 +126,15 @@ variable "budget_amount" {
   type    = number
   default = 20
 }
+
+variable "behind_cloudflare" {
+  type        = bool
+  default     = false
+  description = "The domain's nameservers are Cloudflare's: the apps answer only Cloudflare and use its origin certificate."
+}
+
+variable "origin_certificate_name" {
+  type        = string
+  default     = "cloudflare-origin"
+  description = "The Cloudflare origin certificate uploaded to the resource group."
+}

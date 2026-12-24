@@ -26,6 +26,20 @@ resource "azurerm_linux_web_app" "this" {
     application_stack {
       node_version = var.node_version
     }
+
+    # With Cloudflare in front, only its addresses may ask, so nobody goes around it. Empty: anyone may. Deployments use the
+    # scm site, which keeps its own rules (sign-in).
+    ip_restriction_default_action = length(var.allowed_ip_ranges) > 0 ? "Deny" : "Allow"
+
+    dynamic "ip_restriction" {
+      for_each = var.allowed_ip_ranges
+      content {
+        name       = "cloudflare-${ip_restriction.key}"
+        ip_address = ip_restriction.value
+        priority   = 100 + ip_restriction.key
+        action     = "Allow"
+      }
+    }
   }
 
   lifecycle {

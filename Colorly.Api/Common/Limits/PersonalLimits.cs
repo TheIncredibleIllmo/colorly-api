@@ -14,6 +14,9 @@ public static class PersonalLimits
     public const int ShoppingList = 500;
     public const int Projects = 100;
 
+    /// <summary>In each project.</summary>
+    public const int ProjectPhotos = 6;
+
     /// <summary>409: the request is right, but the list is full until something is removed.</summary>
     public static Error Reached(string list, int max) =>
         Error.Conflict($"{list}.LimitReached", $"You have reached the maximum of {max}. Remove some to add more.");

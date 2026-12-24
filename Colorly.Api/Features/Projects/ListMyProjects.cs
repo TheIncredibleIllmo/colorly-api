@@ -12,9 +12,13 @@ namespace Colorly.Api.Features.Projects;
 
 public sealed record ListMyProjectsQuery(string UserId, int Skip, int Take) : IQuery;
 
-/// <summary>One project card; Swatches are the colors of its steps' paints, in order. The steps themselves come from GET /projects/{id}.</summary>
+/// <summary>
+/// One project card; Swatches are the colors of its steps' paints, in order, and CoverPhotoId its first photo. The steps
+/// themselves come from GET /projects/{id}.
+/// </summary>
 public sealed record ProjectSummaryDto(
-    int Id, string Name, string? Notes, DateTime CreatedAt, DateTime? UpdatedAt, int StepCount, int DoneCount, IReadOnlyList<string> Swatches);
+    int Id, string Name, string? Notes, DateTime CreatedAt, DateTime? UpdatedAt, int StepCount, int DoneCount, IReadOnlyList<string> Swatches,
+    int? CoverPhotoId);
 
 public sealed record PaginatedProjects(IReadOnlyList<ProjectSummaryDto> Items, int Total);
 
@@ -29,7 +33,8 @@ public sealed class ListMyProjectsValidator : AbstractValidator<ListMyProjectsQu
 
 public static class ListMyProjectsHandler
 {
-    private sealed record Row(int Id, string Name, string? Notes, DateTime CreatedAt, DateTime? UpdatedAt, int StepCount, int DoneCount, string? HexCodes);
+    private sealed record Row(int Id, string Name, string? Notes, DateTime CreatedAt, DateTime? UpdatedAt, int StepCount, int DoneCount, string? HexCodes,
+        int? CoverPhotoId);
 
     public static async Task<Result<PaginatedProjects>> Handle(ListMyProjectsQuery query, IDbConnection db, CancellationToken ct)
     {
@@ -41,7 +46,7 @@ public static class ListMyProjectsHandler
             .Select(row => new ProjectSummaryDto(
                 row.Id, row.Name, row.Notes, ProjectData.Utc(row.CreatedAt),
                 row.UpdatedAt is { } updated ? ProjectData.Utc(updated) : null,
-                row.StepCount, row.DoneCount, row.HexCodes?.Split(',') ?? []))
+                row.StepCount, row.DoneCount, row.HexCodes?.Split(',') ?? [], row.CoverPhotoId))
             .ToList();
         var total = await results.ReadSingleAsync<int>();
         return Result<PaginatedProjects>.Success(new(items, total));

@@ -65,6 +65,7 @@ IF ${apply} = 1
 BEGIN
   BEGIN TRANSACTION;
   DELETE FROM dbo.ProjectStepPaints WHERE PaintId IN (SELECT Id FROM #Paints);
+  DELETE FROM dbo.ProjectPhotoColors WHERE PaintId IN (SELECT Id FROM #Paints);
   DELETE FROM dbo.ProjectSteps -- its paints go with it
    WHERE ProjectId IN (SELECT Id FROM dbo.Projects WHERE UserId IN (SELECT Id FROM #Users))
       OR RecipeId IN (SELECT Id FROM #Recipes);

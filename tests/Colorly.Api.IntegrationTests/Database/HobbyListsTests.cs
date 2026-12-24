@@ -164,6 +164,45 @@ public class HobbyListsTests(DatabaseFixture database) : DatabaseTest(database)
     }
 
     [Fact]
+    public void A_project_photo_belongs_to_its_owner_up_to_the_maximum()
+    {
+        AddUser("someone-else");
+        var (_, project) = SaveProject();
+
+        (int Outcome, int? Id) Add(string user, int max)
+        {
+            var parameters = new DynamicParameters(new { ProjectId = project, UserId = user, BlobName = new string('a', 32), Width = 1600, Height = 800, MaxRows = max });
+            parameters.Add("PhotoId", dbType: DbType.Int32, direction: ParameterDirection.Output);
+            parameters.Add("Outcome", dbType: DbType.Int32, direction: ParameterDirection.Output);
+            Execute("sp_AddProjectPhoto", parameters);
+            return (parameters.Get<int>("Outcome"), parameters.Get<int?>("PhotoId"));
+        }
+
+        int SaveColors(string user, int photo, int? paint)
+        {
+            var colors = new DataTable { Columns = { { "Order", typeof(byte) }, { "X", typeof(decimal) }, { "Y", typeof(decimal) }, { "HexCode", typeof(string) }, { "PaintId", typeof(int) } } };
+            colors.Rows.Add((byte)1, 0.5m, 0.5m, "#112233", paint);
+            var parameters = new DynamicParameters(new { PhotoId = photo, ProjectId = project, UserId = user, Colors = colors.AsTableValuedParameter("dbo.ProjectPhotoColorTableType") });
+            parameters.Add("Outcome", dbType: DbType.Int32, direction: ParameterDirection.Output);
+            Execute("sp_SaveProjectPhotoColors", parameters);
+            return parameters.Get<int>("Outcome");
+        }
+
+        var (added, id) = Add(Me, max: 1);
+        Assert.Equal((0, 1, 2), (added, Add("someone-else", max: 1).Outcome, Add(Me, max: 1).Outcome));
+
+        Assert.Equal((0, 1, 3), (SaveColors(Me, id!.Value, _red), SaveColors("someone-else", id.Value, _red), SaveColors(Me, id.Value, int.MaxValue)));
+        Assert.Equal(1, Count("ProjectPhotoColors WHERE PaintId IS NOT NULL")); // the refused ones changed nothing
+
+        foreach (var procedure in new[] { "sp_GetProjectPhoto", "sp_DeleteProjectPhoto" })
+        {
+            Assert.Empty(Query(procedure, new { PhotoId = id, ProjectId = project, UserId = "someone-else" }));
+            Assert.Equal(new string('a', 32), (string)Query(procedure, new { PhotoId = id, ProjectId = project, UserId = Me }).Single().BlobName);
+        }
+        Assert.Equal(0, Count("ProjectPhotos") + Count("ProjectPhotoColors"));
+    }
+
+    [Fact]
     public void Mix_candidates_leave_out_ranges_that_do_not_mix_as_opaque_paint_and_stop_at_100()
     {
         var wash = UpsertPaint(BrandId("citadel"), "Nuln Oil", (20, 20, 20), category: "Shade");

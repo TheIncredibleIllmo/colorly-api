@@ -105,6 +105,13 @@ public class IdValidatorTests
         Check(new DeleteProjectValidator(), id => new DeleteProjectCommand(id, "user"), "id");
         Check(new UpdateProjectValidator(), id => new UpdateProjectCommand { Id = id, Name = "Marines", Steps = [] }, "id");
         Check(new GetPaintHarmoniesValidator(), id => new GetPaintHarmoniesQuery(id), "id");
+
+        Check(new GetProjectPhotoValidator(), id => new GetProjectPhotoQuery(id, 1, "sm", "user"), "id");
+        Check(new GetProjectPhotoValidator(), id => new GetProjectPhotoQuery(1, id, "lg", "user"), "photoId");
+        Check(new DeleteProjectPhotoValidator(), id => new DeleteProjectPhotoCommand(id, 1, "user"), "id");
+        Check(new DeleteProjectPhotoValidator(), id => new DeleteProjectPhotoCommand(1, id, "user"), "photoId");
+        Check(new SaveProjectPhotoColorsValidator(), id => new SaveProjectPhotoColorsCommand { Colors = [], ProjectId = id, PhotoId = 1 }, "id");
+        Check(new SaveProjectPhotoColorsValidator(), id => new SaveProjectPhotoColorsCommand { Colors = [], ProjectId = 1, PhotoId = id }, "photoId");
     }
 
     [Fact]

@@ -50,7 +50,7 @@ public static class AvatarImages
         Result<AvatarVariants>.Failure(Error.Validation("Avatar", message));
 
     // Phones store the photo as the sensor saw it and note in the file how to turn it.
-    private static SKBitmap Orient(SKBitmap bitmap, SKEncodedOrigin origin)
+    internal static SKBitmap Orient(SKBitmap bitmap, SKEncodedOrigin origin)
     {
         var (degrees, swap) = origin switch
         {

@@ -29,6 +29,12 @@ variable "verification_id" {
   description = "The app's custom domain verification id."
 }
 
+variable "certificate_id" {
+  type        = string
+  default     = null
+  description = "An App Service certificate to bind. Null makes the free managed one."
+}
+
 variable "tags" {
   type    = map(string)
   default = {}
