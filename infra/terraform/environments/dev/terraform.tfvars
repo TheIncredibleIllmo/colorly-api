@@ -11,3 +11,6 @@ entra_subdomain          = "colorlydev"
 
 # Set when the domain is bought and its nameservers point at the Azure zone:
 # domain_name = "colorly.dev"
+
+# The nameservers are Cloudflare's: the apps answer only Cloudflare (README, "Cloudflare").
+behind_cloudflare = true
