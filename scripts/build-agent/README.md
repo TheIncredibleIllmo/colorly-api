@@ -4,7 +4,7 @@ The pipelines run on a self-hosted agent (pool `Default`, agent `colorly-mac`): 
 
 | Part | Detail |
 |---|---|
-| Where | A Colima VM (`ci`) on a Mac, with no Mac folders mounted |
+| Where | A Colima VM (`ci`) on a Mac, with no Mac folders mounted; 12 GB of memory, a 100 GB system disk and an 80 GB image disk |
 | Agent | An x64 Ubuntu container in that VM, using the VM's Docker |
 | Create or update | `./scripts/build-agent/setup.sh` |
 | Stop / start | `colima stop -p ci` / `colima start -p ci` (the agent starts with it). `~/Library/LaunchAgents/dev.colorly.build-agent.plist` starts it at login |

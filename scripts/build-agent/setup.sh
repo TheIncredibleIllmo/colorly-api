@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 org="${AZP_URL:-https://dev.azure.com/colorly}"
-colima start --profile ci --vm-type vz --vz-rosetta --cpu 8 --memory 12 --disk 80 --mount none --activate=false
+colima start --profile ci --vm-type vz --vz-rosetta --cpu 8 --memory 12 --disk 80 --root-disk 100 --mount none --activate=false
 docker=(docker --context colima-ci)
 colima ssh -p ci -- sudo sh -c 'mkdir -p /azp/agent /azp/work && chown -R 1000:1000 /azp'
 # The integration tests start many app hosts, each watching files: Ubuntu's default of 128 watchers fails them.
