@@ -12,7 +12,7 @@ variables:
   NUGET_PACKAGES: $(Pipeline.Workspace)/.nuget
 
 pool:
-  vmImage: ubuntu-latest # x64 with Docker, which the database tests need
+  name: Default # the self-hosted agent: colorly-api/scripts/build-agent
 
 steps:
   # Started in the background, so they overlap the SDK install and the build instead of adding to them:

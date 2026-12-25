@@ -69,7 +69,7 @@ Repeat for each hostname. The first time, do `api-dev` and `dev` to learn the fl
 
 Terraform side: custom hostname bindings and managed certificates use `azurerm_app_service_custom_hostname_binding`, `azurerm_app_service_managed_certificate` and `azurerm_app_service_certificate_binding` *(verify these work with Linux web apps in your provider version)*. On 2026-12-21 we chose to manage DNS as code via **Azure DNS** (`infra/terraform/modules/dns-zone`, keeping the domain registration at GoDaddy and pointing its four nameservers at Azure DNS), which lets Terraform create the CNAME/TXT records, hostnames, and managed certificates together without manual DNS edits per hostname.
 
-Putting Cloudflare's free plan in front of these names, and the certificate it then needs: [infra/terraform/README.md](../../infra/terraform/README.md#cloudflare).
+`dev` has been behind Cloudflare's free plan since 2026-12-24: DNS records are managed in Cloudflare, and the apps accept only its addresses. How, and how to undo it: [infra/terraform/README.md](../../infra/terraform/README.md#cloudflare).
 
 ## Configuration that depends on the hostnames
 
