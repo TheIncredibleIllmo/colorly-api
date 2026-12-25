@@ -71,7 +71,7 @@ variables:
 
 The real file is [`azure-pipelines/ci.yml`](../../azure-pipelines/ci.yml). It has no `deployment:` jobs, no `azureSubscription` and no variable groups: nothing in it can touch Azure or a secret.
 
-It is tuned for the hosted agent (2 vCPU, about 7 GB of memory, little free disk) and the free tier's one job at a time, where a slow run holds up every other PR:
+Since 2026-12-24 every pipeline runs on a **self-hosted agent** on a Mac (pool `Default`; [scripts/build-agent](../../scripts/build-agent/README.md)), after the free Microsoft-hosted minutes ran out. Builds of fork pull requests are off, because the repositories are public. The tuning below was made for the hosted agent (2 vCPU, about 7 GB of memory, little free disk) and still applies to a job running alone:
 
 - The test images are pulled, and unused preinstalled tools removed, in the background while the SDK installs and the build runs.
 - Nothing is compiled at host start-up: endpoints call their handlers directly and the Request Delegate Generator builds the parameter binding at compile time, so each of the many test hosts starts cheaply. (Until 2026-12-18 Wolverine compiled handler code in every test host, which used most of the agent's memory; see [backend-architecture.md](../architecture/backend-architecture.md#decision-no-mediator-endpoints-call-their-handlers-2026-12-18).)

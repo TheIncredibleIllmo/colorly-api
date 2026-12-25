@@ -34,7 +34,7 @@ resources:
       ref: refs/heads/main
 
 pool:
-  vmImage: ubuntu-latest
+  name: Default # the self-hosted agent: colorly-api/scripts/build-agent
 
 variables:
   versionPrefix: '0.1'
